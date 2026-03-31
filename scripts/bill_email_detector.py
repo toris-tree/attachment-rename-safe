@@ -196,6 +196,13 @@ def normalize_company_name(s):
     return re.sub(r'\s+', ' ', (s or '').strip()).lower()
 
 
+def normalize_amount_value(s):
+    try:
+        return f"{float(str(s).replace(',', '').strip()):.2f}"
+    except Exception:
+        return ''
+
+
 def parse_iso_date(s):
     try:
         return datetime.strptime((s or '').strip(), '%Y-%m-%d').date()
@@ -206,14 +213,14 @@ def parse_iso_date(s):
 def is_semantic_duplicate(candidate, rows, window_days=7):
     c_date = parse_iso_date(candidate[0])
     c_company = normalize_company_name(candidate[1])
-    c_amount = (candidate[3] or '').strip()
+    c_amount = normalize_amount_value(candidate[3])
     if not c_company or not c_amount:
         return False
     data_rows = rows[1:] if rows and rows[0][:4] == HEADERS[:4] else rows
     for row in data_rows:
         row = list(row) + [''] * 5
         r_company = normalize_company_name(row[1])
-        r_amount = (row[3] or '').strip()
+        r_amount = normalize_amount_value(row[3])
         if r_company != c_company or r_amount != c_amount:
             continue
         r_date = parse_iso_date(row[0])
