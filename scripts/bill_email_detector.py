@@ -25,7 +25,7 @@ CATEGORY_KEYWORDS = [
     (re.compile(r'internet|wifi|wi-fi|broadband|fios|router', re.I), 'internet'),
     (re.compile(r'electric|energy|gas bill|natural gas|water|sewer|power|utility', re.I), 'utility'),
 ]
-BILL_SIGNAL = re.compile(r'\b(bill|billing|statement|invoice|amount due|due date|autopay|auto pay|payment due)\b', re.I)
+BILL_SIGNAL = re.compile(r'\b(bill|billing|statement|invoice|amount due|due date|autopay|auto pay|payment due|payment)\b', re.I)
 DATE_PATTERNS = [
     re.compile(r'(?:due date|payment date|pay by)\s*[:\-]?\s*(\d{1,2}/\d{1,2}/\d{2,4})', re.I),
     re.compile(r'(?:statement date|billing date|bill date)\s*[:\-]?\s*(\d{1,2}/\d{1,2}/\d{2,4})', re.I),
