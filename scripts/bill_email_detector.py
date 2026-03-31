@@ -192,6 +192,39 @@ def existing_keys(rows):
     return out
 
 
+def normalize_company_name(s):
+    return re.sub(r'\s+', ' ', (s or '').strip()).lower()
+
+
+def parse_iso_date(s):
+    try:
+        return datetime.strptime((s or '').strip(), '%Y-%m-%d').date()
+    except Exception:
+        return None
+
+
+def is_semantic_duplicate(candidate, rows, window_days=7):
+    c_date = parse_iso_date(candidate[0])
+    c_company = normalize_company_name(candidate[1])
+    c_amount = (candidate[3] or '').strip()
+    if not c_company or not c_amount:
+        return False
+    data_rows = rows[1:] if rows and rows[0][:4] == HEADERS[:4] else rows
+    for row in data_rows:
+        row = list(row) + [''] * 5
+        r_company = normalize_company_name(row[1])
+        r_amount = (row[3] or '').strip()
+        if r_company != c_company or r_amount != c_amount:
+            continue
+        r_date = parse_iso_date(row[0])
+        if c_date and r_date:
+            if abs((c_date - r_date).days) <= window_days:
+                return True
+        else:
+            return True
+    return False
+
+
 def existing_message_ids(rows):
     out = set()
     data_rows = rows[1:] if rows and rows[0][:4] == HEADERS[:4] else rows
@@ -276,7 +309,8 @@ def main():
         key = row_key(candidate)
         already_local = msgid in processed_ids
         already_sheet = msgid in seen_message_ids
-        already = already_local or already_sheet
+        already_semantic = is_semantic_duplicate(candidate, rows)
+        already = already_local or already_sheet or already_semantic
         examined.append({
             'message_id': msgid,
             'subject': subject,
@@ -289,7 +323,7 @@ def main():
                 'source_message_id': msgid,
             },
             'duplicate': already,
-            'duplicate_reason': 'local_ledger' if already_local else ('sheet_message_id' if already_sheet else ''),
+            'duplicate_reason': 'local_ledger' if already_local else ('sheet_message_id' if already_sheet else ('sheet_semantic_match' if already_semantic else '')),
         })
         if not amount:
             continue
