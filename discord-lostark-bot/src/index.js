@@ -465,6 +465,12 @@ function pickActivitiesForDisplay(toonId, activities, n = 3) {
   return topNActivities(selected, n);
 }
 
+
+function raidFamilyHasNightmare(activities, activityName) {
+  const base = baseActivityName(activityName);
+  return activities.some(a => baseActivityName(a.name) === base && /\((nightmare)\)\s*$/i.test(String(a.name).trim()));
+}
+
 function cycleActivityVariant(toonId, activities, currentActivityId) {
   const current = activities.find(a => String(a.id) === String(currentActivityId));
   if (!current) return null;
@@ -615,14 +621,17 @@ function buildActivitiesView(ownerId, username) {
 
     components.push(new ActionRowBuilder().addComponents(toggleButtons));
 
-    const cycleButtons = incompleteToggleActs.map((a) =>
-      new ButtonBuilder()
-        .setCustomId(`actmode:${ownerId}:${focusedState.toon.id}:${a.id}`)
-        .setLabel(`↻ ${displayRaidButtonCompact(a.name)}`)
-        .setStyle(ButtonStyle.Primary),
-    );
+    const cycleActs = incompleteToggleActs.filter((a) => raidFamilyHasNightmare(focusedState.eligibleAll, a.name));
+    if (cycleActs.length) {
+      const cycleButtons = cycleActs.map((a) =>
+        new ButtonBuilder()
+          .setCustomId(`actmode:${ownerId}:${focusedState.toon.id}:${a.id}`)
+          .setLabel(`↻ ${displayRaidButtonCompact(a.name)}`)
+          .setStyle(ButtonStyle.Primary),
+      );
 
-    components.push(new ActionRowBuilder().addComponents(cycleButtons));
+      components.push(new ActionRowBuilder().addComponents(cycleButtons));
+    }
   }
 
     const jumpOptions = orderedToonStates.slice(0, 24).map((state) => ({
