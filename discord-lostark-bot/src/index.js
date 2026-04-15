@@ -42,6 +42,8 @@ import {
   setUserTheme,
   updateToonIlevel,
   updateToonName,
+  getActivityModePreference,
+  setActivityModePreference,
 } from './db.js';
 
 import { resetAllActivityChecks } from './db.js';
@@ -424,7 +426,7 @@ function buildRaidsLeftMessage(ownerId) {
   const lines = toons
     .map((toon) => {
       const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
-      const eligibleBase = topNActivities(eligibleAll, 3);
+      const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, 3);
       const incompleteActs = eligibleBase.filter((a) => !a.checked);
 
       if (!incompleteActs.length) return null;
@@ -437,6 +439,44 @@ function buildRaidsLeftMessage(ownerId) {
   }
 
   return `Raids Left:\n${lines.join('\n')}`;
+}
+
+
+function pickActivitiesForDisplay(toonId, activities, n = 3) {
+  const groups = new Map();
+  for (const activity of activities) {
+    const base = baseActivityName(activity.name);
+    if (!groups.has(base)) groups.set(base, []);
+    groups.get(base).push(activity);
+  }
+
+  const selected = [];
+  for (const [base, variants] of groups.entries()) {
+    variants.sort((a, b) => {
+      if (Number(!!b.checked) !== Number(!!a.checked)) return Number(!!b.checked) - Number(!!a.checked);
+      return (b.min_ilevel ?? 0) - (a.min_ilevel ?? 0);
+    });
+
+    const prefId = getActivityModePreference(toonId, base);
+    const preferred = variants.find(v => v.id === prefId) || variants.find(v => !!v.checked) || variants[0];
+    selected.push(preferred);
+  }
+
+  return topNActivities(selected, n);
+}
+
+function cycleActivityVariant(toonId, activities, currentActivityId) {
+  const current = activities.find(a => String(a.id) === String(currentActivityId));
+  if (!current) return null;
+  const base = baseActivityName(current.name);
+  const variants = activities
+    .filter(a => baseActivityName(a.name) === base)
+    .sort((a, b) => (a.min_ilevel ?? 0) - (b.min_ilevel ?? 0));
+  if (variants.length <= 1) return null;
+  const idx = variants.findIndex(a => String(a.id) === String(currentActivityId));
+  const next = variants[(idx + 1) % variants.length];
+  setActivityModePreference(toonId, base, next.id);
+  return next;
 }
 
 function buildActivitiesView(ownerId, username) {
@@ -464,7 +504,7 @@ function buildActivitiesView(ownerId, username) {
 
   const toonStates = toons.map((toon) => {
     const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
-    const eligibleBase = topNActivities(eligibleAll, 3);
+    const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, 3);
     const eligibleForToggle = orderByCompletionForDisplay(eligibleBase);
     const completionCount = eligibleBase.filter(a => !!a.checked).length;
     const hasIncomplete = eligibleBase.length > 0 && completionCount < eligibleBase.length;
@@ -574,6 +614,15 @@ function buildActivitiesView(ownerId, username) {
     );
 
     components.push(new ActionRowBuilder().addComponents(toggleButtons));
+
+    const cycleButtons = incompleteToggleActs.map((a) =>
+      new ButtonBuilder()
+        .setCustomId(`actmode:${ownerId}:${focusedState.toon.id}:${a.id}`)
+        .setLabel(`↻ ${displayRaidButtonCompact(a.name)}`)
+        .setStyle(ButtonStyle.Primary),
+    );
+
+    components.push(new ActionRowBuilder().addComponents(cycleButtons));
   }
 
     const jumpOptions = orderedToonStates.slice(0, 24).map((state) => ({
@@ -1198,6 +1247,28 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
+      if (interaction.customId.startsWith('actmode:')) {
+        const [, ownerId, toonId, activityId] = interaction.customId.split(':');
+        if (interaction.user.id !== ownerId) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Not your tracker controls.' });
+          return;
+        }
+
+        const toon = getToons(ownerId).find(t => String(t.id) === String(toonId));
+        if (!toon) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Toon not found.' });
+          return;
+        }
+
+        const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
+        cycleActivityVariant(Number(toonId), eligibleAll, Number(activityId));
+
+        const view = buildActivitiesView(ownerId, interaction.user.username);
+        await interaction.update({ content: view.content, embeds: view.embeds, components: view.components });
+        latestRaidsMessageByUser.set(ownerId, { guildId: interaction.guildId, channelId: interaction.channelId, messageId: interaction.message.id, username: interaction.user.username });
+        return;
+      }
+
       if (interaction.customId.startsWith('actbtn:') || interaction.customId.startsWith('act:')) {
         let payload = interaction.customId;
         if (interaction.customId.startsWith('actbtn:')) {
@@ -1220,7 +1291,7 @@ client.on(Events.InteractionCreate, async interaction => {
 
         const updatedStates = getToons(ownerId).map((toon) => {
           const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
-          const eligibleBase = topNActivities(eligibleAll, 3);
+          const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, 3);
           const completionCount = eligibleBase.filter(a => !!a.checked).length;
           return {
             toon,
