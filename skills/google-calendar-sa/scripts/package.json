@@ -1,0 +1,8 @@
+{
+  "name": "google-calendar-sa-scripts",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "googleapis": "^144.0.0"
+  }
+}

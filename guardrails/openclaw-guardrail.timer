@@ -1,0 +1,11 @@
+[Unit]
+Description=Run OpenClaw guardrail check periodically
+
+[Timer]
+# Run shortly after login/boot, then every 10 minutes
+OnBootSec=2m
+OnUnitActiveSec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

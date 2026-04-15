@@ -1,0 +1,19 @@
+{
+  "telegramTarget": "-1003746606971",
+  "timezone": "America/New_York",
+  "times": [
+    "08:00",
+    "16:15"
+  ],
+  "zip": "23456",
+  "watchlist": ["AMZN","C","COUR","GOOGL","KO","LTBR","NVDA","PANW","PG","T","TSLA"],
+  "news": {
+    "maxHeadlines": 12,
+    "sources": [
+      "https://feeds.a.dj.com/rss/RSSMarketsMain.xml",
+      "https://feeds.a.dj.com/rss/RSSWSJD.xml",
+      "https://www.reutersagency.com/feed/?best-sectors=business-finance&post_type=best",
+      "https://www.nasdaq.com/feed/rssoutbound?category=Stock-Market-News"
+    ]
+  }
+}

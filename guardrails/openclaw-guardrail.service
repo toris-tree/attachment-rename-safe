@@ -1,0 +1,9 @@
+[Unit]
+Description=OpenClaw guardrail check (prevent Telegram 409 + keep WebUI up)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/env bash /home/tori/.openclaw/workspace/guardrails/check_gateways.sh
+# Keep output in the journal for debugging
+StandardOutput=journal
+StandardError=journal

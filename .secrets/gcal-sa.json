@@ -1,0 +1,13 @@
+{
+  "type": "service_account",
+  "project_id": "openclaw-calendar-488214",
+  "private_key_id": "fad3c0a80156c51fae343429068cb0a20be742db",
+  "private_key": "-----BEGIN PRIVATE KEY-----\nMIIEvgIBADANBgkqhkiG9w0BAQEFAASCBKgwggSkAgEAAoIBAQD2o3W5NGwKsIrI\nUDSJA5RTWVOXkfBAs7gViXiLCTgdcUZfszSmnW2rUr6AfVMiF8QJzy3c+/ODzlqo\nngHG2xqqd7gbizLnfZOx0uMutOVQIc01Z5aQDV3lwLzeRtOOHbcUI873ZXoUDZsA\nkGQss8wQhBGlxrYpbeP8D7++Y8j4efS4sh8ezZcmn07OdhYgU500AfE2er+UnG+C\n58K4JVQzFSj5UZXmnrayR6+llynggDBhCAWq0ZUFC+c5PeMmvc50dHrDgM0oo8R4\n5OiV8N9BjrxxtKTYflj1d3MvElTbmMg+iXups98eTS6iE1rvr/rm9s2fzLbLFQkp\nvTQceL7/AgMBAAECggEAOQWxwhAMqqwGaimg+8yIDn0ohnKHSW5DsTcHV53aC3SV\nAKs+EQd0w5dt0+clwUwdVuc/g0f9FQwwiat+Xatqjt7/Ad889ahi7UoEnFfWbKBk\nAWThuoxcmTHmeL2HS+Qy38UnpKshfmFm5Mp9XphzJZ5jNiCrHQj7HNvHSQ1o+YlE\nh6ZXrfeDV+4S9l8F0FzQJCjPTDyjjR5hcSxHE/hTASaLzBSwLKVcSgg//eu/o6he\nSEEv4lsYtqFvD4cDCO7Cu8bFchBYqfYIyzcC0YXfFOW8Zd8/Zr44Zf4kTVM1HdhK\n1i7wv7m5JR/PrwyOMbCJ2VsXoGG1/p0KeCNsAy5YgQKBgQD+u69A4jO0wB1zddV2\njFjoTpD6vyZ+6FjYQ99/g1HTf/QI38xO3lpSjb56OGnxcmaIeYNUiFHXvJH8dUuZ\nEJFIS9AVz7xxLpZaQPnLHNqsKRFfClCC+LPknqv8+jg9J/xUBVE5+M/xqBw4tZJd\nqjM/2vrYE6VOn+TCBi1pa5b2fQKBgQD33Xgzll0J4KvYBvR9QcFjguQQVRDx18EM\nCQFdbIYSPv9i039kvuo4oVm7Z5JdNGKcikOtBR48CZa+9MXplKgjCnmpd1GPKjFS\naJSkw0eoxsT6zwAFqK8qd+89yN1LljByW2LZ6GadvA4B1maLORLWc/oM30HKj/gq\nqsLQQZo4KwKBgQDNdps0LX/hMfhPUeL8vNVVg1GDPr0RLd3DinNySXytqI4wvjrv\n/n9CCRxzPp+NZWX4fHKGs3G4HlxuEjoI2wkkFCph/W4UqKwTXkddIgfrRzDAxPQN\nwAZxx94XrcfA5EitiKBsrxki5SLmRuYo8Ihn3/vmX2o9kdCVAyCL4IEijQKBgAoY\nJeYL8JwPX1A78EcNn3+a/AjCPh9rRvxjfX+9hLRHhoUS0fRbZhSKVaoxLJ/JG17+\nroTkWXfeeBosw8agfDx5F71UE6k98aZGhg8zuL5h4fHI7lpMpV2YZtDgVkrWwgBW\nQm9XbJ5t4zAl+CUhXOgI7x0JFpfWRygNrkNm+I3jAoGBAIL9gyb1+qMFJTL8WLEi\nA8QSTxTxJLbb+GH6FGcgpwpuniSQJ5QnrlMsYd5gtaKJUkfa1GzksEHumHgn/t35\nSLfQ4rSjpmEPQkeW3uLdD+JPJ5i03Zm5v5WN4jIzpQyV7tn4U0oPCXObwtLX/li0\nV/ptym6zblxCI4JgZNNBsBE6\n-----END PRIVATE KEY-----\n",
+  "client_email": "openclaw-calendar@openclaw-calendar-488214.iam.gserviceaccount.com",
+  "client_id": "112208697783419526777",
+  "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+  "token_uri": "https://oauth2.googleapis.com/token",
+  "auth_provider_x509_cert_url": "https://www.googleapis.com/oauth2/v1/certs",
+  "client_x509_cert_url": "https://www.googleapis.com/robot/v1/metadata/x509/openclaw-calendar%40openclaw-calendar-488214.iam.gserviceaccount.com",
+  "universe_domain": "googleapis.com"
+}
