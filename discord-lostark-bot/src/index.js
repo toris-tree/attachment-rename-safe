@@ -607,6 +607,7 @@ const ACTIVITY_PRIORITY = [
   'Kazeros: Final Act',
   'Act4: Fortress of Destruction',
   'Act3',
+  'Serca',
   // add more base names here, in the exact order you want
 ];
 
