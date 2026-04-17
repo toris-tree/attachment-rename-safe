@@ -491,7 +491,7 @@ function buildActivitiesView(ownerId, username) {
   const themeConfig = {
     gold:  { raidAnsi: '\u001b[2;33m', embedColor: 0xF1C40F },
     purple:{ raidAnsi: '\u001b[0;35m', embedColor: 0x9B59B6 },
-    white: { raidAnsi: '\u001b[0;37m', embedColor: 0x64748B },
+    white: { raidAnsi: '\u001b[0;34m', embedColor: 0x60A5FA },
     teal:  { raidAnsi: '\u001b[0;36m', embedColor: 0x2A9D8F },
   };
   const activeTheme = themeConfig[theme] || themeConfig.gold;
@@ -962,23 +962,19 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       if (interaction.commandName === 'theme') {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
         const style = interaction.options.getString('style', true).trim().toLowerCase();
         const normalized = ({ yellow: 'gold', violet: 'purple', gray: 'white', grey: 'white', slate: 'white', cyan: 'teal' })[style] || style;
 
         if (!['gold', 'purple', 'white', 'teal'].includes(normalized)) {
-          await interaction.reply({
-            flags: MessageFlags.Ephemeral,
-            content: 'Unknown theme. Try one of: gold, purple, white, teal.',
-          });
+          await interaction.editReply('Unknown theme. Try one of: gold, purple, white, teal.');
           return;
         }
 
         setUserTheme(uid, normalized);
 
-        await interaction.reply({
-          flags: MessageFlags.Ephemeral,
-          content: `Theme set to **${normalized}**. Available: gold, purple, white, teal.`,
-        });
+        await interaction.editReply(`Theme set to **${normalized}**. Available: gold, purple, white, teal.`);
 
         await refreshTrackedRaidsMessages();
         return;
