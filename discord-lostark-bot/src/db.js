@@ -163,12 +163,12 @@ export default db;
 
 export function getUserTheme(discordId) {
   const row = getUserThemeStmt.get(discordId);
-  return ['gold', 'purple', 'white', 'teal', 'blue', 'slate'].includes(row?.theme) ? row.theme : 'gold';
+  return ['gold', 'purple', 'blue', 'teal', 'white', 'slate'].includes(row?.theme) ? ({ white: 'blue', slate: 'blue' }[row?.theme] || row?.theme) : 'gold';
 }
 
 export function setUserTheme(discordId, theme) {
-  const normalized = { blue: 'purple', slate: 'white' }[theme] || theme;
-  const v = ['gold', 'purple', 'white', 'teal'].includes(normalized) ? normalized : 'gold';
+  const normalized = { white: 'blue', slate: 'blue' }[theme] || theme;
+  const v = ['gold', 'purple', 'blue', 'teal'].includes(normalized) ? normalized : 'gold';
   ensureUser(discordId);
   return setUserThemeStmt.run(v, discordId);
 }
