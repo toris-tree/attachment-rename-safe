@@ -976,7 +976,17 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       if (interaction.commandName === 'theme') {
-        const raw = interaction.options.getString('name', true).trim().toLowerCase();
+        const rawTheme = interaction.options.getString('style') ?? interaction.options.getString('name');
+
+        if (!rawTheme?.trim()) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Theme is required. Try one of: gold, purple, white, teal.',
+          });
+          return;
+        }
+
+        const raw = rawTheme.trim().toLowerCase();
         const aliasMap = {
           gold: 'gold',
           yellow: 'gold',
