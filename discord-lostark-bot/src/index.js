@@ -766,20 +766,6 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
-      if (interaction.commandName === 'theme') {
-        const focused = interaction.options.getFocused()?.toLowerCase?.() || '';
-        const themeChoices = [
-          { name: 'gold', value: 'gold' },
-	  { name: 'purple', value: 'purple' },
-	  { name: 'white (muted gray-blue)', value: 'white' },
-          { name: 'teal (muted cyan)', value: 'teal' },
-        ]
-          .filter(t => t.name.toLowerCase().includes(focused) || t.value.includes(focused))
-          .slice(0, 25);
-
-        await interaction.respond(themeChoices);
-        return;
-      }
     }
 
     // Slash commands
@@ -976,17 +962,15 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       if (interaction.commandName === 'theme') {
-        const rawTheme = interaction.options.data?.find?.(o => o.name === 'style' || o.name === 'name')?.value;
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+        const rawTheme = String(interaction.options.getString('style') || '').trim();
 
-        if (!rawTheme?.trim()) {
-          await interaction.reply({
-            flags: MessageFlags.Ephemeral,
-            content: 'Theme is required. Try one of: gold, purple, white, teal.',
-          });
+        if (!rawTheme) {
+          await interaction.editReply('Theme is required. Try one of: gold, purple, white, teal.');
           return;
         }
 
-        const raw = rawTheme.trim().toLowerCase();
+        const raw = rawTheme.toLowerCase();
         const aliasMap = {
           gold: 'gold',
           yellow: 'gold',
@@ -1002,10 +986,7 @@ client.on(Events.InteractionCreate, async interaction => {
         const theme = aliasMap[raw];
 
         if (!theme) {
-          await interaction.reply({
-            flags: MessageFlags.Ephemeral,
-            content: 'Unknown theme. Try one of: gold, purple, white, teal.',
-          });
+          await interaction.editReply('Unknown theme. Try one of: gold, purple, white, teal.');
           return;
         }
 
@@ -1018,10 +999,7 @@ client.on(Events.InteractionCreate, async interaction => {
           teal: 'Teal theme enabled.',
         };
 
-        await interaction.reply({
-          flags: MessageFlags.Ephemeral,
-          content: previewMap[theme] || `Theme set to ${theme}.`,
-        });
+        await interaction.editReply(previewMap[theme] || `Theme set to ${theme}.`);
         return;
       }
 
