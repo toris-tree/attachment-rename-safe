@@ -976,7 +976,7 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       if (interaction.commandName === 'theme') {
-        const rawTheme = interaction.options.getString('style') ?? interaction.options.getString('name');
+        const rawTheme = interaction.options.data?.find?.(o => o.name === 'style' || o.name === 'name')?.value;
 
         if (!rawTheme?.trim()) {
           await interaction.reply({
