@@ -54,7 +54,6 @@ export const commands = [
       .addChoices(
         { name: 'gold', value: 'gold' },
         { name: 'purple', value: 'purple' },
-        { name: 'blue', value: 'blue' },
         { name: 'teal', value: 'teal' },
       )),
 
