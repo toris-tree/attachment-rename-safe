@@ -962,63 +962,57 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       if (interaction.commandName === 'theme') {
-        const rawTheme = String(interaction.options.getString('style') || '').trim();
+        const style = interaction.options.getString('style', true).trim().toLowerCase();
+        const normalized = ({ yellow: 'gold', violet: 'purple', gray: 'white', grey: 'white', slate: 'white', cyan: 'teal' })[style] || style;
 
-        if (!rawTheme) {
-          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Theme is required. Try one of: gold, purple, white, teal.' });
+        if (!['gold', 'purple', 'white', 'teal'].includes(normalized)) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Unknown theme. Try one of: gold, purple, white, teal.',
+          });
           return;
         }
 
-        const raw = rawTheme.toLowerCase();
-        const aliasMap = {
-          gold: 'gold',
-          yellow: 'gold',
-          purple: 'purple',
-          violet: 'purple',
-          white: 'white',
-          slate: 'white',
-          grey: 'white',
-          gray: 'white',
-          teal: 'teal',
-          cyan: 'teal',
-        };
-        const theme = aliasMap[raw];
+        setUserTheme(uid, normalized);
 
-        if (!theme) {
-          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Unknown theme. Try one of: gold, purple, white, teal.' });
-          return;
-        }
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: `Theme set to **${normalized}**. Available: gold, purple, white, teal.`,
+        });
 
-        setUserTheme(uid, theme);
-
-        const previewMap = {
-          gold: 'Gold theme enabled.',
-          purple: 'Purple theme enabled.',
-          white: 'White/slate theme enabled.',
-          teal: 'Teal theme enabled.',
-        };
-
-        await interaction.reply({ flags: MessageFlags.Ephemeral, content: previewMap[theme] || `Theme set to ${theme}.` });
+        await refreshTrackedRaidsMessages();
         return;
       }
 
-	if (interaction.commandName === 'raids') {
-    await interaction.reply({ content: 'Loading raids…' });
+      if (interaction.commandName === 'raids') {
+        const view = buildActivitiesView(uid, interaction.user.username);
 
-    const payload = raidsMessagePayloadFor(uid, interaction.user.username);
-    await interaction.editReply(payload);
+        if (!view.hasToons) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: view.content,
+          });
+          return;
+        }
 
-    const reply = await interaction.fetchReply().catch(() => null);
-    if (reply) {
-      latestRaidsMessageByUser.set(uid, {
-        guildId: interaction.guildId,
-        channelId: interaction.channelId,
-        messageId: reply.id,
-        username: interaction.user.username,
-      });
-    }
-    return;
-  }
+        await interaction.reply({
+          content: view.content,
+          embeds: view.embeds,
+          components: view.components,
+        });
+
+        const sent = await interaction.fetchReply().catch(() => null);
+        if (sent) {
+          latestRaidsMessageByUser.set(uid, {
+            guildId: interaction.guildId,
+            channelId: interaction.channelId,
+            messageId: sent.id,
+            username: interaction.user.username,
+          });
+        }
+
+        return;
+      }
 
   if (interaction.commandName === 'raidsleft') {
   await interaction.reply({
