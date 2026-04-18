@@ -774,7 +774,7 @@ client.on(Events.InteractionCreate, async interaction => {
     if (interaction.isChatInputCommand()) {
       const uid = interaction.user.id;
       console.log(`[cmd] /${interaction.commandName} by ${uid} in guild=${interaction.guildId} channel=${interaction.channelId}`);
-      ensureUser(uid);
+      if (!['theme', 'raids'].includes(interaction.commandName)) ensureUser(uid);
 
       if (interaction.commandName === 'toonsetup') {
         setupSessions.set(uid, {
@@ -964,26 +964,34 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       if (interaction.commandName === 'theme') {
-        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
-
+        ensureUser(uid);
         const style = interaction.options.getString('style', true).trim().toLowerCase();
 
         if (!THEMES[style]) {
-          await interaction.editReply('Unknown theme. Try one of: gold, purple, teal, blue, slate.');
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Unknown theme. Try one of: gold, purple, teal, blue, slate.',
+          });
           return;
         }
 
         setUserTheme(uid, style);
         console.log('[theme]', { uid, style });
 
-        await interaction.editReply(`Theme set to **${style}**. Available: gold, purple, teal, blue, slate.`);
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: `Theme set to **${style}**. Available: gold, purple, teal, blue, slate.`,
+        });
 
-        await refreshTrackedRaidsMessages();
+        refreshTrackedRaidsMessages().catch(err => {
+          console.error('[theme] refresh tracked raids failed', err);
+        });
         return;
       }
 
       if (interaction.commandName === 'raids') {
         await interaction.deferReply();
+        ensureUser(uid);
 
         const view = buildActivitiesView(uid, interaction.user.username);
 
