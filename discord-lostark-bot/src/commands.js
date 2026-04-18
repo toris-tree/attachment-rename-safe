@@ -56,7 +56,7 @@ export const commands = [
         { name: 'purple', value: 'purple' },
         { name: 'teal', value: 'teal' },
         { name: 'blue', value: 'blue' },
-        { name: 'orange', value: 'orange' },
+        { name: 'slate', value: 'slate' },
       )),
 
   new SlashCommandBuilder()

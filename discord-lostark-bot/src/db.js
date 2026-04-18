@@ -161,7 +161,7 @@ export function setActivityCheck(toonId, activityId, checked) {
 export default db;
 
 
-const VALID_THEMES = new Set(['gold', 'purple', 'teal', 'blue', 'orange']);
+const VALID_THEMES = new Set(['gold', 'purple', 'teal', 'blue', 'slate']);
 
 export function getUserTheme(discordId) {
   const row = getUserThemeStmt.get(discordId);
