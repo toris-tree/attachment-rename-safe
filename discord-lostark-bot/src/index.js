@@ -965,7 +965,8 @@ client.on(Events.InteractionCreate, async interaction => {
 
       if (interaction.commandName === 'theme') {
         ensureUser(uid);
-        const style = interaction.options.getString('style', true).trim().toLowerCase();
+        const rawStyle = interaction.options.getString('style') ?? interaction.options.getString('name');
+        const style = String(rawStyle || '').trim().toLowerCase();
 
         if (!THEMES[style]) {
           await interaction.reply({
