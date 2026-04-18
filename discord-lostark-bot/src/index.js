@@ -983,17 +983,20 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       if (interaction.commandName === 'raids') {
+        await interaction.deferReply();
+
         const view = buildActivitiesView(uid, interaction.user.username);
 
         if (!view.hasToons) {
-          await interaction.reply({
-            flags: MessageFlags.Ephemeral,
+          await interaction.editReply({
             content: view.content,
+            embeds: [],
+            components: [],
           });
           return;
         }
 
-        await interaction.reply({
+        await interaction.editReply({
           content: view.content,
           embeds: view.embeds,
           components: view.components,
