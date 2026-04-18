@@ -83,7 +83,7 @@ const THEMES = {
   purple: { raidAnsi: '\u001b[0;35m', embedColor: 0x9B59B6 },
   teal:   { raidAnsi: '\u001b[0;36m', embedColor: 0x2A9D8F },
   blue:   { raidAnsi: '\u001b[1;34m', embedColor: 0x3B82F6 },
-  slate: { raidAnsi: '\u001b[0;33m', embedColor: 0xE67E22 },
+  slate: { raidAnsi: '\u001b[2;37m', embedColor: 0x94A3B8 },
 };
 
 
