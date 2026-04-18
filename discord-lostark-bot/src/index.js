@@ -78,6 +78,14 @@ const client = new Client({
 });
 
 const ttsQueueByGuild = new Map();
+const THEMES = {
+  gold:   { raidAnsi: '\u001b[2;33m', embedColor: 0xF1C40F },
+  purple: { raidAnsi: '\u001b[0;35m', embedColor: 0x9B59B6 },
+  teal:   { raidAnsi: '\u001b[0;36m', embedColor: 0x2A9D8F },
+  blue:   { raidAnsi: '\u001b[1;34m', embedColor: 0x3B82F6 },
+  orange: { raidAnsi: '\u001b[0;33m', embedColor: 0xE67E22 },
+};
+
 
 function getOrCreateGuildQueue(guildId) {
   if (!ttsQueueByGuild.has(guildId)) {
@@ -488,12 +496,7 @@ function cycleActivityVariant(toonId, activities, currentActivityId) {
 function buildActivitiesView(ownerId, username) {
   const toons = getToons(ownerId);
   const theme = getUserTheme(ownerId) || 'gold';
-  const themeConfig = {
-    gold:  { raidAnsi: '\u001b[2;33m', embedColor: 0xF1C40F },
-    purple:{ raidAnsi: '\u001b[0;35m', embedColor: 0x9B59B6 },
-    teal:  { raidAnsi: '\u001b[0;36m', embedColor: 0x2A9D8F },
-  };
-  const activeTheme = themeConfig[theme] || themeConfig.gold;
+  const activeTheme = THEMES[theme] || THEMES.gold;
 
   if (!toons.length) {
     return {
@@ -964,16 +967,16 @@ client.on(Events.InteractionCreate, async interaction => {
         await interaction.deferReply({ flags: MessageFlags.Ephemeral });
 
         const style = interaction.options.getString('style', true).trim().toLowerCase();
-        const normalized = ({ yellow: 'gold', violet: 'purple', cyan: 'teal' })[style] || style;
 
-        if (!['gold', 'purple', 'teal'].includes(normalized)) {
-          await interaction.editReply('Unknown theme. Try one of: gold, purple, teal.');
+        if (!THEMES[style]) {
+          await interaction.editReply('Unknown theme. Try one of: gold, purple, teal, blue, orange.');
           return;
         }
 
-        setUserTheme(uid, normalized);
+        setUserTheme(uid, style);
+        console.log('[theme]', { uid, style });
 
-        await interaction.editReply(`Theme set to **${normalized}**. Available: gold, purple, teal.`);
+        await interaction.editReply(`Theme set to **${style}**. Available: gold, purple, teal, blue, orange.`);
 
         await refreshTrackedRaidsMessages();
         return;

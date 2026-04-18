@@ -161,14 +161,15 @@ export function setActivityCheck(toonId, activityId, checked) {
 export default db;
 
 
+const VALID_THEMES = new Set(['gold', 'purple', 'teal', 'blue', 'orange']);
+
 export function getUserTheme(discordId) {
   const row = getUserThemeStmt.get(discordId);
-  return ['gold', 'purple', 'teal'].includes(row?.theme) ? row?.theme : 'gold';
+  return VALID_THEMES.has(row?.theme) ? row?.theme : 'gold';
 }
 
 export function setUserTheme(discordId, theme) {
-  const normalized = theme;
-  const v = ['gold', 'purple', 'teal'].includes(normalized) ? normalized : 'gold';
+  const v = VALID_THEMES.has(theme) ? theme : 'gold';
   ensureUser(discordId);
   return setUserThemeStmt.run(v, discordId);
 }
