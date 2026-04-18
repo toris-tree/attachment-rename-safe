@@ -1,0 +1,1422 @@
+import 'dotenv/config';
+import {
+  ActionRowBuilder,
+  ButtonBuilder,
+  ButtonStyle,
+  Client,
+  StringSelectMenuBuilder,
+  Events,
+  GatewayIntentBits,
+  MessageFlags,
+  EmbedBuilder,
+} from 'discord.js';
+import {
+  AudioPlayerStatus,
+  EndBehaviorType,
+  StreamType,
+  createAudioPlayer,
+  createAudioResource,
+  getVoiceConnection,
+  joinVoiceChannel,
+} from '@discordjs/voice';
+import prism from 'prism-media';
+import { EdgeTTS } from 'node-edge-tts';
+import fs from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
+
+import {
+  addOrUpdateActivity,
+  addToon,
+  removeToonByName,
+  eligibleActivitiesForToon,
+  ensureUser,
+  getToonByName,
+  getToons,
+  listActivities,
+  resetToons,
+  setActivityCheck,
+  getUserTheme,
+  setUserTheme,
+  updateToonIlevel,
+  updateToonName,
+  getActivityModePreference,
+  setActivityModePreference,
+} from './db.js';
+
+import { resetAllActivityChecks } from './db.js';
+import { deactivateActivity, renameActivity, setActivityMinIlevel } from './db.js';
+
+const token = process.env.DISCORD_TOKEN;
+const adminIds = new Set(
+  (process.env.ADMIN_USER_IDS || '')
+    .split(',')
+    .map(x => x.trim())
+    .filter(Boolean),
+);
+const voiceChannelAllowlist = new Set(
+  (process.env.VOICE_CHANNEL_ALLOWLIST || '')
+    .split(',')
+    .map(x => x.trim())
+    .filter(Boolean),
+);
+
+if (!token) {
+  console.error('Missing DISCORD_TOKEN in .env');
+  process.exit(1);
+}
+
+const client = new Client({
+  intents: [
+    GatewayIntentBits.Guilds,
+    GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.GuildVoiceStates,
+    GatewayIntentBits.MessageContent, // needed for /toonsetup wizard
+  ],
+});
+
+const ttsQueueByGuild = new Map();
+
+function getOrCreateGuildQueue(guildId) {
+  if (!ttsQueueByGuild.has(guildId)) {
+    ttsQueueByGuild.set(guildId, {
+      items: [],
+      playing: false,
+      player: null,
+      connection: null,
+      textChannelId: null,
+      voiceChannelId: null,
+    });
+  }
+  return ttsQueueByGuild.get(guildId);
+}
+
+const setupSessions = new Map();
+const guildVoiceState = new Map(); // guildId -> { connection, player, textChannelId, listening }
+// ownerId -> { guildId, channelId, messageId, username }
+const latestRaidsMessageByUser = new Map();
+const raidsUiStateByUser = new Map();
+const execFileAsync = promisify(execFile);
+
+const EDGE_VOICE = process.env.EDGE_TTS_VOICE || 'en-US-AvaMultilingualNeural';
+const TRANSCRIBE_CMD = process.env.TRANSCRIBE_CMD || '/home/tori/.openclaw/workspace/tools/transcribe.sh';
+const VOICE_CHANNEL_ENABLED = (process.env.VOICE_CHANNEL_ENABLED || 'false').toLowerCase() === 'true';
+
+/** Format user toons list */
+function fmtToons(discordId) {
+  const toons = getToons(discordId);
+  if (!toons.length) return 'No toons yet. Run `/toonsetup` first.';
+  return toons.map((t, i) => `${i + 1}. ${t.name} (${t.ilevel})`).join('\n');
+}
+
+function getRaidUiState(ownerId) {
+  return raidsUiStateByUser.get(String(ownerId)) || { selectedToonId: null };
+}
+
+function setRaidUiState(ownerId, nextState) {
+  raidsUiStateByUser.set(String(ownerId), nextState);
+}
+
+function raidsMessagePayloadFor(ownerId, username) {
+  const view = buildActivitiesView(ownerId, username);
+  if (!view.hasToons) {
+    return {
+      content: view.content,
+      embeds: [],
+      components: [],
+    };
+  }
+
+  return {
+    content: view.content || '',
+    embeds: view.embeds,
+    components: view.components,
+  };
+}
+
+async function refreshTrackedRaidsMessages() {
+  for (const [ownerId, tracked] of latestRaidsMessageByUser.entries()) {
+    try {
+      const channel = await client.channels.fetch(tracked.channelId).catch(() => null);
+      if (!channel?.isTextBased()) {
+        latestRaidsMessageByUser.delete(ownerId);
+        continue;
+      }
+
+      const message = await channel.messages.fetch(tracked.messageId).catch(() => null);
+      if (!message) {
+        latestRaidsMessageByUser.delete(ownerId);
+        continue;
+      }
+
+      const payload = raidsMessagePayloadFor(ownerId, tracked.username);
+      await message.edit(payload);
+    } catch (err) {
+      console.error(`[raids] failed to refresh tracked message for user ${ownerId}`, err);
+    }
+  }
+}
+
+
+async function transcribeAudio(filePath) {
+  try {
+    const { stdout } = await execFileAsync(TRANSCRIBE_CMD, [filePath], { timeout: 120000 });
+    return (stdout || '').trim();
+  } catch (err) {
+    console.error('transcribe failed', err?.message || err);
+    return '';
+  }
+}
+
+async function synthTtsToFile(text, outputPath) {
+  const tts = new EdgeTTS({
+    voice: EDGE_VOICE,
+    lang: 'en-US',
+    outputFormat: 'audio-24khz-48kbitrate-mono-mp3',
+  });
+  await tts.ttsPromise(text.slice(0, 500), outputPath);
+}
+
+function makeVoiceReply(transcript) {
+  const t = transcript.toLowerCase();
+  if (t.includes('time')) {
+    return `It is ${new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`;
+  }
+  if (t.includes('how are you')) return `I'm good and I can hear you now.`;
+  return `I heard you say: ${transcript}`;
+}
+
+function setupVoiceListener(guildId) {
+  const state = guildVoiceState.get(guildId);
+  if (!state || state.listening) return;
+
+  state.listening = true;
+  const receiver = state.connection.receiver;
+
+  receiver.speaking.on('start', (userId) => {
+    if (userId === client.user?.id) return;
+
+    const active = guildVoiceState.get(guildId);
+    if (!active || active.recordingUserId === userId) return;
+    active.recordingUserId = userId;
+
+    const tmpBase = path.join(os.tmpdir(), `vc-${guildId}-${userId}-${Date.now()}`);
+    const oggPath = `${tmpBase}.ogg`;
+    const mp3Path = `${tmpBase}.mp3`;
+
+    const opusStream = receiver.subscribe(userId, {
+      end: {
+        behavior: EndBehaviorType.AfterSilence,
+        duration: 1200,
+      },
+    });
+
+    const oggStream = new prism.opus.OggLogicalBitstream({
+      opusHead: new prism.opus.OpusHead({
+        channelCount: 2,
+        sampleRate: 48000,
+      }),
+      pageSizeControl: {
+        maxPackets: 10,
+      },
+    });
+
+    const write = fs.createWriteStream(oggPath);
+    opusStream.pipe(oggStream).pipe(write);
+
+    write.on('finish', async () => {
+      try {
+        const transcript = await transcribeAudio(oggPath);
+        if (!transcript) return;
+
+        const reply = makeVoiceReply(transcript);
+        await synthTtsToFile(reply, mp3Path);
+
+        const resource = createAudioResource(fs.createReadStream(mp3Path), {
+          inputType: StreamType.Arbitrary,
+        });
+
+        const current = guildVoiceState.get(guildId);
+        current?.player?.play(resource);
+
+        if (current?.textChannelId) {
+          const ch = await client.channels.fetch(current.textChannelId).catch(() => null);
+          if (ch?.isTextBased()) {
+            await ch.send(`🎤 **Heard:** ${transcript}\n🔊 **Reply:** ${reply}`);
+          }
+        }
+      } catch (e) {
+        console.error('voice finish handler error', e);
+      } finally {
+        active.recordingUserId = null;
+        fs.promises.unlink(oggPath).catch(() => {});
+        fs.promises.unlink(mp3Path).catch(() => {});
+      }
+    });
+
+    write.on('error', (err) => {
+      console.error('voice write error', err);
+      active.recordingUserId = null;
+      fs.promises.unlink(oggPath).catch(() => {});
+      fs.promises.unlink(mp3Path).catch(() => {});
+    });
+  });
+}
+
+async function enqueueGuildSpeech(guildId, textChannelId, voiceChannel, text) {
+  const queue = getOrCreateGuildQueue(guildId);
+  queue.textChannelId = textChannelId;
+  queue.voiceChannelId = voiceChannel.id;
+
+  if (!queue.connection || queue.connection.joinConfig.channelId !== voiceChannel.id) {
+    if (queue.connection) {
+      try { queue.connection.destroy(); } catch {}
+    }
+    queue.connection = joinVoiceChannel({
+      channelId: voiceChannel.id,
+      guildId,
+      adapterCreator: voiceChannel.guild.voiceAdapterCreator,
+      selfDeaf: false,
+      selfMute: false,
+    });
+
+    if (!queue.player) {
+      queue.player = createAudioPlayer();
+      queue.player.on('error', (err) => console.error('audio player error', err));
+      queue.player.on(AudioPlayerStatus.Idle, async () => {
+        const q = getOrCreateGuildQueue(guildId);
+        q.playing = false;
+        if (q.items.length) {
+          const next = q.items.shift();
+          if (next) {
+            await playGuildSpeech(guildId, next.text);
+          }
+        }
+      });
+    }
+
+    queue.connection.subscribe(queue.player);
+  }
+
+  queue.items.push({ text });
+
+  if (!queue.playing) {
+    const next = queue.items.shift();
+    if (next) await playGuildSpeech(guildId, next.text);
+  }
+}
+
+async function playGuildSpeech(guildId, text) {
+  const queue = getOrCreateGuildQueue(guildId);
+  if (!queue.player) return;
+
+  queue.playing = true;
+  const tmpPath = path.join(os.tmpdir(), `edge-${guildId}-${Date.now()}.mp3`);
+
+  try {
+    await synthTtsToFile(text, tmpPath);
+    const resource = createAudioResource(fs.createReadStream(tmpPath), {
+      inputType: StreamType.Arbitrary,
+    });
+    queue.player.play(resource);
+  } catch (err) {
+    console.error('tts playback failed', err);
+    queue.playing = false;
+    if (queue.items.length) {
+      const next = queue.items.shift();
+      if (next) await playGuildSpeech(guildId, next.text);
+    }
+  } finally {
+    setTimeout(() => {
+      fs.promises.unlink(tmpPath).catch(() => {});
+    }, 30_000);
+  }
+}
+
+function upsertSetupSession(userId, data) {
+  setupSessions.set(userId, {
+    ...(setupSessions.get(userId) || {}),
+    ...data,
+    updatedAt: Date.now(),
+  });
+}
+
+function clearSetupSession(userId) {
+  setupSessions.delete(userId);
+}
+
+function msUntilNextWednesdayMidnight() {
+  const now = new Date();
+  const next = new Date(now);
+  const day = now.getDay(); // 0 Sun .. 3 Wed
+  const daysUntilWed = (3 - day + 7) % 7 || 7;
+  next.setDate(now.getDate() + daysUntilWed);
+  next.setHours(0, 0, 0, 0);
+  return next.getTime() - now.getTime();
+}
+
+function scheduleWeeklyReset() {
+  const delay = msUntilNextWednesdayMidnight();
+  setTimeout(() => {
+    try {
+      resetAllActivityChecks();
+      refreshTrackedRaidsMessages().catch(console.error);
+      console.log('[weekly reset] activity checks reset');
+    } catch (err) {
+      console.error('[weekly reset] failed', err);
+    } finally {
+      scheduleWeeklyReset();
+    }
+  }, delay);
+}
+
+function displayRaid(name) {
+  return String(name)
+    .replace(/^Kazeros:\s*/i, '')
+    .replace(/^Act4:\s*Fortress of Destruction\s*/i, 'Act4: ')
+    .replace(/^Act3:\s*/i, 'Act3: ')
+    .trim();
+}
+
+function activityModeLabel(name) {
+  const raw = String(name).trim();
+  if (/\((nightmare)\)\s*$/i.test(raw)) return '(NM)';
+  if (/\((normal|nm)\)\s*$/i.test(raw)) return '(N)';
+  if (/\((hard|hm)\)\s*$/i.test(raw)) return '(H)';
+  return '';
+}
+
+function displayRaidCompact(name) {
+  const base = baseActivityName(name);
+  const mode = activityModeLabel(name);
+
+  if (base.includes('final act') || base.includes('kazeros')) return `FA${mode}`;
+  if (base.includes('armoche') || base.includes('act4')) return `A4${mode}`;
+  if (base.includes('mordum') || base.includes('act3')) return `A3${mode}`;
+  if (base.includes('brel') || base.includes('act2')) return `A2${mode}`;
+  return String(name)
+    .replace(/\s*\((hm|hard|nm|nightmare|normal)\)\s*$/i, '')
+    .trim()
+    .slice(0, 8) + mode;
+}
+
+function displayRaidButtonCompact(name) {
+  const base = baseActivityName(name);
+  const mode = activityModeLabel(name);
+
+  if (base.includes('final act') || base.includes('kazeros')) return `FA${mode}`;
+  if (base.includes('armoche') || base.includes('act4')) return `A4${mode}`;
+  if (base.includes('mordum') || base.includes('act3')) return `A3${mode}`;
+  if (base.includes('brel') || base.includes('act2')) return `A2${mode}`;
+  return displayRaidCompact(name).slice(0, 10);
+}
+
+function formatRaidsLeftLine(toon, incompleteActs) {
+  const raids = incompleteActs.map((a) => displayRaid(a.name)).join(' / ');
+  return `${toon.name} (${toon.ilevel}) - ${raids}`;
+}
+
+function buildRaidsLeftMessage(ownerId) {
+  const toons = [...getToons(ownerId)]
+    .sort((a, b) => (b.ilevel ?? 0) - (a.ilevel ?? 0))
+    .slice(0, 6);
+
+  const lines = toons
+    .map((toon) => {
+      const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
+      const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, 3);
+      const incompleteActs = eligibleBase.filter((a) => !a.checked);
+
+      if (!incompleteActs.length) return null;
+      return formatRaidsLeftLine(toon, incompleteActs);
+    })
+    .filter(Boolean);
+
+  if (!lines.length) {
+    return 'Raids Left: none';
+  }
+
+  return `Raids Left:\n${lines.join('\n')}`;
+}
+
+
+function pickActivitiesForDisplay(toonId, activities, n = 3) {
+  const groups = new Map();
+  for (const activity of activities) {
+    const base = baseActivityName(activity.name);
+    if (!groups.has(base)) groups.set(base, []);
+    groups.get(base).push(activity);
+  }
+
+  const selected = [];
+  for (const [base, variants] of groups.entries()) {
+    variants.sort((a, b) => {
+      if (Number(!!b.checked) !== Number(!!a.checked)) return Number(!!b.checked) - Number(!!a.checked);
+      return (b.min_ilevel ?? 0) - (a.min_ilevel ?? 0);
+    });
+
+    const prefId = getActivityModePreference(toonId, base);
+    const preferred = variants.find(v => v.id === prefId) || variants.find(v => !!v.checked) || variants[0];
+    selected.push(preferred);
+  }
+
+  return topNActivities(selected, n);
+}
+
+
+function raidFamilyHasNightmare(activities, activityName) {
+  const base = baseActivityName(activityName);
+  return activities.some(a => baseActivityName(a.name) === base && /\((nightmare)\)\s*$/i.test(String(a.name).trim()));
+}
+
+function cycleActivityVariant(toonId, activities, currentActivityId) {
+  const current = activities.find(a => String(a.id) === String(currentActivityId));
+  if (!current) return null;
+  const base = baseActivityName(current.name);
+  const variants = activities
+    .filter(a => baseActivityName(a.name) === base)
+    .sort((a, b) => (a.min_ilevel ?? 0) - (b.min_ilevel ?? 0));
+  if (variants.length <= 1) return null;
+  const idx = variants.findIndex(a => String(a.id) === String(currentActivityId));
+  const next = variants[(idx + 1) % variants.length];
+  setActivityModePreference(toonId, base, next.id);
+  return next;
+}
+
+function buildActivitiesView(ownerId, username) {
+  const toons = getToons(ownerId);
+  const theme = getUserTheme(ownerId) || 'gold';
+  const themeConfig = {
+    gold:  { raidAnsi: '\u001b[2;33m', embedColor: 0xF1C40F },
+    purple:{ raidAnsi: '\u001b[0;35m', embedColor: 0x9B59B6 },
+    teal:  { raidAnsi: '\u001b[0;36m', embedColor: 0x2A9D8F },
+  };
+  const activeTheme = themeConfig[theme] || themeConfig.gold;
+
+  if (!toons.length) {
+    return {
+      content: 'No toons yet. Run `/toonsetup` first.',
+      embeds: [],
+      components: [],
+      hasToons: false,
+    };
+  }
+
+  const ansiRaidColor = (_name) => activeTheme.raidAnsi;
+  const ansiCheckbox = (checked) => checked ? '✅' : '⬜';
+
+  const toonStates = toons.map((toon) => {
+    const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
+    const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, 3);
+    const eligibleForToggle = orderByCompletionForDisplay(eligibleBase);
+    const completionCount = eligibleBase.filter(a => !!a.checked).length;
+    const hasIncomplete = eligibleBase.length > 0 && completionCount < eligibleBase.length;
+
+    return {
+      toon,
+      eligibleAll,
+      eligibleBase,
+      eligibleForToggle,
+      completionCount,
+      hasIncomplete,
+    };
+  });
+
+  const anyIncomplete = toonStates.some(t => t.hasIncomplete);
+  const orderedToonStates = anyIncomplete
+    ? [...toonStates].sort((a, b) => {
+        if (a.hasIncomplete !== b.hasIncomplete) return Number(b.hasIncomplete) - Number(a.hasIncomplete);
+        return (b.toon.ilevel ?? 0) - (a.toon.ilevel ?? 0);
+      })
+    : [...toonStates].sort((a, b) => (b.toon.ilevel ?? 0) - (a.toon.ilevel ?? 0));
+
+  const uiState = getRaidUiState(ownerId);
+  let selectedToonId = uiState.selectedToonId;
+
+  if (!selectedToonId || !orderedToonStates.some(t => String(t.toon.id) === String(selectedToonId))) {
+    const defaultToon = orderedToonStates.find(t => t.hasIncomplete) || orderedToonStates[0];
+    selectedToonId = defaultToon ? String(defaultToon.toon.id) : null;
+    setRaidUiState(ownerId, { selectedToonId });
+  }
+
+  const focusedState =
+    orderedToonStates.find(t => String(t.toon.id) === String(selectedToonId)) ||
+    orderedToonStates[0] ||
+    null;
+
+  const toonCards = orderedToonStates.map((state) => {
+    const raidCells = [0, 1, 2].map(i => {
+      const a = state.eligibleBase[i];
+      if (!a) return `\u001b[2;37m—\u001b[0m`;
+      return `${ansiCheckbox(a.checked)} ${ansiRaidColor(a.name)}${displayRaidCompact(a.name)}\u001b[0m`;
+    });
+
+    const prefix = focusedState && focusedState.toon.id === state.toon.id ? '▶ ' : '';
+    const status = `${state.completionCount}/${state.eligibleBase.length || 0}`;
+
+    return {
+      name: `${prefix}${state.toon.name} ${state.toon.ilevel} • ${status}`,
+      value: `\`\`\`ansi\n${raidCells.join('\n')}\n\`\`\``,
+      inline: true,
+    };
+  });
+
+  const embed = new EmbedBuilder()
+    .setColor(activeTheme.embedColor)
+    .setTitle(`Activities — ${toons.length} toons for ${username}`)
+    .setFields(toonCards);
+
+  if (focusedState) {
+    embed.setFooter({
+      text: `Focused: ${focusedState.toon.name} (${focusedState.toon.ilevel}) • ${focusedState.completionCount}/${focusedState.eligibleBase.length || 0}`,
+    });
+  }
+  const components = [];
+
+  if (focusedState) {
+    const currentIndex = orderedToonStates.findIndex(t => String(t.toon.id) === String(focusedState.toon.id));
+    const prevIndex = currentIndex <= 0 ? orderedToonStates.length - 1 : currentIndex - 1;
+    const nextIndex = currentIndex >= orderedToonStates.length - 1 ? 0 : currentIndex + 1;
+
+    const nextIncompleteState = (() => {
+      for (let offset = 1; offset <= orderedToonStates.length; offset += 1) {
+        const idx = (currentIndex + offset) % orderedToonStates.length;
+        if (orderedToonStates[idx]?.hasIncomplete) return orderedToonStates[idx];
+      }
+      return null;
+    })();
+
+    components.push(
+  	new ActionRowBuilder().addComponents(
+    	  new ButtonBuilder()
+      		.setCustomId(`toonnav:${ownerId}:prev:${orderedToonStates[prevIndex].toon.id}`)
+      		.setLabel('◀')
+      		.setStyle(ButtonStyle.Secondary),
+    	  new ButtonBuilder()
+      		.setCustomId(
+        	  `toonnav:${ownerId}:nextIncomplete:${nextIncompleteState ? nextIncompleteState.toon.id : focusedState.toon.id}`
+      		)
+      		.setLabel('★')
+      		.setStyle(ButtonStyle.Primary)
+      		.setDisabled(!orderedToonStates.some(t => t.hasIncomplete)),
+    	  new ButtonBuilder()
+      		.setCustomId(`toonnav:${ownerId}:next:${orderedToonStates[nextIndex].toon.id}`)
+      		.setLabel('▶')
+      		.setStyle(ButtonStyle.Secondary),
+      ),
+    );
+
+  const incompleteToggleActs = focusedState.eligibleBase.filter(a => !a.checked).slice(0, 3);
+
+  if (incompleteToggleActs.length) {
+    const toggleButtons = incompleteToggleActs.map((a) =>
+      new ButtonBuilder()
+        .setCustomId(`actbtn:${ownerId}:${focusedState.toon.id}:${a.id}:1`)
+        .setLabel(`⬜ ${displayRaidButtonCompact(a.name)}`)
+        .setStyle(ButtonStyle.Secondary),
+    );
+
+    components.push(new ActionRowBuilder().addComponents(toggleButtons));
+  }
+
+  const modeActs = focusedState.eligibleBase.filter((a) => raidFamilyHasNightmare(focusedState.eligibleAll, a.name));
+  if (modeActs.length) {
+    const cycleButtons = modeActs.map((a) =>
+      new ButtonBuilder()
+        .setCustomId(`actmode:${ownerId}:${focusedState.toon.id}:${a.id}`)
+        .setLabel(`Mode ${displayRaidButtonCompact(a.name)}`)
+        .setStyle(ButtonStyle.Primary),
+    );
+
+    components.push(new ActionRowBuilder().addComponents(cycleButtons));
+  }
+
+    const jumpOptions = orderedToonStates.slice(0, 24).map((state) => ({
+      label: `${state.toon.name} (${state.toon.ilevel})`.slice(0, 100),
+      description: `${state.completionCount}/${state.eligibleBase.length || 0} complete${state.hasIncomplete ? ' • incomplete' : ''}`.slice(0, 100),
+      value: String(state.toon.id),
+      default: String(state.toon.id) === String(focusedState.toon.id),
+    }));
+
+    if (jumpOptions.length) {
+      const jumpSelect = new StringSelectMenuBuilder()
+        .setCustomId(`toonsel:${ownerId}`)
+        .setPlaceholder('Jump to a toon')
+        .setMinValues(1)
+        .setMaxValues(1)
+        .addOptions(jumpOptions);
+
+      components.push(new ActionRowBuilder().addComponents(jumpSelect));
+    }
+  }
+
+  return {
+    content: '',
+    embeds: [embed],
+    components,
+    hasToons: true,
+  };
+}
+
+const ACTIVITY_PRIORITY = [
+  'Kazeros: Final Act',
+  'Act4: Fortress of Destruction',
+  'Act3',
+  'Serca',
+  // add more base names here, in the exact order you want
+];
+
+function baseActivityName(name) {
+  return name
+    .normalize('NFKC')
+    .toLowerCase()
+    // normalize punctuation variants
+    .replace(/[：]/g, ':')
+    .replace(/[’‘]/g, "'")
+    .replace(/[–—]/g, '-')
+    // strip known mode suffixes
+    .replace(/\s*\((hm|hard|nm|nightmare|normal)\)\s*$/i, '')
+    // collapse whitespace
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function activityPriority(activityName) {
+  const base = baseActivityName(activityName);
+  const idx = ACTIVITY_PRIORITY.findIndex(p => p.toLowerCase() === base.toLowerCase());
+  // Known activities: higher priority (lower index). Unknown: shove to bottom.
+  return idx === -1 ? 9999 : idx;
+}
+
+function topNActivities(activities, n = 3) {
+  return [...activities]
+    .sort((a, b) => {
+      const pa = activityPriority(a.name);
+      const pb = activityPriority(b.name);
+      if (pa !== pb) return pa - pb; // lower index = higher priority
+      // tie-break: higher min ilevel first, then name
+      if ((b.min_ilevel ?? 0) !== (a.min_ilevel ?? 0)) return (b.min_ilevel ?? 0) - (a.min_ilevel ?? 0);
+      return a.name.localeCompare(b.name);
+    })
+    .slice(0, n);
+}
+
+function orderByCompletionForDisplay(activities) {
+  const allChecked = activities.length > 0 && activities.every(a => !!a.checked);
+  if (allChecked) return activities;
+
+  const incomplete = activities.filter(a => !a.checked);
+  const complete = activities.filter(a => !!a.checked);
+  return [...incomplete, ...complete];
+}
+
+function uniqueActivitiesByName(activities) {
+  const seen = new Set();
+  const out = [];
+
+  for (const activity of activities) {
+    const key = String(activity.name).trim().toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(activity);
+  }
+
+  return out;
+}
+
+client.once(Events.ClientReady, () => {
+  console.log(`Logged in as ${client.user.tag}`);
+  scheduleWeeklyReset();
+  msUntilNextWednesdayMidnight();
+});
+
+
+
+
+client.on(Events.InteractionCreate, async interaction => {
+  try {
+    // Autocomplete handlers
+    if (interaction.isAutocomplete()) {
+      const uid = interaction.user.id;
+
+      if (interaction.commandName === 'toondel') {
+        const focused = interaction.options.getFocused()?.toLowerCase?.() || '';
+        const choices = getToons(uid)
+          .map(t => t.name)
+          .filter(n => n.toLowerCase().includes(focused))
+          .slice(0, 25)
+          .map(n => ({ name: n, value: n }));
+
+        await interaction.respond(choices);
+        return;
+      }
+
+      if (interaction.commandName === 'delraid') {
+        const focused = interaction.options.getFocused()?.toLowerCase?.() || '';
+        const choices = listActivities()
+          .map(a => a.name)
+          .filter(n => n.toLowerCase().includes(focused))
+          .slice(0, 25)
+          .map(n => ({ name: n, value: n }));
+
+        await interaction.respond(choices);
+        return;
+      }
+
+    }
+
+    // Slash commands
+    if (interaction.isChatInputCommand()) {
+      const uid = interaction.user.id;
+      console.log(`[cmd] /${interaction.commandName} by ${uid} in guild=${interaction.guildId} channel=${interaction.channelId}`);
+      ensureUser(uid);
+
+      if (interaction.commandName === 'toonsetup') {
+        setupSessions.set(uid, {
+          channelId: interaction.channelId,
+          startedAt: Date.now(),
+          step: 'count',
+        });
+
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: 'Setup started. **How many toons?** (send a number 1–24 in this channel)',
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'toons') {
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: fmtToons(uid),
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'toonadd') {
+        const name = interaction.options.getString('name', true).trim();
+        const ilevel = interaction.options.getInteger('ilevel', true);
+
+        if (!name) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Toon name is required.' });
+          return;
+        }
+        if (ilevel < 1 || ilevel > 9999) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'iLevel must be between 1 and 9999.' });
+          return;
+        }
+
+        try {
+          addToon(uid, name, ilevel);
+        } catch (e) {
+          if (String(e?.message || '').includes('UNIQUE constraint failed')) {
+            await interaction.reply({ flags: MessageFlags.Ephemeral, content: `Toon already exists: ${name}` });
+            return;
+          }
+          throw e;
+        }
+
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: `Added toon: ${name} (${ilevel})\n\n${fmtToons(uid)}`,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'toondel') {
+        const name = interaction.options.getString('name', true).trim();
+        const res = removeToonByName(uid, name);
+
+        if (!res.changes) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: `Toon not found: ${name}` });
+          return;
+        }
+
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: `Removed toon: ${name}\n\n${fmtToons(uid)}`,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'toonedit') {
+        const toonName = interaction.options.getString('toon', true);
+        const field = interaction.options.getString('field', true);
+        const value = interaction.options.getString('value', true);
+
+        const toon = getToonByName(uid, toonName);
+        if (!toon) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: `Toon not found: ${toonName}`,
+          });
+          return;
+        }
+
+        if (field === 'name') {
+          updateToonName(uid, toon.id, value.trim());
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: `Updated toon name to ${value.trim()}`,
+          });
+          return;
+        }
+
+        const ilevel = Number(value);
+        if (!Number.isInteger(ilevel) || ilevel < 1) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'iLevel must be a positive integer.',
+          });
+          return;
+        }
+
+        updateToonIlevel(uid, toon.id, ilevel);
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: `Updated ${toon.name} iLevel to ${ilevel}`,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'addraid') {
+        if (!adminIds.has(uid)) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Admin only.' });
+          return;
+        }
+
+        const name = interaction.options.getString('name', true).trim();
+        const minIlevel = interaction.options.getInteger('min_ilevel', true);
+        addOrUpdateActivity(name, minIlevel);
+
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: `Saved activity: ${name} (min ${minIlevel})`,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'activitylist') {
+        if (!adminIds.has(uid)) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Admin only.' });
+          return;
+        }
+
+        const acts = listActivities();
+        if (!acts.length) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'No activities configured.' });
+          return;
+        }
+
+        const lines = acts.map(a => `- ${a.name} (min ${a.min_ilevel})`);
+        await interaction.reply({ flags: MessageFlags.Ephemeral, content: lines.join('\n').slice(0, 1900) });
+        return;
+      }
+
+      if (interaction.commandName === 'delraid') {
+        if (!adminIds.has(uid)) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Admin only.' });
+          return;
+        }
+
+        const name = interaction.options.getString('name', true).trim();
+        const res = deactivateActivity(name);
+
+        if (!res.changes) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: `No activity found named: ${name}` });
+          return;
+        }
+
+        await interaction.reply({ flags: MessageFlags.Ephemeral, content: `Deactivated activity: ${name}` });
+        return;
+      }
+      if (interaction.commandName === 'editraid') {
+        if (!adminIds.has(uid)) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Admin only.' });
+          return;
+        }
+
+        const oldName = interaction.options.getString('old_name', true).trim();
+        const newName = interaction.options.getString('new_name');
+        const minIlevel = interaction.options.getInteger('min_ilevel');
+
+        if (!newName && minIlevel == null) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Provide `new_name`, `min_ilevel`, or both.',
+          });
+          return;
+        }
+
+        if (newName) renameActivity(oldName, newName.trim());
+        if (minIlevel != null) setActivityMinIlevel(newName?.trim() || oldName, minIlevel);
+
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: `Updated activity: ${oldName}`,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'theme') {
+        await interaction.deferReply({ flags: MessageFlags.Ephemeral });
+
+        const style = interaction.options.getString('style', true).trim().toLowerCase();
+        const normalized = ({ yellow: 'gold', violet: 'purple', cyan: 'teal' })[style] || style;
+
+        if (!['gold', 'purple', 'teal'].includes(normalized)) {
+          await interaction.editReply('Unknown theme. Try one of: gold, purple, teal.');
+          return;
+        }
+
+        setUserTheme(uid, normalized);
+
+        await interaction.editReply(`Theme set to **${normalized}**. Available: gold, purple, teal.`);
+
+        await refreshTrackedRaidsMessages();
+        return;
+      }
+
+      if (interaction.commandName === 'raids') {
+        const view = buildActivitiesView(uid, interaction.user.username);
+
+        if (!view.hasToons) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: view.content,
+          });
+          return;
+        }
+
+        await interaction.reply({
+          content: view.content,
+          embeds: view.embeds,
+          components: view.components,
+        });
+
+        const sent = await interaction.fetchReply().catch(() => null);
+        if (sent) {
+          latestRaidsMessageByUser.set(uid, {
+            guildId: interaction.guildId,
+            channelId: interaction.channelId,
+            messageId: sent.id,
+            username: interaction.user.username,
+          });
+        }
+
+        return;
+      }
+
+  if (interaction.commandName === 'raidsleft') {
+  await interaction.reply({
+    content: buildRaidsLeftMessage(uid),
+    flags: MessageFlags.Ephemeral,
+  });
+  return;
+}
+
+      if (interaction.commandName === 'resetraids') {
+        resetAllActivityChecks();
+        raidsUiStateByUser.delete(uid);
+        await refreshTrackedRaidsMessages();
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: 'All raid checkmarks reset.',
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'joinvc') {
+        if (!VOICE_CHANNEL_ENABLED) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Voice channel mode is disabled.',
+          });
+          return;
+        }
+
+        const memberVoice = interaction.member?.voice?.channel;
+        if (!memberVoice) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Join a voice channel first.',
+          });
+          return;
+        }
+
+        if (voiceChannelAllowlist.size && !voiceChannelAllowlist.has(memberVoice.id)) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'That voice channel is not allowed.',
+          });
+          return;
+        }
+
+        const guildId = interaction.guildId;
+        const existing = guildVoiceState.get(guildId);
+        if (existing?.connection) {
+          try { existing.connection.destroy(); } catch {}
+        }
+
+        const connection = joinVoiceChannel({
+          channelId: memberVoice.id,
+          guildId,
+          adapterCreator: interaction.guild.voiceAdapterCreator,
+          selfDeaf: false,
+          selfMute: false,
+        });
+
+        const player = createAudioPlayer();
+        connection.subscribe(player);
+
+        guildVoiceState.set(guildId, {
+          connection,
+          player,
+          textChannelId: interaction.channelId,
+          listening: false,
+          recordingUserId: null,
+        });
+
+        setupVoiceListener(guildId);
+
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: `Joined **${memberVoice.name}** and listening.`,
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'leavevc') {
+        const guildId = interaction.guildId;
+        const state = guildVoiceState.get(guildId);
+        if (!state?.connection) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Not connected to a voice channel.',
+          });
+          return;
+        }
+
+        try { state.connection.destroy(); } catch {}
+        guildVoiceState.delete(guildId);
+
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: 'Left the voice channel.',
+        });
+        return;
+      }
+
+      if (interaction.commandName === 'sayvc') {
+        const memberVoice = interaction.member?.voice?.channel;
+        if (!memberVoice) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Join a voice channel first.',
+          });
+          return;
+        }
+
+        const text = interaction.options.getString('text', true).trim();
+        await enqueueGuildSpeech(interaction.guildId, interaction.channelId, memberVoice, text);
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: 'Queued TTS.',
+        });
+        return;
+      }
+    }
+
+    if (interaction.isStringSelectMenu()) {
+      if (interaction.customId.startsWith('toonsel:')) {
+        const [, ownerId] = interaction.customId.split(':');
+
+        if (interaction.user.id !== ownerId) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Not your tracker controls.',
+          });
+          return;
+        }
+
+        const selectedToonId = interaction.values?.[0] || null;
+        setRaidUiState(ownerId, { selectedToonId });
+
+        const view = buildActivitiesView(ownerId, interaction.user.username);
+        await interaction.update({
+          content: view.content,
+          embeds: view.embeds,
+          components: view.components,
+        });
+
+        latestRaidsMessageByUser.set(ownerId, {
+          guildId: interaction.guildId,
+          channelId: interaction.channelId,
+          messageId: interaction.message.id,
+          username: interaction.user.username,
+        });
+        return;
+      }
+
+      if (interaction.customId.startsWith('actsel:')) {
+        const [, ownerId] = interaction.customId.split(':');
+
+        if (interaction.user.id !== ownerId) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Not your tracker controls.',
+          });
+          return;
+        }
+
+        const [payload] = interaction.values;
+        const [kind2, payloadOwnerId, toonId, activityId, next] = payload.split(':');
+        if (kind2 !== 'act' || payloadOwnerId !== ownerId) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Malformed toggle payload.',
+          });
+          return;
+        }
+
+        const shouldCheck = next === '1';
+        setActivityCheck(Number(toonId), Number(activityId), shouldCheck);
+        setRaidUiState(ownerId, { selectedToonId: toonId });
+
+        const view = buildActivitiesView(ownerId, interaction.user.username);
+        await interaction.update({
+          content: view.content,
+          embeds: view.embeds,
+          components: view.components,
+        });
+
+        latestRaidsMessageByUser.set(ownerId, {
+          guildId: interaction.guildId,
+          channelId: interaction.channelId,
+          messageId: interaction.message.id,
+          username: interaction.user.username,
+        });
+        return;
+      }
+    }
+
+    if (interaction.isButton()) {
+      if (interaction.customId.startsWith('toonnav:')) {
+        const [, ownerId, _mode, targetToonId] = interaction.customId.split(':');
+
+        if (interaction.user.id !== ownerId) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Not your tracker controls.',
+          });
+          return;
+        }
+
+        setRaidUiState(ownerId, { selectedToonId: targetToonId });
+
+        const view = buildActivitiesView(ownerId, interaction.user.username);
+        await interaction.update({
+          content: view.content,
+          embeds: view.embeds,
+          components: view.components,
+        });
+
+        latestRaidsMessageByUser.set(ownerId, {
+          guildId: interaction.guildId,
+          channelId: interaction.channelId,
+          messageId: interaction.message.id,
+          username: interaction.user.username,
+        });
+        return;
+      }
+
+      if (interaction.customId.startsWith('actmode:')) {
+        const [, ownerId, toonId, activityId] = interaction.customId.split(':');
+        if (interaction.user.id !== ownerId) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Not your tracker controls.' });
+          return;
+        }
+
+        const toon = getToons(ownerId).find(t => String(t.id) === String(toonId));
+        if (!toon) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Toon not found.' });
+          return;
+        }
+
+        const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
+        cycleActivityVariant(Number(toonId), eligibleAll, Number(activityId));
+
+        const view = buildActivitiesView(ownerId, interaction.user.username);
+        await interaction.update({ content: view.content, embeds: view.embeds, components: view.components });
+        latestRaidsMessageByUser.set(ownerId, { guildId: interaction.guildId, channelId: interaction.channelId, messageId: interaction.message.id, username: interaction.user.username });
+        return;
+      }
+
+      if (interaction.customId.startsWith('actbtn:') || interaction.customId.startsWith('act:')) {
+        let payload = interaction.customId;
+        if (interaction.customId.startsWith('actbtn:')) {
+          payload = interaction.customId.replace(/^actbtn:/, 'act:');
+        }
+
+        const [kind2, ownerId, toonId, activityId, next] = payload.split(':');
+        if (kind2 !== 'act') return;
+
+        if (interaction.user.id !== ownerId) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'Not your tracker controls.',
+          });
+          return;
+        }
+
+        const shouldCheck = next === '1';
+        setActivityCheck(Number(toonId), Number(activityId), shouldCheck);
+
+        const updatedStates = getToons(ownerId).map((toon) => {
+          const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
+          const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, 3);
+          const completionCount = eligibleBase.filter(a => !!a.checked).length;
+          return {
+            toon,
+            hasIncomplete: eligibleBase.length > 0 && completionCount < eligibleBase.length,
+          };
+        });
+
+        const anyIncomplete = updatedStates.some(t => t.hasIncomplete);
+        const orderedUpdatedStates = anyIncomplete
+          ? [...updatedStates].sort((a, b) => {
+              if (a.hasIncomplete !== b.hasIncomplete) return Number(b.hasIncomplete) - Number(a.hasIncomplete);
+              return (b.toon.ilevel ?? 0) - (a.toon.ilevel ?? 0);
+            })
+          : [...updatedStates].sort((a, b) => (b.toon.ilevel ?? 0) - (a.toon.ilevel ?? 0));
+
+        const currentState = orderedUpdatedStates.find(t => String(t.toon.id) === String(toonId));
+        let nextFocusedToonId = toonId;
+
+        if (currentState && !currentState.hasIncomplete) {
+          const currentIndex = Math.max(
+            0,
+            orderedUpdatedStates.findIndex(t => String(t.toon.id) === String(toonId)),
+          );
+
+          const nextIncompleteState = (() => {
+            for (let offset = 1; offset <= orderedUpdatedStates.length; offset += 1) {
+              const idx = (currentIndex + offset) % orderedUpdatedStates.length;
+              if (orderedUpdatedStates[idx]?.hasIncomplete) return orderedUpdatedStates[idx];
+            }
+            return null;
+          })();
+
+          if (nextIncompleteState) {
+            nextFocusedToonId = String(nextIncompleteState.toon.id);
+          }
+        }
+
+        setRaidUiState(ownerId, { selectedToonId: nextFocusedToonId });
+
+        const view = buildActivitiesView(ownerId, interaction.user.username);
+        await interaction.update({
+          content: view.content,
+          embeds: view.embeds,
+          components: view.components,
+        });
+
+        latestRaidsMessageByUser.set(ownerId, {
+          guildId: interaction.guildId,
+          channelId: interaction.channelId,
+          messageId: interaction.message.id,
+          username: interaction.user.username,
+        });
+        return;
+      }
+    }
+  } catch (err) {
+    console.error(err);
+    if (interaction.isRepliable()) {
+      if (interaction.deferred || interaction.replied) {
+        await interaction.editReply('Something failed. Check bot logs.').catch(() => {});
+      } else {
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          content: 'Something failed. Check bot logs.',
+        }).catch(() => {});
+      }
+    }
+  }
+});
+
+// Wizard via normal chat messages
+client.on(Events.MessageCreate, async message => {
+  try {
+    if (message.author.bot) return;
+
+    const session = setupSessions.get(message.author.id);
+    if (!session) return;
+
+    // only accept messages in same channel the wizard started
+    if (session.channelId !== message.channelId) return;
+
+    // expire after 5 minutes
+    if (Date.now() - session.startedAt > 5 * 60 * 1000) {
+      setupSessions.delete(message.author.id);
+      await message.reply('Setup expired. Run `/toonsetup` again.');
+      return;
+    }
+
+    if (session.step === 'count') {
+      const count = Number(message.content.trim());
+      if (!Number.isInteger(count) || count < 1 || count > 24) {
+        await message.reply('Send a number between 1 and 24.');
+        return;
+      }
+      session.count = count;
+      session.step = 'names';
+      await message.reply(`Got it: ${count}. Now send ${count} names, comma-separated.`);
+      return;
+    }
+
+    if (session.step === 'names') {
+      const names = message.content
+        .split(',')
+        .map(s => s.trim())
+        .filter(Boolean);
+
+      if (names.length !== session.count) {
+        await message.reply(`I need exactly ${session.count} names. Try again, comma-separated.`);
+        return;
+      }
+
+      session.names = names;
+      session.step = 'ilevels';
+      await message.reply(`Now send ${session.count} iLevels, comma-separated, in the same order.`);
+      return;
+    }
+
+    if (session.step === 'ilevels') {
+      const ilevels = message.content
+        .split(',')
+        .map(s => Number(s.trim()))
+        .filter(n => Number.isFinite(n));
+
+      if (ilevels.length !== session.count) {
+        await message.reply(`I need exactly ${session.count} numeric iLevels. Try again.`);
+        return;
+      }
+
+      resetToons(message.author.id);
+      for (let i = 0; i < session.count; i++) {
+        addToon(message.author.id, session.names[i], ilevels[i]);
+      }
+      clearSetupSession(message.author.id);
+
+      await message.reply(`Saved ${session.count} toons.\n\n${fmtToons(message.author.id)}`);
+    }
+  } catch (err) {
+    console.error(err);
+    await message.reply('Setup failed. Check bot logs.');
+  }
+});
+
+client.login(token);
