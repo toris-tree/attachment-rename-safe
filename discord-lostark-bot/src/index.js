@@ -863,6 +863,9 @@ client.once(Events.ClientReady, () => {
   console.log(`Logged in as ${client.user.tag}`);
   scheduleWeeklyReset();
   msUntilNextWednesday3am();
+  refreshTrackedRaidsMessages().catch(err => {
+    console.error('[raids] startup refresh failed', err);
+  });
 });
 
 
