@@ -589,9 +589,12 @@ function pickActivitiesForDisplay(toonId, activities, n = 3) {
 }
 
 
-function raidFamilyHasNightmare(activities, activityName) {
+function raidFamilyHasMultipleEligibleVariants(activities, activityName, toonIlevel = null) {
   const base = baseActivityName(activityName);
-  return activities.some(a => baseActivityName(a.name) === base && /\((nightmare)\)\s*$/i.test(String(a.name).trim()));
+  const variants = activities
+    .filter(a => baseActivityName(a.name) === base)
+    .filter(a => toonIlevel == null || (a.min_ilevel ?? 0) <= toonIlevel);
+  return variants.length > 1;
 }
 
 function cycleActivityVariant(toonId, activities, currentActivityId, toonIlevel = null) {
@@ -754,7 +757,7 @@ function buildActivitiesView(ownerId, username) {
     components.push(new ActionRowBuilder().addComponents(undoButtons));
   }
 
-  const modeActs = focusedState.eligibleBase.filter((a) => raidFamilyHasNightmare(focusedState.eligibleAll, a.name));
+  const modeActs = focusedState.eligibleBase.filter((a) => raidFamilyHasMultipleEligibleVariants(focusedState.eligibleAll, a.name, focusedState.toon.ilevel));
   if (modeActs.length) {
     const cycleButtons = modeActs.map((a) =>
       new ButtonBuilder()
