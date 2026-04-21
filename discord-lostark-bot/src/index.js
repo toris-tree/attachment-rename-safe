@@ -589,8 +589,9 @@ function pickActivitiesForDisplay(toonId, activities, n = 3) {
 }
 
 
-function raidFamilyHasMultipleEligibleVariants(activities, activityName, toonIlevel = null) {
+function sercaHasMultipleEligibleVariants(activities, activityName, toonIlevel = null) {
   const base = baseActivityName(activityName);
+  if (base !== 'serca') return false;
   const variants = activities
     .filter(a => baseActivityName(a.name) === base)
     .filter(a => toonIlevel == null || (a.min_ilevel ?? 0) <= toonIlevel);
@@ -757,7 +758,7 @@ function buildActivitiesView(ownerId, username) {
     components.push(new ActionRowBuilder().addComponents(undoButtons));
   }
 
-  const modeActs = focusedState.eligibleBase.filter((a) => raidFamilyHasMultipleEligibleVariants(focusedState.eligibleAll, a.name, focusedState.toon.ilevel));
+  const modeActs = focusedState.eligibleBase.filter((a) => sercaHasMultipleEligibleVariants(focusedState.eligibleAll, a.name, focusedState.toon.ilevel));
   if (modeActs.length) {
     const cycleButtons = modeActs.map((a) =>
       new ButtonBuilder()
