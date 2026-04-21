@@ -1114,7 +1114,7 @@ client.on(Events.InteractionCreate, async interaction => {
         if (!THEMES[style]) {
           await interaction.reply({
             flags: MessageFlags.Ephemeral,
-            content: 'Unknown theme. Try one of: gold, pink, teal, blue, slate.',
+            content: 'Unknown theme. Try one of: gold, pink, teal, blue, slate, red, green, orange, silver, white.',
           });
           return;
         }
@@ -1124,7 +1124,7 @@ client.on(Events.InteractionCreate, async interaction => {
 
         await interaction.reply({
           flags: MessageFlags.Ephemeral,
-          content: `Theme set to **${style}**. Available: gold, pink, teal, blue, slate.`,
+          content: `Theme set to **${style}**. Available: gold, pink, teal, blue, slate, red, green, orange, silver, white.`,
         });
 
         refreshTrackedRaidsMessages().catch(err => {
