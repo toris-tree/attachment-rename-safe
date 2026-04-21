@@ -692,6 +692,19 @@ function buildActivitiesView(ownerId, username) {
     components.push(new ActionRowBuilder().addComponents(toggleButtons));
   }
 
+  const completeToggleActs = focusedState.eligibleBase.filter(a => !!a.checked).slice(0, 3);
+
+  if (completeToggleActs.length) {
+    const undoButtons = completeToggleActs.map((a) =>
+      new ButtonBuilder()
+        .setCustomId(`actbtn:${ownerId}:${focusedState.toon.id}:${a.id}:0`)
+        .setLabel(`✅ ${displayRaidButtonCompact(a.name)}`)
+        .setStyle(ButtonStyle.Success),
+    );
+
+    components.push(new ActionRowBuilder().addComponents(undoButtons));
+  }
+
   const modeActs = focusedState.eligibleBase.filter((a) => raidFamilyHasNightmare(focusedState.eligibleAll, a.name));
   if (modeActs.length) {
     const cycleButtons = modeActs.map((a) =>
