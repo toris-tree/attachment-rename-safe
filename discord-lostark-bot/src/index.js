@@ -27,6 +27,74 @@ import os from 'node:os';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+const INSTANCE_LOCK_PATH = path.resolve(process.cwd(), '.bot-instance.lock');
+let instanceLockHeld = false;
+
+function pidIsRunning(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function releaseInstanceLock() {
+  if (!instanceLockHeld) return;
+  try {
+    const current = fs.readFileSync(INSTANCE_LOCK_PATH, 'utf8').trim();
+    if (current === String(process.pid)) {
+      fs.unlinkSync(INSTANCE_LOCK_PATH);
+    }
+  } catch {}
+  instanceLockHeld = false;
+}
+
+function acquireInstanceLock() {
+  try {
+    fs.writeFileSync(INSTANCE_LOCK_PATH, `${process.pid}
+`, { flag: 'wx' });
+    instanceLockHeld = true;
+    return;
+  } catch (err) {
+    if (err?.code !== 'EEXIST') throw err;
+  }
+
+  let existingPid = null;
+  try {
+    existingPid = Number.parseInt(fs.readFileSync(INSTANCE_LOCK_PATH, 'utf8').trim(), 10);
+  } catch {}
+
+  if (pidIsRunning(existingPid)) {
+    console.error(`Another Lost Ark bot instance is already running (pid ${existingPid}). Exiting.`);
+    process.exit(1);
+  }
+
+  try {
+    fs.unlinkSync(INSTANCE_LOCK_PATH);
+  } catch {}
+
+  try {
+    fs.writeFileSync(INSTANCE_LOCK_PATH, `${process.pid}
+`, { flag: 'wx' });
+    instanceLockHeld = true;
+  } catch (err) {
+    console.error('Failed to acquire single-instance lock for Lost Ark bot.', err);
+    process.exit(1);
+  }
+}
+
+acquireInstanceLock();
+process.on('exit', releaseInstanceLock);
+process.on('SIGINT', () => { releaseInstanceLock(); process.exit(0); });
+process.on('SIGTERM', () => { releaseInstanceLock(); process.exit(0); });
+process.on('uncaughtException', (err) => {
+  console.error(err);
+  releaseInstanceLock();
+  process.exit(1);
+});
+
 import {
   addOrUpdateActivity,
   addToon,
