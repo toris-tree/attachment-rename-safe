@@ -594,16 +594,18 @@ function raidFamilyHasNightmare(activities, activityName) {
   return activities.some(a => baseActivityName(a.name) === base && /\((nightmare)\)\s*$/i.test(String(a.name).trim()));
 }
 
-function cycleActivityVariant(toonId, activities, currentActivityId) {
+function cycleActivityVariant(toonId, activities, currentActivityId, toonIlevel = null) {
   const current = activities.find(a => String(a.id) === String(currentActivityId));
   if (!current) return null;
   const base = baseActivityName(current.name);
   const variants = activities
     .filter(a => baseActivityName(a.name) === base)
+    .filter(a => toonIlevel == null || (a.min_ilevel ?? 0) <= toonIlevel)
     .sort((a, b) => (a.min_ilevel ?? 0) - (b.min_ilevel ?? 0));
   if (variants.length <= 1) return null;
   const idx = variants.findIndex(a => String(a.id) === String(currentActivityId));
-  const next = variants[(idx + 1) % variants.length];
+  const currentIndex = idx === -1 ? 0 : idx;
+  const next = variants[(currentIndex + 1) % variants.length];
   setActivityModePreference(toonId, base, next.id);
   return next;
 }
@@ -1395,7 +1397,7 @@ client.on(Events.InteractionCreate, async interaction => {
         }
 
         const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
-        cycleActivityVariant(Number(toonId), eligibleAll, Number(activityId));
+        cycleActivityVariant(Number(toonId), eligibleAll, Number(activityId), toon.ilevel);
 
         const view = buildActivitiesView(ownerId, interaction.user.username);
         await interaction.update({ content: view.content, embeds: view.embeds, components: view.components });
