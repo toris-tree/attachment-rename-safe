@@ -463,18 +463,23 @@ function clearSetupSession(userId) {
   setupSessions.delete(userId);
 }
 
-function msUntilNextWednesdayMidnight() {
+function msUntilNextWednesday3am() {
   const now = new Date();
   const next = new Date(now);
   const day = now.getDay(); // 0 Sun .. 3 Wed
-  const daysUntilWed = (3 - day + 7) % 7 || 7;
+  const daysUntilWed = (3 - day + 7) % 7;
   next.setDate(now.getDate() + daysUntilWed);
-  next.setHours(0, 0, 0, 0);
+  next.setHours(3, 0, 0, 0);
+
+  if (next <= now) {
+    next.setDate(next.getDate() + 7);
+  }
+
   return next.getTime() - now.getTime();
 }
 
 function scheduleWeeklyReset() {
-  const delay = msUntilNextWednesdayMidnight();
+  const delay = msUntilNextWednesday3am();
   setTimeout(() => {
     try {
       resetAllActivityChecks();
@@ -853,7 +858,7 @@ function uniqueActivitiesByName(activities) {
 client.once(Events.ClientReady, () => {
   console.log(`Logged in as ${client.user.tag}`);
   scheduleWeeklyReset();
-  msUntilNextWednesdayMidnight();
+  msUntilNextWednesday3am();
 });
 
 
