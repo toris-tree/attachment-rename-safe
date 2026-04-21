@@ -144,9 +144,11 @@ const client = new Client({
   intents: [
     GatewayIntentBits.Guilds,
     GatewayIntentBits.GuildMessages,
+    GatewayIntentBits.DirectMessages,
     GatewayIntentBits.GuildVoiceStates,
     GatewayIntentBits.MessageContent, // needed for /toonsetup wizard
   ],
+  partials: ['CHANNEL'],
 });
 
 const ttsQueueByGuild = new Map();
