@@ -112,6 +112,10 @@ import {
   updateToonName,
   getActivityModePreference,
   setActivityModePreference,
+  getTrackedRaidsMessage,
+  listTrackedRaidsMessages,
+  setTrackedRaidsMessage,
+  clearTrackedRaidsMessage,
 } from './db.js';
 
 import { resetAllActivityChecks } from './db.js';
@@ -172,7 +176,7 @@ function getOrCreateGuildQueue(guildId) {
 const setupSessions = new Map();
 const guildVoiceState = new Map(); // guildId -> { connection, player, textChannelId, listening }
 // ownerId -> { guildId, channelId, messageId, username }
-const latestRaidsMessageByUser = new Map();
+const latestRaidsMessageByUser = new Map(listTrackedRaidsMessages().map((row) => [String(row.discord_id), { guildId: row.guild_id, channelId: row.channel_id, messageId: row.message_id, username: row.username }]));
 const raidsUiStateByUser = new Map();
 const execFileAsync = promisify(execFile);
 
@@ -219,13 +223,13 @@ async function refreshTrackedRaidsMessage(ownerId) {
   try {
     const channel = await client.channels.fetch(tracked.channelId).catch(() => null);
     if (!channel?.isTextBased()) {
-      latestRaidsMessageByUser.delete(String(ownerId));
+      forgetTrackedRaidsMessage(ownerId);
       return false;
     }
 
     const message = await channel.messages.fetch(tracked.messageId).catch(() => null);
     if (!message) {
-      latestRaidsMessageByUser.delete(String(ownerId));
+      forgetTrackedRaidsMessage(ownerId);
       return false;
     }
 
@@ -244,10 +248,27 @@ async function refreshTrackedRaidsMessages() {
   }
 }
 
+function rememberTrackedRaidsMessage(ownerId, tracked) {
+  const normalized = {
+    guildId: tracked.guildId ?? null,
+    channelId: String(tracked.channelId),
+    messageId: String(tracked.messageId),
+    username: String(tracked.username),
+  };
+  latestRaidsMessageByUser.set(String(ownerId), normalized);
+  setTrackedRaidsMessage(ownerId, normalized);
+  return normalized;
+}
+
+function forgetTrackedRaidsMessage(ownerId) {
+  latestRaidsMessageByUser.delete(String(ownerId));
+  clearTrackedRaidsMessage(ownerId);
+}
+
 function updateTrackedRaidsUsername(ownerId, username) {
-  const tracked = latestRaidsMessageByUser.get(String(ownerId));
+  const tracked = latestRaidsMessageByUser.get(String(ownerId)) || getTrackedRaidsMessage(ownerId);
   if (!tracked) return false;
-  latestRaidsMessageByUser.set(String(ownerId), {
+  rememberTrackedRaidsMessage(ownerId, {
     ...tracked,
     username,
   });
@@ -1117,7 +1138,7 @@ client.on(Events.InteractionCreate, async interaction => {
 
         const sent = await interaction.fetchReply().catch(() => null);
         if (sent) {
-          latestRaidsMessageByUser.set(uid, {
+          rememberTrackedRaidsMessage(uid, {
             guildId: interaction.guildId,
             channelId: interaction.channelId,
             messageId: sent.id,
@@ -1270,7 +1291,7 @@ client.on(Events.InteractionCreate, async interaction => {
           components: view.components,
         });
 
-        latestRaidsMessageByUser.set(ownerId, {
+        rememberTrackedRaidsMessage(ownerId, {
           guildId: interaction.guildId,
           channelId: interaction.channelId,
           messageId: interaction.message.id,
@@ -1311,7 +1332,7 @@ client.on(Events.InteractionCreate, async interaction => {
           components: view.components,
         });
 
-        latestRaidsMessageByUser.set(ownerId, {
+        rememberTrackedRaidsMessage(ownerId, {
           guildId: interaction.guildId,
           channelId: interaction.channelId,
           messageId: interaction.message.id,
@@ -1342,7 +1363,7 @@ client.on(Events.InteractionCreate, async interaction => {
           components: view.components,
         });
 
-        latestRaidsMessageByUser.set(ownerId, {
+        rememberTrackedRaidsMessage(ownerId, {
           guildId: interaction.guildId,
           channelId: interaction.channelId,
           messageId: interaction.message.id,
@@ -1369,7 +1390,7 @@ client.on(Events.InteractionCreate, async interaction => {
 
         const view = buildActivitiesView(ownerId, interaction.user.username);
         await interaction.update({ content: view.content, embeds: view.embeds, components: view.components });
-        latestRaidsMessageByUser.set(ownerId, { guildId: interaction.guildId, channelId: interaction.channelId, messageId: interaction.message.id, username: interaction.user.username });
+        rememberTrackedRaidsMessage(ownerId, { guildId: interaction.guildId, channelId: interaction.channelId, messageId: interaction.message.id, username: interaction.user.username });
         return;
       }
 
@@ -1442,7 +1463,7 @@ client.on(Events.InteractionCreate, async interaction => {
           components: view.components,
         });
 
-        latestRaidsMessageByUser.set(ownerId, {
+        rememberTrackedRaidsMessage(ownerId, {
           guildId: interaction.guildId,
           channelId: interaction.channelId,
           messageId: interaction.message.id,

@@ -41,6 +41,15 @@ CREATE TABLE IF NOT EXISTS toon_activity_mode_prefs (
   updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (toon_id, base_name)
 );
+
+CREATE TABLE IF NOT EXISTS tracked_raids_messages (
+  discord_id TEXT PRIMARY KEY,
+  guild_id TEXT,
+  channel_id TEXT NOT NULL,
+  message_id TEXT NOT NULL,
+  username TEXT NOT NULL,
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
 `);
 
 
@@ -92,6 +101,21 @@ VALUES (?, ?, ?, CURRENT_TIMESTAMP)
 ON CONFLICT(toon_id, base_name)
 DO UPDATE SET activity_id=excluded.activity_id, updated_at=CURRENT_TIMESTAMP
 `);
+
+const getTrackedRaidsMessagesStmt = db.prepare(`SELECT discord_id, guild_id, channel_id, message_id, username FROM tracked_raids_messages`);
+const getTrackedRaidsMessageStmt = db.prepare(`SELECT discord_id, guild_id, channel_id, message_id, username FROM tracked_raids_messages WHERE discord_id = ?`);
+const upsertTrackedRaidsMessageStmt = db.prepare(`
+INSERT INTO tracked_raids_messages(discord_id, guild_id, channel_id, message_id, username, updated_at)
+VALUES (?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+ON CONFLICT(discord_id)
+DO UPDATE SET
+  guild_id=excluded.guild_id,
+  channel_id=excluded.channel_id,
+  message_id=excluded.message_id,
+  username=excluded.username,
+  updated_at=CURRENT_TIMESTAMP
+`);
+const deleteTrackedRaidsMessageStmt = db.prepare(`DELETE FROM tracked_raids_messages WHERE discord_id = ?`);
 
 
 export function deactivateActivity(name) {
@@ -181,4 +205,27 @@ export function getActivityModePreference(toonId, baseName) {
 
 export function setActivityModePreference(toonId, baseName, activityId) {
   return setModePrefStmt.run(toonId, baseName, activityId);
+}
+
+
+export function getTrackedRaidsMessage(discordId) {
+  return getTrackedRaidsMessageStmt.get(String(discordId)) ?? null;
+}
+
+export function listTrackedRaidsMessages() {
+  return getTrackedRaidsMessagesStmt.all();
+}
+
+export function setTrackedRaidsMessage(discordId, tracked) {
+  return upsertTrackedRaidsMessageStmt.run(
+    String(discordId),
+    tracked.guildId ?? null,
+    String(tracked.channelId),
+    String(tracked.messageId),
+    String(tracked.username),
+  );
+}
+
+export function clearTrackedRaidsMessage(discordId) {
+  return deleteTrackedRaidsMessageStmt.run(String(discordId));
 }
