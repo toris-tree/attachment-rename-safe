@@ -152,7 +152,7 @@ const client = new Client({
 const ttsQueueByGuild = new Map();
 const THEMES = {
   gold:   { raidAnsi: '\u001b[2;33m', embedColor: 0xF1C40F },
-  purple: { raidAnsi: '\u001b[0;35m', embedColor: 0x9B59B6 },
+  pink: { raidAnsi: '\u001b[0;35m', embedColor: 0x9B59B6 },
   teal:   { raidAnsi: '\u001b[0;36m', embedColor: 0x2A9D8F },
   blue:   { raidAnsi: '\u001b[1;34m', embedColor: 0x3B82F6 },
   slate: { raidAnsi: '\u001b[2;37m', embedColor: 0x94A3B8 },
@@ -1101,7 +1101,7 @@ client.on(Events.InteractionCreate, async interaction => {
         if (!THEMES[style]) {
           await interaction.reply({
             flags: MessageFlags.Ephemeral,
-            content: 'Unknown theme. Try one of: gold, purple, teal, blue, slate.',
+            content: 'Unknown theme. Try one of: gold, pink, teal, blue, slate.',
           });
           return;
         }
@@ -1111,7 +1111,7 @@ client.on(Events.InteractionCreate, async interaction => {
 
         await interaction.reply({
           flags: MessageFlags.Ephemeral,
-          content: `Theme set to **${style}**. Available: gold, purple, teal, blue, slate.`,
+          content: `Theme set to **${style}**. Available: gold, pink, teal, blue, slate.`,
         });
 
         refreshTrackedRaidsMessages().catch(err => {

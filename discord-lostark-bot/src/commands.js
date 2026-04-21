@@ -53,7 +53,7 @@ export const commands = [
     .addStringOption(o => o.setName('style').setDescription('Theme style').setRequired(true)
       .addChoices(
         { name: 'gold', value: 'gold' },
-        { name: 'purple', value: 'purple' },
+        { name: 'pink', value: 'pink' },
         { name: 'teal', value: 'teal' },
         { name: 'blue', value: 'blue' },
         { name: 'slate', value: 'slate' },
