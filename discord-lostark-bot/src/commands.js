@@ -23,7 +23,7 @@ export const commands = [
   new SlashCommandBuilder()
     .setName('toonedit')
     .setDescription('Edit toon name or ilevel')
-    .addStringOption(o => o.setName('toon').setDescription('Current toon name').setRequired(true))
+    .addStringOption(o => o.setName('toon').setDescription('Current toon name').setRequired(true).setAutocomplete(true))
     .addStringOption(o => o.setName('field').setDescription('Field to edit').setRequired(true)
       .addChoices(
         { name: 'name', value: 'name' },

@@ -244,6 +244,16 @@ async function refreshTrackedRaidsMessages() {
   }
 }
 
+function updateTrackedRaidsUsername(ownerId, username) {
+  const tracked = latestRaidsMessageByUser.get(String(ownerId));
+  if (!tracked) return false;
+  latestRaidsMessageByUser.set(String(ownerId), {
+    ...tracked,
+    username,
+  });
+  return true;
+}
+
 
 async function transcribeAudio(filePath) {
   try {
@@ -834,7 +844,7 @@ client.on(Events.InteractionCreate, async interaction => {
     if (interaction.isAutocomplete()) {
       const uid = interaction.user.id;
 
-      if (interaction.commandName === 'toondel') {
+      if (interaction.commandName === 'toondel' || interaction.commandName === 'toonedit') {
         const focused = interaction.options.getFocused()?.toLowerCase?.() || '';
         const choices = getToons(uid)
           .map(t => t.name)
@@ -950,6 +960,8 @@ client.on(Events.InteractionCreate, async interaction => {
 
         if (field === 'name') {
           updateToonName(uid, toon.id, value.trim());
+          updateTrackedRaidsUsername(uid, interaction.user.username);
+          await refreshTrackedRaidsMessages();
           await interaction.reply({
             flags: MessageFlags.Ephemeral,
             content: `Updated toon name to ${value.trim()}`,
@@ -967,7 +979,8 @@ client.on(Events.InteractionCreate, async interaction => {
         }
 
         updateToonIlevel(uid, toon.id, ilevel);
-        await refreshTrackedRaidsMessage(uid);
+        updateTrackedRaidsUsername(uid, interaction.user.username);
+          await refreshTrackedRaidsMessages();
         await interaction.reply({
           flags: MessageFlags.Ephemeral,
           content: `Updated ${toon.name} iLevel to ${ilevel}`,
