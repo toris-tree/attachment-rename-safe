@@ -1013,11 +1013,20 @@ client.on(Events.InteractionCreate, async interaction => {
           return;
         }
 
-        const ilevel = Number(value);
-        if (!Number.isInteger(ilevel) || ilevel < 1) {
+        const rawIlevel = value.trim();
+        if (!/^\d+(?:\.\d{1,2})?$/.test(rawIlevel)) {
           await interaction.reply({
             flags: MessageFlags.Ephemeral,
-            content: 'iLevel must be a positive integer.',
+            content: 'iLevel must be a positive number with up to 2 decimal places.',
+          });
+          return;
+        }
+
+        const ilevel = Number(rawIlevel);
+        if (!Number.isFinite(ilevel) || ilevel < 1) {
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: 'iLevel must be a positive number with up to 2 decimal places.',
           });
           return;
         }
