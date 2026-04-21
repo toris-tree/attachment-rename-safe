@@ -153,11 +153,16 @@ const client = new Client({
 
 const ttsQueueByGuild = new Map();
 const THEMES = {
-  gold:   { raidAnsi: '\u001b[2;33m', embedColor: 0xF1C40F },
-  pink: { raidAnsi: '\u001b[0;35m', embedColor: 0x9B59B6 },
-  teal:   { raidAnsi: '\u001b[0;36m', embedColor: 0x2A9D8F },
-  blue:   { raidAnsi: '\u001b[1;34m', embedColor: 0x3B82F6 },
-  slate: { raidAnsi: '\u001b[2;37m', embedColor: 0x94A3B8 },
+  gold:   { raidAnsi: '[2;33m', embedColor: 0xF1C40F },
+  pink:   { raidAnsi: '[0;35m', embedColor: 0x9B59B6 },
+  teal:   { raidAnsi: '[0;36m', embedColor: 0x2A9D8F },
+  blue:   { raidAnsi: '[1;34m', embedColor: 0x3B82F6 },
+  slate:  { raidAnsi: '[2;37m', embedColor: 0x94A3B8 },
+  red:    { raidAnsi: '[0;31m', embedColor: 0xEF4444 },
+  green:  { raidAnsi: '[0;32m', embedColor: 0x22C55E },
+  orange: { raidAnsi: '[0;33m', embedColor: 0xF97316 },
+  silver: { raidAnsi: '[0;37m', embedColor: 0xCBD5E1 },
+  white:  { raidAnsi: '[1;37m', embedColor: 0xF8FAFC },
 };
 
 
