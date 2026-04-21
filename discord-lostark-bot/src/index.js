@@ -903,15 +903,17 @@ client.on(Events.InteractionCreate, async interaction => {
       if (!['theme', 'raids'].includes(interaction.commandName)) ensureUser(uid);
 
       if (interaction.commandName === 'toonsetup') {
+        const dm = await interaction.user.createDM();
         setupSessions.set(uid, {
-          channelId: interaction.channelId,
+          channelId: dm.id,
           startedAt: Date.now(),
           step: 'count',
         });
 
+        await dm.send('Toon setup started. How many toons? Send a number 1-24.');
         await interaction.reply({
           flags: MessageFlags.Ephemeral,
-          content: 'Setup started. **How many toons?** (send a number 1–24 in this channel)',
+          content: 'Setup started in DM. Check your private messages.',
         });
         return;
       }
@@ -1500,13 +1502,13 @@ client.on(Events.MessageCreate, async message => {
     const session = setupSessions.get(message.author.id);
     if (!session) return;
 
-    // only accept messages in same channel the wizard started
+    // only accept messages in the DM where the wizard started
     if (session.channelId !== message.channelId) return;
 
     // expire after 5 minutes
     if (Date.now() - session.startedAt > 5 * 60 * 1000) {
       setupSessions.delete(message.author.id);
-      await message.reply('Setup expired. Run `/toonsetup` again.');
+      await message.reply('Setup expired. Run /toonsetup again from the server to restart.');
       return;
     }
 
