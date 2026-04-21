@@ -212,26 +212,35 @@ function raidsMessagePayloadFor(ownerId, username) {
   };
 }
 
-async function refreshTrackedRaidsMessages() {
-  for (const [ownerId, tracked] of latestRaidsMessageByUser.entries()) {
-    try {
-      const channel = await client.channels.fetch(tracked.channelId).catch(() => null);
-      if (!channel?.isTextBased()) {
-        latestRaidsMessageByUser.delete(ownerId);
-        continue;
-      }
+async function refreshTrackedRaidsMessage(ownerId) {
+  const tracked = latestRaidsMessageByUser.get(String(ownerId));
+  if (!tracked) return false;
 
-      const message = await channel.messages.fetch(tracked.messageId).catch(() => null);
-      if (!message) {
-        latestRaidsMessageByUser.delete(ownerId);
-        continue;
-      }
-
-      const payload = raidsMessagePayloadFor(ownerId, tracked.username);
-      await message.edit(payload);
-    } catch (err) {
-      console.error(`[raids] failed to refresh tracked message for user ${ownerId}`, err);
+  try {
+    const channel = await client.channels.fetch(tracked.channelId).catch(() => null);
+    if (!channel?.isTextBased()) {
+      latestRaidsMessageByUser.delete(String(ownerId));
+      return false;
     }
+
+    const message = await channel.messages.fetch(tracked.messageId).catch(() => null);
+    if (!message) {
+      latestRaidsMessageByUser.delete(String(ownerId));
+      return false;
+    }
+
+    const payload = raidsMessagePayloadFor(ownerId, tracked.username);
+    await message.edit(payload);
+    return true;
+  } catch (err) {
+    console.error(`[raids] failed to refresh tracked message for user ${ownerId}`, err);
+    return false;
+  }
+}
+
+async function refreshTrackedRaidsMessages() {
+  for (const [ownerId] of latestRaidsMessageByUser.entries()) {
+    await refreshTrackedRaidsMessage(ownerId);
   }
 }
 
@@ -958,6 +967,7 @@ client.on(Events.InteractionCreate, async interaction => {
         }
 
         updateToonIlevel(uid, toon.id, ilevel);
+        await refreshTrackedRaidsMessage(uid);
         await interaction.reply({
           flags: MessageFlags.Ephemeral,
           content: `Updated ${toon.name} iLevel to ${ilevel}`,
