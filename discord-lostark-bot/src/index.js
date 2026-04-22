@@ -1003,12 +1003,15 @@ client.on(Events.InteractionCreate, async interaction => {
         }
 
         if (field === 'name') {
-          updateToonName(uid, toon.id, value.trim());
-          updateTrackedRaidsUsername(uid, interaction.user.username);
-          await refreshTrackedRaidsMessages();
+          const nextName = value.trim();
+          updateToonName(uid, toon.id, nextName);
           await interaction.reply({
             flags: MessageFlags.Ephemeral,
-            content: `Updated toon name to ${value.trim()}`,
+            content: `Updated toon name to ${nextName}`,
+          });
+          updateTrackedRaidsUsername(uid, interaction.user.username);
+          refreshTrackedRaidsMessages().catch(err => {
+            console.error('[toonedit] refresh tracked raids failed after name update', err);
           });
           return;
         }
@@ -1032,11 +1035,13 @@ client.on(Events.InteractionCreate, async interaction => {
         }
 
         updateToonIlevel(uid, toon.id, ilevel);
-        updateTrackedRaidsUsername(uid, interaction.user.username);
-          await refreshTrackedRaidsMessages();
         await interaction.reply({
           flags: MessageFlags.Ephemeral,
           content: `Updated ${toon.name} iLevel to ${ilevel}`,
+        });
+        updateTrackedRaidsUsername(uid, interaction.user.username);
+        refreshTrackedRaidsMessages().catch(err => {
+          console.error('[toonedit] refresh tracked raids failed after ilevel update', err);
         });
         return;
       }
