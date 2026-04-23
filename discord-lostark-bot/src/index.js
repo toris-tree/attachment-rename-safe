@@ -802,6 +802,14 @@ function buildActivitiesView(ownerId, username) {
   };
 }
 
+const ACTIVITY_PRIORITY = [
+  'Kazeros: Final Act',
+  'Act4: Fortress of Destruction',
+  'Act3',
+  'Serca',
+  // add more base names here, in the exact order you want
+];
+
 function baseActivityName(name) {
   return name
     .normalize('NFKC')
@@ -819,13 +827,9 @@ function baseActivityName(name) {
 
 function activityPriority(activityName) {
   const base = baseActivityName(activityName);
-  if (base.includes('final act') || base.includes('kazeros')) return 0;
-  if (base.includes('armoche') || base.includes('act4')) return 1;
-  if (base.includes('mordum') || base.includes('act3')) return 2;
-  if (base.includes('serca')) return 3;
-  if (base.includes('brel') || base.includes('act2')) return 4;
-  // Unknown activities go to the bottom.
-  return 9999;
+  const idx = ACTIVITY_PRIORITY.findIndex(p => p.toLowerCase() === base.toLowerCase());
+  // Known activities: higher priority (lower index). Unknown: shove to bottom.
+  return idx === -1 ? 9999 : idx;
 }
 
 function topNActivities(activities, n = 3) {
