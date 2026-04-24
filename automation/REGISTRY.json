@@ -1,0 +1,589 @@
+{
+  "version": 2,
+  "updated_at": "2026-04-24T19:48:54.031376+00:00",
+  "automations": [
+    {
+      "id": "ingredients-worker",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Processes ingredients OCR workflow",
+      "owner": "tori",
+      "trigger": [
+        "systemd:openclaw-ingredients-worker.service"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/media/inbound",
+        "/home/tori/.openclaw/delivery-queue"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/data/ingredients",
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/workspace/state",
+        "/home/tori/.openclaw/logs"
+      ],
+      "services_used": [
+        "openclaw-ingredients-worker.service"
+      ],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/ingredients_worker.mjs",
+        "/home/tori/.openclaw/workspace/hooks/ingredients-checker",
+        "/home/tori/.openclaw/workspace",
+        "/home/tori/.openclaw/tools",
+        "/home/tori/.openclaw/media"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Existing active worker. New automations must not override or duplicate its writes/triggers."
+    },
+    {
+      "id": "veryfi-worker",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Processes Veryfi OCR receipt workflow",
+      "owner": "tori",
+      "trigger": [
+        "systemd:openclaw-veryfi-worker.service"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/media/inbound",
+        "/home/tori/.openclaw/delivery-queue"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/data",
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/workspace/state",
+        "/home/tori/.openclaw/logs"
+      ],
+      "services_used": [
+        "openclaw-veryfi-worker.service"
+      ],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/veryfi_worker.mjs",
+        "/home/tori/.openclaw/workspace/hooks/veryfi-dm-enqueue",
+        "/home/tori/.openclaw/workspace/hooks/receipt-ingest",
+        "/home/tori/.openclaw/workspace/hooks/receipt-approve",
+        "/home/tori/.openclaw/workspace/hooks/receipt-total-override",
+        "/home/tori/.openclaw/workspace"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Protected existing receipt automation."
+    },
+    {
+      "id": "receipt-worker",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Receipt ingest/processing worker",
+      "owner": "tori",
+      "trigger": [
+        "systemd:openclaw-receipt-worker.service"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/media/inbound",
+        "/home/tori/.openclaw/delivery-queue"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/data",
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/workspace/state"
+      ],
+      "services_used": [
+        "openclaw-receipt-worker.service"
+      ],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/systemd/openclaw-receipt-worker.service",
+        "/home/tori/.openclaw/workspace/scripts/receipt_ingest_worker.mjs",
+        "/home/tori/.openclaw/workspace/scripts/ingest_receipt.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Protected receipt flow."
+    },
+    {
+      "id": "cron-healthcheck-and-backups",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Daily healthcheck and backup maintenance routines",
+      "owner": "tori",
+      "trigger": [
+        "cron:daily_healthcheck",
+        "cron:backup_maintenance",
+        "cron:verify_backups"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw",
+        "/home/tori/.openclaw/workspace"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/logs/healthcheck",
+        "/home/tori/.openclaw/workspace/backups",
+        "/home/tori/.openclaw/backups"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh",
+        "/home/tori/.openclaw/workspace/scripts/backup_maintenance.sh",
+        "/home/tori/.openclaw/workspace/scripts/verify_backups.sh",
+        "/home/tori/.openclaw/cron/jobs.json"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Protected maintenance routines."
+    },
+    {
+      "id": "signal-group-router",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Routes Signal group events into downstream automations",
+      "owner": "tori",
+      "trigger": [
+        "hook:signal-group-router-enqueue",
+        "hook:zz-signal-group-automation-only"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/media/inbound",
+        "/home/tori/.openclaw/devices",
+        "/home/tori/.openclaw/telegram",
+        "/home/tori/.openclaw/delivery-queue"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/delivery-queue",
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/logs"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/hooks/signal-group-router-enqueue",
+        "/home/tori/.openclaw/workspace/hooks/zz-signal-group-automation-only",
+        "/home/tori/.openclaw/tools/signal-cli"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Protected message routing path."
+    },
+    {
+      "id": "owner-calendar-and-gcal-watch",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Calendar-related checks and owner calendar automation",
+      "owner": "tori",
+      "trigger": [
+        "hook:owner-calendar",
+        "hook:gcal-spike-check",
+        "cron:gcal_run_counter"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/config",
+        "/home/tori/.openclaw/workspace/.secrets"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/state/gcal_runs.log",
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/workspace/state"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/hooks/owner-calendar",
+        "/home/tori/.openclaw/workspace/hooks/gcal-spike-check",
+        "/home/tori/.openclaw/workspace/scripts/gcal_events_today_all.py",
+        "/home/tori/.openclaw/workspace/scripts/gcal_run_counter.sh",
+        "/home/tori/.openclaw/workspace/scripts/gcal_spike_check.sh",
+        "/home/tori/.openclaw/workspace/scripts/gcp_calendar_spike_watchdog.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Protected calendar automation surface."
+    },
+    {
+      "id": "market-link-reply",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Processes market link reply workflow",
+      "owner": "tori",
+      "trigger": [
+        "hook:market-link-reply"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/config",
+        "/home/tori/.openclaw/workspace/state"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/state/market_links.json",
+        "/home/tori/.openclaw/workspace/logs"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/hooks/market-link-reply"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Protected hook."
+    },
+    {
+      "id": "shorts-workflow-controller",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Controls shorts workflow automation",
+      "owner": "tori",
+      "trigger": [
+        "hook:shorts-workflow-controller"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/shorts",
+        "/home/tori/.openclaw/workspace/projects/shorts-controller"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/out",
+        "/home/tori/.openclaw/workspace/logs"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/hooks/shorts-workflow-controller",
+        "/home/tori/.openclaw/workspace/scripts/shorts_lobster.sh"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Protected shorts automation."
+    },
+    {
+      "id": "sia-core",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Self-improving agent runtime and memory loop",
+      "owner": "tori",
+      "trigger": [
+        "manual:sia",
+        "cli:sia"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/self_improving_agent",
+        "/home/tori/.openclaw/workspace/recall",
+        "/home/tori/.openclaw/workspace/memory"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/self_improving_agent",
+        "/home/tori/.openclaw/workspace/recall",
+        "/home/tori/.openclaw/workspace/memory"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/self_improving_agent/main.py",
+        "/home/tori/.openclaw/workspace/self_improving_agent/learning.py",
+        "/home/tori/.openclaw/workspace/self_improving_agent/memory.py",
+        "/home/tori/.openclaw/workspace/self_improving_agent/planner.py",
+        "/home/tori/.openclaw/workspace/self_improving_agent/llm.py",
+        "/home/tori/.openclaw/workspace/self_improving_agent/executor.py",
+        "/home/tori/.openclaw/workspace/self_improving_agent/evaluator.py",
+        "/home/tori/.openclaw/workspace/self_improving_agent/improver.py",
+        "/home/tori/.openclaw/workspace/self_improving_agent/tools.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Protected SIA runtime. New automations must be supplemental and not contradict SIA memory/runtime."
+    },
+    {
+      "id": "test-supplemental-note",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Writes a harmless note file in an approved supplemental area",
+      "owner": "tori",
+      "trigger": [
+        "manual:test"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/docs"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/archive/one-off-files/test-note.txt"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental only",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "safe-test-automation",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Test supplemental automation flow",
+      "owner": "tori",
+      "trigger": [
+        "manual:safe-test-automation"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/docs"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/archive/one-off-files/safe-test-automation.txt"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/new_automation.sh"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental only",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "trip-mode-italy",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Temporary Italy trip context layer for itinerary, food notes, and bounded nearby suggestions",
+      "owner": "tori",
+      "trigger": [
+        "manual:trip-food",
+        "manual:trip-mode",
+        "manual:trip-nearby",
+        "manual:trip-status"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/travel/italy-2026-04"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/travel/italy-2026-04/cache",
+        "/home/tori/.openclaw/workspace/travel/italy-2026-04/out"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/travel"
+      ],
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/travel"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental temporary trip context only; saved trip pack is authoritative and live lookup is bounded"
+    },
+    {
+      "id": "bill-email-detector",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Read new inbox emails in scehpa@gmail.com that appear to be bills/statements, extract bill date or due date, company, category, and amount, then append normalized rows into the Bills tab of the budget spreadsheet.",
+      "owner": "tori",
+      "trigger": [
+        "cron:user:bill-email-detector"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/.secrets",
+        "/home/tori/.openclaw/workspace/config",
+        "/home/tori/.openclaw/workspace/runtime/local/bill-email-detector"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/archive/one-off-files/bill-email-detector",
+        "/home/tori/.openclaw/workspace/runtime/local/bill-email-detector"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/.secrets/bill-email-detector.env",
+        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py",
+        "/home/tori/.openclaw/workspace/scripts/bill_email_detector.py",
+        "/home/tori/.openclaw/workspace/scripts/new_automation.sh",
+        "/home/tori/.openclaw/workspace/scripts/run_bill_email_detector.sh"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental direct cron automation for Gmail-to-Sheets bill capture. Runs the local wrapper script under user cron, reads scehpa@gmail.com inbox, appends normalized rows into spreadsheet 1W5R1kjA7vuao5Og_Fifk-1nHPtQzDYC7-PTVJt0w3P8 tab Bills, marks successfully processed bill emails as read, archives run summaries locally, and avoids interference with receipt_ingest. Installed runtime schedule: user crontab with CRON_TZ=America/New_York; expr=15 8 * * *; command=/home/tori/.openclaw/workspace/scripts/run_bill_email_detector.sh; log=/home/tori/.openclaw/workspace/logs/bill-email-detector.cron.log.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "signal-wife-immich-reminder",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Send a fixed daily Signal DM reminder to +17578175818 at 6:30 AM America/New_York to check the Immich app On This Day album.",
+      "owner": "tori",
+      "trigger": [
+        "cron:user:signal-wife-immich-reminder"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/.secrets",
+        "/home/tori/.openclaw/workspace/scripts"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/signal-wife-immich-reminder"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py",
+        "/home/tori/.openclaw/workspace/scripts/new_automation.sh",
+        "/home/tori/.openclaw/workspace/scripts/send_wife_immich_reminder.sh",
+        "/home/tori/.openclaw/workspace/scripts/signal_send_util.mjs"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental direct user-cron automation. Sends fixed Signal DM to +17578175818 daily including weekends at 06:30 America/New_York: \"Check Immich App for 'On This Day..' album for historic photos!\" Runtime path: /home/tori/.openclaw/workspace/runtime/local/signal-wife-immich-reminder.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "service-watchdog",
+      "status": "supplemental",
+      "mode": "supplemental",
+      "purpose": "Supplemental detect-and-report watchdog for user-systemd-backed receipt ingest and ingredients checker health. Signal is explicitly deferred from v1.",
+      "owner": "tori",
+      "trigger": [
+        "systemd:user:openclaw-service-watchdog.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/workspace/projects/ingredients",
+        "/home/tori/.openclaw/workspace/projects/receipts",
+        "/home/tori/.openclaw/workspace/runtime",
+        "/home/tori/.openclaw/workspace/state",
+        "/tmp/ingredients-worker.log",
+        "/tmp/receipt-worker.log"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/service-watchdog"
+      ],
+      "services_used": [
+        "openclaw-service-watchdog.service",
+        "openclaw-service-watchdog.timer"
+      ],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/service_watchdog.py",
+        "/home/tori/.openclaw/workspace/systemd/openclaw-service-watchdog.service",
+        "/home/tori/.openclaw/workspace/systemd/openclaw-service-watchdog.timer"
+      ],
+      "observes_services": [
+        "openclaw-receipt-worker.service",
+        "openclaw-ingredients-worker.service"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental only. Reads user-systemd health and workflow artifacts for receipt ingest and ingredients checker. Detect-and-report only. No restarts, no queue mutation, no hook edits, no protected-path ownership changes. All v1 writes are isolated under runtime/local/service-watchdog. Signal and synthetic Signal probing are explicitly deferred from v1 because no stable safe health primitive is yet confirmed.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "signal-dm-voice-reply",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Supplemental Signal DM voice-note reply path. Detect inbound Signal direct-message audio and mark the next reply for voice delivery using isolated runtime state. No group behavior, no routing changes, no restart logic.",
+      "owner": "tori",
+      "trigger": [
+        "hook:signal-dm-voice-reply"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/media/inbound",
+        "/home/tori/.openclaw/openclaw.json",
+        "/home/tori/.openclaw/workspace/out",
+        "/home/tori/.openclaw/workspace/runtime",
+        "/home/tori/.openclaw/workspace/scripts/signal_send_util.mjs"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/signal-dm-voice-reply"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/hooks/signal-dm-voice-reply",
+        "/home/tori/.openclaw/workspace/scripts/signal_send_util.mjs"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental only. Signal direct messages only. Matches observed inbound Signal DM voice notes arriving as message:preprocessed with mediaType audio/aac and mediaPath present. v1 behavior: mark next outbound Signal DM reply for voice delivery using isolated runtime state. No group routing changes. No synthetic probes. No restart logic. No protected-path ownership changes.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "gateway-watchdog",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Supplemental no-token watchdog for the user-systemd OpenClaw gateway. Periodically checks gateway service/rpc health and restarts openclaw-gateway.service if unhealthy.",
+      "owner": "tori",
+      "trigger": [
+        "systemd:user:openclaw-gateway-watchdog.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.config/systemd/user/openclaw-gateway.service",
+        "/home/tori/.openclaw/workspace/docs",
+        "/home/tori/.openclaw/workspace/runtime",
+        "/tmp/openclaw"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/gateway-watchdog"
+      ],
+      "services_used": [
+        "openclaw-gateway-watchdog.service",
+        "openclaw-gateway-watchdog.timer"
+      ],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/gateway_watchdog.sh",
+        "/home/tori/.openclaw/workspace/systemd/openclaw-gateway-watchdog.service",
+        "/home/tori/.openclaw/workspace/systemd/openclaw-gateway-watchdog.timer"
+      ],
+      "observes_services": [
+        "openclaw-gateway.service"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental only. User-systemd scope only. Checks openclaw-gateway.service health with systemctl --user and local gateway probe; if unhealthy, restarts only openclaw-gateway.service. No LLM usage. No notifications in v1. All writes isolated under runtime/local/gateway-watchdog.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "immich-tcp-watchdog",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Supplemental TCP watchdog for local Immich host 10.0.0.178:2283. Alerts Telegram only after 3 consecutive failures on 5-minute schedule and sends one recovery message when service returns.",
+      "owner": "tori",
+      "trigger": [
+        "cron:user:immich-tcp-watchdog"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/runtime/local/immich-tcp-watchdog",
+        "/home/tori/.openclaw/workspace/scripts"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/immich-tcp-watchdog"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/openclaw.mjs",
+        "/home/tori/.openclaw/workspace/scripts/immich_tcp_watchdog.sh"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental only. Checks TCP connectivity to 10.0.0.178:2283 every 5 minutes via user cron. Sends Telegram alert after 3 consecutive failures (~15 minutes). Sends single recovery notification on first successful check after DOWN.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "sia-low-token-bridge",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Supplemental no-model bridge that scans .learnings markdown entries and feeds only new high-signal summaries into the existing SIA CLI/queue, with local dedupe state.",
+      "owner": "tori",
+      "trigger": [
+        "manual:sia-low-token-bridge"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/.learnings",
+        "/home/tori/.openclaw/workspace/self_improving_agent"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/sia-low-token-bridge"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/runtime/local/sia-low-token-bridge/sia_low_token_bridge.py",
+        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py",
+        "/home/tori/.openclaw/workspace/scripts/new_automation.sh",
+        "/home/tori/.openclaw/workspace/self_improving_agent/main.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Candidate-only first pass. No cron, no hooks, no model calls, no modifications to protected SIA runtime code. It invokes the existing SIA CLI as the integration boundary and writes bridge state/logs only under runtime/local/sia-low-token-bridge.",
+      "approved_write_prefixes": []
+    }
+  ],
+  "approved_write_prefixes": [
+    "/home/tori/.openclaw/workspace/archive",
+    "/home/tori/.openclaw/workspace/docs/notes",
+    "/home/tori/.openclaw/workspace/logs",
+    "/home/tori/.openclaw/workspace/out",
+    "/home/tori/.openclaw/workspace/projects",
+    "/home/tori/.openclaw/workspace/runtime/local",
+    "/home/tori/.openclaw/workspace/tmp",
+    "/home/tori/.openclaw/workspace/travel"
+  ]
+}

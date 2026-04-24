@@ -1,0 +1,28 @@
+{
+  "id": "sia-low-token-bridge",
+  "status": "candidate",
+  "mode": "candidate",
+  "purpose": "Supplemental no-model bridge that scans .learnings markdown entries and feeds only new high-signal summaries into the existing SIA CLI/queue, with local dedupe state.",
+  "owner": "tori",
+  "trigger": [
+    "manual:sia-low-token-bridge"
+  ],
+  "reads_from": [
+    "/home/tori/.openclaw/workspace/.learnings",
+    "/home/tori/.openclaw/workspace/self_improving_agent"
+  ],
+  "writes_to": [
+    "/home/tori/.openclaw/workspace/runtime/local/sia-low-token-bridge"
+  ],
+  "services_used": [],
+  "path_dependencies": [
+    "/home/tori/.openclaw/workspace/runtime/local/sia-low-token-bridge/sia_low_token_bridge.py",
+    "/home/tori/.openclaw/workspace/self_improving_agent/main.py",
+    "/home/tori/.openclaw/workspace/scripts/automation_preflight.py",
+    "/home/tori/.openclaw/workspace/scripts/new_automation.sh"
+  ],
+  "conflicts_with": [],
+  "supersedes": [],
+  "notes": "Candidate-only first pass. No cron, no hooks, no model calls, no modifications to protected SIA runtime code. It invokes the existing SIA CLI as the integration boundary and writes bridge state/logs only under runtime/local/sia-low-token-bridge.",
+  "approved_write_prefixes": []
+}

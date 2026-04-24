@@ -1,0 +1,34 @@
+{"ts":"2026-03-16T00:00:00Z","action":"baseline_seed","candidate_id":"ingredients-worker","status":"protected","forced":false}
+{"ts":"2026-03-16T00:00:00Z","action":"baseline_seed","candidate_id":"veryfi-worker","status":"protected","forced":false}
+{"ts":"2026-03-16T00:00:00Z","action":"baseline_seed","candidate_id":"receipt-worker","status":"protected","forced":false}
+{"ts":"2026-03-16T00:00:00Z","action":"baseline_seed","candidate_id":"cron-healthcheck-and-backups","status":"protected","forced":false}
+{"ts":"2026-03-16T00:00:00Z","action":"baseline_seed","candidate_id":"signal-group-router","status":"protected","forced":false}
+{"ts":"2026-03-16T00:00:00Z","action":"baseline_seed","candidate_id":"owner-calendar-and-gcal-watch","status":"protected","forced":false}
+{"ts":"2026-03-16T00:00:00Z","action":"baseline_seed","candidate_id":"market-link-reply","status":"protected","forced":false}
+{"ts":"2026-03-16T00:00:00Z","action":"baseline_seed","candidate_id":"shorts-workflow-controller","status":"protected","forced":false}
+{"ts":"2026-03-16T00:00:00Z","action":"baseline_seed","candidate_id":"sia-core","status":"protected","forced":false}
+{"ts": "2026-03-17T01:32:31.389323+00:00", "action": "register", "candidate_id": "test-supplemental-note", "status": "candidate", "forced": false}
+{"ts": "2026-03-17T01:32:44.376859+00:00", "action": "register", "candidate_id": "test-supplemental-note", "status": "candidate", "forced": false}
+{"ts": "2026-03-17T01:53:56.027085+00:00", "action": "register", "candidate_id": "safe-test-automation", "status": "candidate", "forced": false}
+{"ts": "2026-03-17T01:53:56.056689+00:00", "action": "apply_request", "candidate_id": "safe-test-automation", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-03-17T02:23:28.882630+00:00", "action": "register", "candidate_id": "trip-mode-italy", "status": "candidate", "forced": false}
+{"ts": "2026-03-17T02:23:28.911822+00:00", "action": "apply_request", "candidate_id": "trip-mode-italy", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-03-17T21:13:40.908244+00:00", "action": "register", "candidate_id": "bill-email-detector", "status": "candidate", "forced": false}
+{"ts": "2026-03-17T21:13:40.940523+00:00", "action": "apply_request", "candidate_id": "bill-email-detector", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-03-19T21:57:38.665679+00:00", "action": "register", "candidate_id": "bill-email-detector", "status": "candidate", "forced": false}
+{"ts": "2026-03-19T21:57:38.697120+00:00", "action": "apply_request", "candidate_id": "bill-email-detector", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-03-19T22:09:54.838098+00:00", "action": "register", "candidate_id": "bill-email-detector", "status": "candidate", "forced": false}
+{"ts": "2026-03-19T22:09:54.869942+00:00", "action": "apply_request", "candidate_id": "bill-email-detector", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-03-21T03:43:12.950870+00:00", "action": "register", "candidate_id": "signal-wife-immich-reminder", "status": "candidate", "forced": false}
+{"ts": "2026-03-21T03:43:12.983048+00:00", "action": "apply_request", "candidate_id": "signal-wife-immich-reminder", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-03-21T17:15:33.931789+00:00", "action": "register", "candidate_id": "service-watchdog", "status": "candidate", "forced": false}
+{"ts": "2026-03-21T17:15:33.969687+00:00", "action": "apply_request", "candidate_id": "service-watchdog", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-03-21T18:53:03.296562+00:00", "action": "register", "candidate_id": "service-watchdog", "status": "supplemental", "forced": false}
+{"ts": "2026-03-22T02:19:33.445658+00:00", "action": "register", "candidate_id": "signal-dm-voice-reply", "status": "candidate", "forced": false}
+{"ts": "2026-03-22T02:19:33.477175+00:00", "action": "apply_request", "candidate_id": "signal-dm-voice-reply", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-03-25T03:56:42.191814+00:00", "action": "register", "candidate_id": "gateway-watchdog", "status": "candidate", "forced": false}
+{"ts": "2026-03-25T03:56:42.224656+00:00", "action": "apply_request", "candidate_id": "gateway-watchdog", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-03-29T00:45:03.570071+00:00", "action": "register", "candidate_id": "immich-tcp-watchdog", "status": "candidate", "forced": false}
+{"ts": "2026-03-29T00:45:03.602207+00:00", "action": "apply_request", "candidate_id": "immich-tcp-watchdog", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-04-24T19:48:54.039123+00:00", "action": "register", "candidate_id": "sia-low-token-bridge", "status": "candidate", "forced": false}
+{"ts": "2026-04-24T19:48:54.072380+00:00", "action": "apply_request", "candidate_id": "sia-low-token-bridge", "status": "candidate", "mode": "candidate"}
