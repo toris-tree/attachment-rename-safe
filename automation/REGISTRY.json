@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-04-24T19:48:54.031376+00:00",
+  "updated_at": "2026-04-24T19:51:36.922885+00:00",
   "automations": [
     {
       "id": "ingredients-worker",
@@ -573,6 +573,35 @@
       "conflicts_with": [],
       "supersedes": [],
       "notes": "Candidate-only first pass. No cron, no hooks, no model calls, no modifications to protected SIA runtime code. It invokes the existing SIA CLI as the integration boundary and writes bridge state/logs only under runtime/local/sia-low-token-bridge.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "sia-low-token-bridge-cron",
+      "status": "supplemental",
+      "mode": "supplemental",
+      "purpose": "Run the existing low-token SIA learnings bridge periodically so new .learnings entries are imported into SIA without model calls.",
+      "owner": "tori",
+      "trigger": [
+        "cron:*/30 * * * * sia-low-token-bridge"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/.learnings",
+        "/home/tori/.openclaw/workspace/runtime/local/sia-low-token-bridge",
+        "/home/tori/.openclaw/workspace/self_improving_agent"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/sia-low-token-bridge"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/runtime/local/sia-low-token-bridge/sia_low_token_bridge.py",
+        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py",
+        "/home/tori/.openclaw/workspace/scripts/new_automation.sh",
+        "/home/tori/.openclaw/workspace/self_improving_agent/main.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental cron wrapper for already-registered low-token bridge. No model calls. Does not edit protected SIA source code; invokes existing SIA CLI boundary. Writes bridge state/logs only under runtime/local/sia-low-token-bridge. Enabled in user crontab on 2026-04-24 after preflight passed; runs every 30 minutes.",
       "approved_write_prefixes": []
     }
   ],

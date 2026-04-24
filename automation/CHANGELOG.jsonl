@@ -32,3 +32,6 @@
 {"ts": "2026-03-29T00:45:03.602207+00:00", "action": "apply_request", "candidate_id": "immich-tcp-watchdog", "status": "candidate", "mode": "candidate"}
 {"ts": "2026-04-24T19:48:54.039123+00:00", "action": "register", "candidate_id": "sia-low-token-bridge", "status": "candidate", "forced": false}
 {"ts": "2026-04-24T19:48:54.072380+00:00", "action": "apply_request", "candidate_id": "sia-low-token-bridge", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-04-24T19:51:14.050234+00:00", "action": "register", "candidate_id": "sia-low-token-bridge-cron", "status": "candidate", "forced": false}
+{"ts": "2026-04-24T19:51:14.084575+00:00", "action": "apply_request", "candidate_id": "sia-low-token-bridge-cron", "status": "candidate", "mode": "candidate"}
+{"ts": "2026-04-24T19:51:36.923610+00:00", "action": "register", "candidate_id": "sia-low-token-bridge-cron", "status": "supplemental", "forced": false}
