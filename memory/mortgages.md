@@ -59,3 +59,10 @@ Rental income noted by Sam:
 - Small bedroom: $700/month
 - Total expected room rent: $2,400/month
 - Simple rent vs mortgage/payment comparison using amount due: $2,400 - $2,354.36 = $45.64/month before any other expenses, vacancies, utilities, maintenance, taxes/insurance changes, or extra principal/payment adjustments.
+
+Second-home payoff / cashflow strategy noted by Sam on 2026-05-02:
+- Goal: overpay principal by roughly $2,000–$3,000/month to pay off the second-home loan around 2032–2033.
+- Current scheduled autopay of $4,354.36 appears consistent with regular amount due of $2,354.36 plus about $2,000 extra principal.
+- Tenants/room renters also pay Sam for electricity and internet.
+- Sam covers water and waste management fees.
+- For future cashflow estimates, model rent separately from electricity/internet reimbursements, and include water + waste management as owner-paid expenses.
