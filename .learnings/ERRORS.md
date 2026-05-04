@@ -337,3 +337,33 @@ For recurring local plugin tests, create a tiny harness that stubs OpenClaw SDK 
 - Tags: openclaw, plugin-sdk, testing
 
 ---
+
+## [ERR-20260504-002] sentinel_pytest_missing
+
+**Logged**: 2026-05-04T22:42:00Z
+**Priority**: low
+**Status**: pending
+**Area**: tests
+
+### Summary
+`python3 -m pytest -q tests/test_sentinel_hardened.py` failed because pytest is not installed in the system Python environment.
+
+### Error
+```text
+/usr/bin/python3: No module named pytest
+```
+
+### Context
+- Reviewing `projects/msa_sentinel_hardening.tar.gz` for Market Signal Assistant.
+- The submitted tests are pytest-style and use `tmp_path`.
+- Workaround: executed a small Python harness that imports `tests/test_sentinel_hardened.py`, supplies temporary directories to tests requiring `tmp_path`, and ran all 5 tests successfully.
+
+### Suggested Fix
+If Sentinel hardening tests become routine, add pytest to a project venv/dev requirements or provide a unittest-compatible runner.
+
+### Metadata
+- Source: error
+- Related Files: projects/market-signal-assistant/tests/test_sentinel_hardened.py
+- Tags: pytest, msa, sentinel
+
+---
