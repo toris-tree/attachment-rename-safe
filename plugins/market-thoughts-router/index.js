@@ -1,9 +1,10 @@
-import { appendFileSync, mkdirSync } from "node:fs";
+import { appendFileSync, mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
 const ENGINE_DB = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite";
+const HOLDINGS = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json";
 const LOG = "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl";
 
 function log(row) {
@@ -11,6 +12,165 @@ function log(row) {
     mkdirSync(dirname(LOG), { recursive: true });
     appendFileSync(LOG, JSON.stringify({ ts: new Date().toISOString(), ...row }) + "\n");
   } catch {}
+}
+
+
+function loadHoldingsData() {
+  if (!existsSync(HOLDINGS)) return { holdings: [] };
+  try {
+    const parsed = JSON.parse(readFileSync(HOLDINGS, "utf8"));
+    if (!Array.isArray(parsed.holdings)) parsed.holdings = [];
+    return parsed;
+  } catch {
+    return { holdings: [] };
+  }
+}
+
+function saveHoldingsData(data) {
+  mkdirSync(dirname(HOLDINGS), { recursive: true });
+  writeFileSync(HOLDINGS, JSON.stringify(data, null, 2) + "\n");
+}
+
+function addHolding(ticker) {
+  const data = loadHoldingsData();
+  const now = new Date().toISOString();
+  const existing = data.holdings.find((h) => String(h.symbol || "").toUpperCase() === ticker);
+  if (existing) {
+    existing.symbol = ticker;
+    existing.active = true;
+    existing.updated_at = now;
+    saveHoldingsData(data);
+    return `${ticker}: already tracked; marked active`;
+  }
+  data.holdings.push({ symbol: ticker, active: true, added_at: now, updated_at: now, source: "manual" });
+  saveHoldingsData(data);
+  return `${ticker}: added to holdings monitor`;
+}
+
+function removeHolding(ticker) {
+  const data = loadHoldingsData();
+  const now = new Date().toISOString();
+  let found = false;
+  for (const h of data.holdings) {
+    if (String(h.symbol || "").toUpperCase() === ticker) {
+      h.symbol = ticker;
+      h.active = false;
+      h.updated_at = now;
+      found = true;
+    }
+  }
+  saveHoldingsData(data);
+  return `${ticker}: ${found ? "deactivated" : "not found"}`;
+}
+
+function activeHoldings() {
+  return loadHoldingsData().holdings
+    .filter((h) => h.active !== false)
+    .map((h) => cleanTicker(h.symbol))
+    .filter(Boolean);
+}
+
+function sellReview(row) {
+  const sv = JSON.parse(row.state_vector_json || "{}");
+  const reasons = [];
+  let severity = "HOLD";
+  const finalState = row.final_state;
+  const price = sv.contexts?.price || {};
+  const regime = sv.regime_state || row.regime_state;
+  const execution = sv.execution_state || row.execution_state;
+
+  if (["WATCH", "GOLDEN_EXHAUSTED", "GOLDEN_ENTRY_BLOCKED"].includes(finalState)) {
+    reasons.push("signal has weakened");
+    severity = "REVIEW";
+  }
+  if (price.trend_state === "BELOW_20MA") {
+    reasons.push("price broke below short-term trend");
+    severity = "REVIEW";
+  }
+  if ((price.latest_close || 0) < (price.ma20 || 0) && (price.volume_zscore || 0) >= 1.5) {
+    reasons.push("weakness is happening on elevated volume");
+    severity = "EXIT_BIAS";
+  }
+  if (["RISK_OFF", "PANIC"].includes(regime)) {
+    reasons.push("market regime has turned risky");
+    severity = "EXIT_BIAS";
+  }
+  if (["LIQUIDITY_MIRAGE", "BLOCKED"].includes(execution)) {
+    reasons.push("exit/entry quality has degraded");
+    if (severity === "HOLD") severity = "CAUTION";
+  }
+  if (finalState === "TRIGGERED" && severity === "HOLD") {
+    reasons.push("signal is only early-stage now");
+    severity = "CAUTION";
+  }
+  if (!reasons.length) reasons.push("no major sell-review warning");
+
+  return { symbol: row.symbol, status: severity, finalState, regime, execution, reasons };
+}
+
+function formatSellReview(review) {
+  const label = {
+    HOLD: "Hold",
+    CAUTION: "Caution",
+    REVIEW: "Review sell/trim",
+    EXIT_BIAS: "Exit bias",
+  }[review.status] || review.status;
+  return `${review.symbol}: ${label}\nSignal: ${review.finalState} | Market: ${review.regime} | Execution: ${review.execution}\nReason: ${review.reasons.slice(0, 3).join("; ")}`;
+}
+
+function monitorHoldings() {
+  const holdings = activeHoldings();
+  if (!holdings.length) return "No active holdings tracked.";
+  const rows = readLatestSnapshots();
+  const bySymbol = new Map(rows.map((r) => [String(r.symbol || "").toUpperCase(), r]));
+  return holdings.map((sym) => {
+    const row = bySymbol.get(sym);
+    return row ? formatSellReview(sellReview(row)) : `${sym}: Not in scan watchlist. Add it to watchlist before monitoring.`;
+  }).join("\n\n");
+}
+
+const TICKER_STOPWORDS = new Set([
+  "I", "BOUGHT", "BUY", "OWN", "ADDED", "ADD", "PICKED", "UP", "SHARES", "SHARE", "STOCK", "STOCKS",
+  "OF", "THE", "A", "AN", "AND", "TO", "IN", "MY", "HOLDING", "HOLDINGS", "PORTFOLIO",
+  "TODAY", "YESTERDAY", "THIS", "MORNING", "AFTERNOON", "EVENING", "NOW", "ALSO",
+]);
+
+function tickersFromSegment(segment) {
+  const cleaned = String(segment || "")
+    .replace(/[“”‘’]/g, "'")
+    .replace(/\band\b/gi, ",")
+    .replace(/&/g, ",");
+  const out = [];
+  for (const match of cleaned.matchAll(/["']?\b([A-Za-z][A-Za-z0-9.-]{0,9})\b["']?/g)) {
+    const ticker = cleanTicker(match[1]);
+    if (!ticker || TICKER_STOPWORDS.has(ticker)) continue;
+    if (!out.includes(ticker)) out.push(ticker);
+  }
+  return out;
+}
+
+function boughtTickersFrom(text) {
+  const patterns = [
+    /\bi\s+(?:bought|own|added|picked\s+up)\s+(.+?)(?:[.!?]|$)/i,
+    /\badd\s+(.+?)\s+to\s+(?:my\s+)?holdings\b/i,
+  ];
+  for (const re of patterns) {
+    const m = String(text || "").match(re);
+    if (m) return tickersFromSegment(m[1]);
+  }
+  return [];
+}
+
+function soldTickersFrom(text) {
+  const patterns = [
+    /\bi\s+(?:sold|closed|exited)\s+(.+?)(?:[.!?]|$)/i,
+    /\bremove\s+(.+?)\s+from\s+(?:my\s+)?holdings\b/i,
+  ];
+  for (const re of patterns) {
+    const m = String(text || "").match(re);
+    if (m) return tickersFromSegment(m[1]);
+  }
+  return [];
 }
 
 function readLatestSnapshots() {
@@ -160,18 +320,35 @@ export default definePluginEntry({
 
       const text = textFrom(event);
       const ticker = tickerFrom(text);
-      if (!ticker) return;
+      const bought = ticker ? [] : boughtTickersFrom(text);
+      const sold = ticker || bought.length ? [] : soldTickersFrom(text);
+      const wantsHoldings = !ticker && !bought.length && !sold.length && /\bholdings\b/i.test(text);
+      if (!ticker && !bought.length && !sold.length && !wantsHoldings) return;
 
       try {
-        const output = thoughts(ticker);
-        log({ event: "THOUGHTS_CLAIMED", ticker, observeOnly: true, handled: true, provider });
+        let output;
+        if (ticker) {
+          output = thoughts(ticker);
+          log({ event: "THOUGHTS_CLAIMED", ticker, observeOnly: true, handled: true, provider });
+        } else if (bought.length) {
+          const adds = bought.map(addHolding);
+          output = `${adds.join("\n")}\n\n${monitorHoldings()}`;
+          log({ event: "HOLDINGS_ADDED_CLAIMED", tickers: bought, observeOnly: true, handled: true, provider });
+        } else if (sold.length) {
+          const removes = sold.map(removeHolding);
+          output = `${removes.join("\n")}\n\n${monitorHoldings()}`;
+          log({ event: "HOLDINGS_REMOVED_CLAIMED", tickers: sold, observeOnly: true, handled: true, provider });
+        } else {
+          output = monitorHoldings();
+          log({ event: "HOLDINGS_MONITOR_CLAIMED", observeOnly: true, handled: true, provider });
+        }
         return { handled: true, text: output };
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        log({ event: "THOUGHTS_ERROR", ticker, observeOnly: true, handled: false, provider, error: message });
+        log({ event: "MARKET_ROUTER_ERROR", ticker, bought, sold, observeOnly: true, handled: false, provider, error: message });
         return {
           handled: true,
-          text: `I hit an error generating observe-only thoughts for ${ticker}: ${message}`,
+          text: `I hit an error handling that observe-only market request: ${message}`,
         };
       }
     }, { priority: 100, timeoutMs: 35000 });

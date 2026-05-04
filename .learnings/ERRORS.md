@@ -307,3 +307,33 @@ When testing workspace hooks from a project subdirectory, import hook modules vi
 - Related Files: hooks/market-thoughts-hook/index.js, hooks/openclaw-market-assistant/index.js
 
 ---
+
+## [ERR-20260504-001] local_plugin_import_test
+
+**Logged**: 2026-05-04T22:30:00Z
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+Direct `node import` of a workspace OpenClaw plugin can fail outside the Gateway runtime because `openclaw/plugin-sdk/plugin-entry` is not resolvable from the workspace.
+
+### Error
+```text
+Error [ERR_MODULE_NOT_FOUND]: Cannot find package 'openclaw' imported from .../plugins/market-thoughts-router/index.js
+Did you mean to import "openclaw/dist/plugin-sdk/plugin-entry.js"?
+```
+
+### Context
+- Attempted local unit-style test of `plugins/market-thoughts-router/index.js` with `NODE_PATH` set.
+- Workaround used a temporary copy replacing `definePluginEntry` with a stub and pointing holdings writes to `/tmp`.
+
+### Suggested Fix
+For recurring local plugin tests, create a tiny harness that stubs OpenClaw SDK imports and redirects mutable workspace paths.
+
+### Metadata
+- Source: error
+- Related Files: plugins/market-thoughts-router/index.js
+- Tags: openclaw, plugin-sdk, testing
+
+---
