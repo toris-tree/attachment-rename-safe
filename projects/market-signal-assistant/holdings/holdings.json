@@ -2,9 +2,65 @@
   "holdings": [
     {
       "symbol": "RKLB",
-      "active": true,
+      "active": false,
       "added_at": "2026-05-04T21:08:54.672539+00:00",
-      "updated_at": "2026-05-04T21:10:56.438196+00:00",
+      "updated_at": "2026-05-04T22:44:23.172577+00:00",
+      "source": "manual"
+    },
+    {
+      "symbol": "AMZN",
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.988Z",
+      "updated_at": "2026-05-04T22:36:06.988Z",
+      "source": "manual"
+    },
+    {
+      "symbol": "C",
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.988Z",
+      "updated_at": "2026-05-04T22:36:06.988Z",
+      "source": "manual"
+    },
+    {
+      "symbol": "GOOGL",
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.989Z",
+      "updated_at": "2026-05-04T22:36:06.989Z",
+      "source": "manual"
+    },
+    {
+      "symbol": "KO",
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.990Z",
+      "updated_at": "2026-05-04T22:36:06.990Z",
+      "source": "manual"
+    },
+    {
+      "symbol": "NVDA",
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.990Z",
+      "updated_at": "2026-05-04T22:36:06.990Z",
+      "source": "manual"
+    },
+    {
+      "symbol": "PG",
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.991Z",
+      "updated_at": "2026-05-04T22:36:06.991Z",
+      "source": "manual"
+    },
+    {
+      "symbol": "T",
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.991Z",
+      "updated_at": "2026-05-04T22:36:06.991Z",
+      "source": "manual"
+    },
+    {
+      "symbol": "TSLA",
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.991Z",
+      "updated_at": "2026-05-04T22:36:06.991Z",
       "source": "manual"
     }
   ]

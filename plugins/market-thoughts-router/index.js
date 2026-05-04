@@ -118,15 +118,26 @@ function formatSellReview(review) {
   return `${review.symbol}: ${label}\nSignal: ${review.finalState} | Market: ${review.regime} | Execution: ${review.execution}\nReason: ${review.reasons.slice(0, 3).join("; ")}`;
 }
 
-function monitorHoldings() {
-  const holdings = activeHoldings();
-  if (!holdings.length) return "No active holdings tracked.";
+function monitorSymbols(symbols) {
+  const unique = [...new Set((symbols || []).map(cleanTicker).filter(Boolean))];
+  if (!unique.length) return "No active holdings tracked.";
   const rows = readLatestSnapshots();
   const bySymbol = new Map(rows.map((r) => [String(r.symbol || "").toUpperCase(), r]));
-  return holdings.map((sym) => {
+  const reviewed = [];
+  const missing = [];
+  for (const sym of unique) {
     const row = bySymbol.get(sym);
-    return row ? formatSellReview(sellReview(row)) : `${sym}: Not in scan watchlist. Add it to watchlist before monitoring.`;
-  }).join("\n\n");
+    if (row) reviewed.push(formatSellReview(sellReview(row)));
+    else missing.push(sym);
+  }
+  const parts = [];
+  if (reviewed.length) parts.push(reviewed.join("\n\n"));
+  if (missing.length) parts.push(`No sell-review signal yet for: ${missing.join(", ")} — tracked as holdings, but not in the scan watchlist.`);
+  return parts.join("\n\n");
+}
+
+function monitorHoldings() {
+  return monitorSymbols(activeHoldings());
 }
 
 const TICKER_STOPWORDS = new Set([
@@ -368,11 +379,12 @@ export default definePluginEntry({
           log({ event: "THOUGHTS_CLAIMED", ticker, observeOnly: true, handled: true, provider });
         } else if (bought.length) {
           const adds = bought.map(addHolding);
-          output = `${adds.join("\n")}\n\n${monitorHoldings()}`;
+          const review = monitorSymbols(bought);
+          output = `${adds.join("\n")}${review ? `\n\n${review}` : ""}`;
           log({ event: "HOLDINGS_ADDED_CLAIMED", tickers: bought, observeOnly: true, handled: true, provider });
         } else if (sold.length) {
           const removes = sold.map(removeHolding);
-          output = `${removes.join("\n")}\n\n${monitorHoldings()}`;
+          output = removes.join("\n");
           log({ event: "HOLDINGS_REMOVED_CLAIMED", tickers: sold, observeOnly: true, handled: true, provider });
         } else {
           output = monitorHoldings();
