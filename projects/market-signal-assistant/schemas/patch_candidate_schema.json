@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["schema_version", "dry_run_only", "apply_supported", "ok_to_auto_apply", "manual_review_required", "change_class", "risk_class", "evidence_rows", "cause_hypothesis", "candidate_fix"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "sentinel_patch_candidate.v1"},
+    "dry_run_only": {"type": "boolean", "const": true},
+    "apply_supported": {"type": "boolean", "const": false},
+    "ok_to_auto_apply": {"type": "boolean", "const": false},
+    "manual_review_required": {"type": "boolean", "const": true},
+    "change_class": {"type": "string", "enum": ["config-only", "narrative-only", "invariant-only", "algorithm-change", "mixed"]},
+    "risk_class": {"type": "string"},
+    "evidence_rows": {"type": "array"},
+    "cause_hypothesis": {"type": "string"},
+    "candidate_fix": {"type": "object"}
+  },
+  "additionalProperties": true
+}

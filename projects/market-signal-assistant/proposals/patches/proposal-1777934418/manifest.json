@@ -1,0 +1,22 @@
+{
+  "algorithm_candidate_count": 0,
+  "apply_supported": false,
+  "candidate_count": 1,
+  "candidate_paths": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/proposals/patches/proposal-1777934418/finding-000-ratio_drift.candidate.json"
+  ],
+  "created_at": "2026-05-04T22:56:12Z",
+  "dry_run_only": true,
+  "manual_review_required": true,
+  "notes": [
+    "Patch candidates are evidence packages, not executable patches.",
+    "There is intentionally no apply path in this engine.",
+    "Algorithm-change candidates require manual review and separate approval."
+  ],
+  "ok_to_auto_apply": false,
+  "risk_classes": [
+    "config-only"
+  ],
+  "schema_version": "sentinel_patch_manifest.v1",
+  "source_proposal_path": "/home/tori/.openclaw/workspace/projects/market-signal-assistant/proposals/proposal-1777934418.json"
+}

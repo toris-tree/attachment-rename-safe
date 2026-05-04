@@ -367,3 +367,32 @@ If Sentinel hardening tests become routine, add pytest to a project venv/dev req
 - Tags: pytest, msa, sentinel
 
 ---
+
+## [ERR-20260504-001] sentinel_validate_latest_legacy_report
+
+**Logged**: 2026-05-04T22:57:00Z
+**Priority**: medium
+**Status**: resolved
+**Area**: tests
+
+### Summary
+`scripts/validate_sentinel_artifacts.py --latest` selected a newer legacy `reports/cycle-*.json` without `schema_version`, causing validation to fail after Sentinel v2 hardening was installed.
+
+### Error
+```text
+jsonschema.exceptions.ValidationError: 'schema_version' is a required property
+```
+
+### Context
+- While installing Sentinel V3 proposal engine, the v3 test plan included `python3 scripts/validate_sentinel_artifacts.py --latest`.
+- The directory contained both legacy cycle reports and v2 `sentinel_report.v2` reports; lexicographic latest chose the legacy file.
+
+### Suggested Fix
+Resolved by making `--latest` select latest schema-compatible artifacts: `sentinel_report.v2` for reports and `sentinel_proposal.v2` for proposals.
+
+### Metadata
+- Source: error
+- Related Files: `projects/market-signal-assistant/scripts/validate_sentinel_artifacts.py`
+- Tags: sentinel, validation, schema-version, mixed-artifacts
+
+---

@@ -25,10 +25,21 @@ def validate(obj: dict, schema_path: Path) -> None:
     jsonschema.validate(obj, schema)
 
 
-def latest(directory: str, pattern: str) -> Path:
+def latest(directory: str, pattern: str, schema_version: str | None = None) -> Path:
     paths = sorted((ROOT / directory).glob(pattern))
+    if schema_version is not None:
+        compatible: list[Path] = []
+        for path in paths:
+            try:
+                obj = json.loads(path.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            if obj.get("schema_version") == schema_version:
+                compatible.append(path)
+        paths = compatible
     if not paths:
-        raise SystemExit(f"no files match {directory}/{pattern}")
+        suffix = f" with schema_version={schema_version}" if schema_version else ""
+        raise SystemExit(f"no files match {directory}/{pattern}{suffix}")
     return paths[-1]
 
 
@@ -38,8 +49,8 @@ def main() -> int:
     ap.add_argument("--report")
     ap.add_argument("--proposal")
     args = ap.parse_args()
-    report = latest("reports", "cycle-*.json") if args.latest else Path(args.report or "")
-    proposal = latest("proposals", "proposal-*.json") if args.latest else Path(args.proposal or "")
+    report = latest("reports", "cycle-*.json", "sentinel_report.v2") if args.latest else Path(args.report or "")
+    proposal = latest("proposals", "proposal-*.json", "sentinel_proposal.v2") if args.latest else Path(args.proposal or "")
     if not report or not proposal:
         raise SystemExit("use --latest or pass --report and --proposal")
     r = json.loads(report.read_text(encoding="utf-8"))

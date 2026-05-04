@@ -1,0 +1,251 @@
+{
+  "algorithm_logic_changed": false,
+  "apply_supported": false,
+  "candidate_fix": {
+    "allowed_next_action": "manual edit only after evidence review",
+    "forbidden_next_action": "do not change scoring/regime/signal code",
+    "intent": "Review Sentinel threshold/policy for actionable_golden_ratio; no automatic value is selected.",
+    "target_file": "config/sentinel_policy.json",
+    "type": "dry_run_config_review"
+  },
+  "candidate_path": "/home/tori/.openclaw/workspace/projects/market-signal-assistant/proposals/patches/proposal-1777934418/finding-000-ratio_drift.candidate.json",
+  "cause_hypothesis": "The actionable_golden_ratio distribution changed versus history. This may be market regime movement, input-shape drift, or an overly tight Sentinel threshold; do not change signal logic from this finding alone.",
+  "change_class": "config-only",
+  "confidence": "normal",
+  "created_at": "2026-05-04T22:56:12Z",
+  "dry_run_only": true,
+  "evidence_digest": "140f03560ecf7766",
+  "evidence_rows": [
+    {
+      "row_index": 2,
+      "selected_fields": {
+        "actionable": true,
+        "alert": {
+          "delivered": false,
+          "reason": "observe_only",
+          "recorded": true
+        },
+        "blockers": [],
+        "final_state": "ACTIONABLE_GOLDEN",
+        "matched_rule": "clean_actionable",
+        "narrative_summary": "RKLB: ACTIONABLE_GOLDEN. Setup=GOLDEN; Regime=TRANSITION; Execution=ACCEPTABLE; Data=OK",
+        "state_vector": {
+          "actionable": true,
+          "alert_state": "CANDIDATE",
+          "blockers": [],
+          "confidence": 92.0,
+          "contexts": {
+            "broker": {
+              "blockers": [],
+              "broker_actions_enabled": false,
+              "etrade_supported": true,
+              "extended_hours_allowed": false,
+              "market_order_allowed": false,
+              "provider": "local_stub",
+              "quote_permission": "UNKNOWN_LOCAL_STUB",
+              "symbol": "RKLB",
+              "warnings": [
+                "broker_not_connected_phase_observe_only"
+              ]
+            },
+            "event": {
+              "binary_event_window": false,
+              "event_mode": false,
+              "events": [],
+              "symbol": "RKLB"
+            },
+            "execution": {
+              "blockers": [],
+              "execution_quality": 78.0,
+              "execution_state": "ACCEPTABLE",
+              "spread_label": "ACCEPTABLE",
+              "spread_pct": 0.0026631158455392243,
+              "warnings": []
+            },
+            "health": {
+              "blockers": [],
+              "data_fidelity_score": 100.0,
+              "golden_allowed": true,
+              "status": "OK",
+              "warnings": []
+            },
+            "macro": {
+              "confidence": 0.0,
+              "divergence_flags": [],
+              "expectation_consensus_score": null,
+              "leading_source": null,
+              "polymarket": {
+                "classification": "UNAVAILABLE",
+                "expectation_gap": false,
+                "status": "DISABLED_NO_EXTERNAL_CALLS",
+                "symbol": "RKLB"
+              },
+              "source_agreement": null,
+              "status": "DISABLED_NO_EXTERNAL_CALLS"
+            },
+            "news": {
+              "binary_event_risk": false,
+              "headlines": [],
+              "status": "DISABLED_NO_EXTERNAL_CALLS",
+              "symbol": "RKLB"
+            },
+            "price": {
+              "atr14": 0.507006439232561,
+              "blockers": [],
+              "distance_from_ma20_atr": 1.599,
+              "has_data": true,
+              "latest_close": 14.526604765176604,
+              "latest_volume": 11250000.0,
+              "ma20": 13.716118893874045,
+              "ma50": 13.04315636786407,
+              "rvol": 4.475,
+              "symbol": "RKLB",
+              "trend_state": "BULLISH",
+              "volume_state": "GOLDEN_VOLUME",
+              "volume_zscore": 48.366,
+              "why": [
+                "price_above_20ma",
+                "volume_zscore_gte_3"
+              ]
+            },
+            "provider": {
+              "confidence": 50.0,
+              "provider_conflict": false,
+              "status": "SINGLE_LOCAL_SOURCE",
+              "symbol": "RKLB"
+            },
+            "regime": {
+              "active_regime": "TRANSITION",
+              "auto_regime": "TRANSITION",
+              "composite_score": 44.0,
+              "confidence": 70.0,
+              "narrative_summary": "Regime classified as TRANSITION from local benchmark trend/volume context.",
+              "reason": {
+                "qqq": {
+                  "atr14": 14.512871617189083,
+                  "blockers": [],
+                  "distance_from_ma20_atr": 0.029,
+                  "has_data": true,
+                  "latest_close": 416.48884949133725,
+                  "latest_volume": 47865321.032126114,
+                  "ma20": 416.07480875683524,
+                  "ma50": 411.408273426715,
+                  "rvol": 1.058,
+                  "symbol": "QQQ",
+                  "trend_state": "BULLISH",
+                  "volume_state": "NORMAL_VOLUME",
+                  "volume_zscore": 0.804,
+                  "why": [
+                    "price_above_20ma"
+                  ]
+                },
+                "spy": {
+                  "atr14": 17.103064565626916,
+                  "blockers": [
+                    "price_below_20ma"
+                  ],
+                  "distance_from_ma20_atr": -0.065,
+                  "has_data": true,
+                  "latest_close": 489.75661938960474,
+                  "latest_volume": 69138797.04640439,
+                  "ma20": 490.87477050820223,
+                  "ma50": 487.82492811205805,
+                  "rvol": 1.058,
+                  "symbol": "SPY",
+                  "trend_state": "BELOW_20MA",
+                  "volume_state": "NORMAL_VOLUME",
+                  "volume_zscore": 0.804,
+                  "why": []
+                }
+              },
+              "regime_state": "TRANSITION",
+              "risk_state": "ELEVATED"
+            },
+            "sector": {
+              "benchmark": "QQQ",
+              "benchmark_return_20d": -0.751,
+              "cluster_boost_allowed": true,
+              "relative_strength_state": "STRONG",
+              "rs_20d": 8.939,
+              "status": "OK",
+              "symbol_return_20d": 8.188
+            },
+            "time_sync": {
+              "detail": "timedatectl reports NTP synchronized",
+              "ntp_synchronized": true,
+              "status": "OK"
+            },
+            "tradability": {
+              "metrics": {
+                "avg_daily_volume": 6500000.0,
+                "exchange": "NASDAQ",
+                "market_cap": 4500000000.0,
+                "spread_pct": 0.0026631158455392243,
+                "spread_state": "ACCEPTABLE"
+              },
+              "reasons": [],
+              "status": "TRADABLE",
+              "symbol": "RKLB",
+              "tradable": true,
+              "warnings": []
+            }
+          },
+          "data_fidelity_score": 100.0,
+          "data_health": "OK",
+          "execution_quality": 78.0,
+          "execution_state": "ACCEPTABLE",
+          "final_state": "ACTIONABLE_GOLDEN",
+          "matched_rule": "clean_actionable",
+          "narrative_summary": "RKLB: ACTIONABLE_GOLDEN. Setup=GOLDEN; Regime=TRANSITION; Execution=ACCEPTABLE; Data=OK",
+          "previous_final_state": "ACTIONABLE_GOLDEN",
+          "price_volume_tier": "GOLDEN_VOLUME",
+          "regime_state": "TRANSITION",
+          "risk_state": "ELEVATED",
+          "setup_state": "GOLDEN",
+          "signal_quality": 92.0,
+          "symbol": "RKLB",
+          "time_sync_status": "OK",
+          "tradability_status": "TRADABLE",
+          "truth_decay_factor": 1.0,
+          "truth_decay_reasons": [],
+          "urgency": 50.0,
+          "why_not": [
+            "extended_but_expanding"
+          ],
+          "why_now": [
+            "golden_volume_zscore",
+            "relative_strength_positive",
+            "trend_above_20ma"
+          ]
+        },
+        "symbol": "RKLB",
+        "why_not": [
+          "extended_but_expanding"
+        ],
+        "why_now": [
+          "golden_volume_zscore",
+          "relative_strength_positive",
+          "trend_above_20ma"
+        ]
+      },
+      "status": "",
+      "symbol": "RKLB"
+    }
+  ],
+  "finding_index": 0,
+  "finding_kind": "ratio_drift",
+  "manual_review_required": true,
+  "metric": "actionable_golden_ratio",
+  "ok_to_auto_apply": false,
+  "risk_class": "config-only",
+  "schema_version": "sentinel_patch_candidate.v1",
+  "severity": "warn",
+  "source_proposal": "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reports/cycle-1777934418.json",
+  "target_file": "config/sentinel_policy.json",
+  "test_plan": [
+    "python3 scripts/validate_sentinel_artifacts.py --latest",
+    "python3 scripts/proposal_engine_v3.py --latest --root .",
+    "python3 tests/run_proposal_engine_v3_tests.py",
+    "confirm dry_run_only=true and apply_supported=false in every patch candidate"
+  ]
+}
