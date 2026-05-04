@@ -1,0 +1,12 @@
+{
+  "id": "market-thoughts-router",
+  "name": "Market Thoughts Router",
+  "description": "Claims Signal 'thoughts on TICKER' messages and returns deterministic market-signal output before the LLM path.",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false
+  }
+}
