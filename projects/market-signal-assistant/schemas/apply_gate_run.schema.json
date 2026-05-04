@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MSA V5 Apply Gate Run",
+  "type": "object",
+  "required": ["schema_version", "proposal_id", "eligible", "reasons", "auto_apply_allowed", "controlled_apply_requires_execute_flag"],
+  "properties": {
+    "schema_version": {"const": "msa.apply_gate_evaluation.v1"},
+    "proposal_id": {"type": "string"},
+    "eligible": {"type": "boolean"},
+    "reasons": {"type": "array"},
+    "auto_apply_allowed": {"const": false},
+    "controlled_apply_requires_execute_flag": {"const": true},
+    "executed": {"type": "boolean"},
+    "result": {"type": "string"}
+  },
+  "additionalProperties": true
+}

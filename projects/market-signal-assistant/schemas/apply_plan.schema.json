@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MSA V5 Apply Plan",
+  "type": "object",
+  "required": ["schema_version", "proposal_id", "manual_review_required", "apply_supported", "operations"],
+  "properties": {
+    "schema_version": {"const": "msa.apply_plan.v1"},
+    "proposal_id": {"type": "string", "minLength": 1},
+    "manual_review_required": {"const": true},
+    "apply_supported": {"const": true},
+    "operations": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["op", "target_path", "source_path"],
+        "properties": {
+          "op": {"const": "replace_file"},
+          "target_path": {"enum": ["config/invariants.json", "config/sentinel_policy.json"]},
+          "source_path": {"type": "string"},
+          "target_sha256_before": {"type": "string"},
+          "source_sha256": {"type": "string"}
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "additionalProperties": true
+}
