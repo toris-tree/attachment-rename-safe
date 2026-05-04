@@ -1,0 +1,29 @@
+{
+  "active_config_version": "1.0.0-observe-only",
+  "observe_only": true,
+  "approved_configs": [
+    {
+      "path": "config/watchlist.json",
+      "required": true
+    },
+    {
+      "path": "config/universe_rules.json",
+      "required": true
+    },
+    {
+      "path": "config/state_priority_matrix.json",
+      "required": true
+    },
+    {
+      "path": "config/alert_policy.json",
+      "required": true
+    },
+    {
+      "path": "config/scoring_rules.json",
+      "required": true
+    }
+  ],
+  "external_alerts_enabled": true,
+  "broker_actions_enabled": false,
+  "external_alerts_note": "Signal notifications only; observe-only, no broker actions."
+}

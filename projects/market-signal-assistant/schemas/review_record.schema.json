@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MSA Sentinel Review Record",
+  "type": "object",
+  "required": ["schema_version", "created_at", "proposal_id", "decision", "reviewer", "manual_review_required", "auto_apply_allowed", "apply_supported", "notes"],
+  "properties": {
+    "schema_version": {"const": "msa.review_record.v1"},
+    "created_at": {"type": "string"},
+    "proposal_id": {"type": "string", "minLength": 1},
+    "proposal_path": {"type": "string"},
+    "decision": {"enum": ["approved", "rejected", "needs_changes", "superseded"]},
+    "reviewer": {"type": "string", "minLength": 1},
+    "manual_review_required": {"const": true},
+    "auto_apply_allowed": {"const": false},
+    "apply_supported": {"const": false},
+    "notes": {"type": "string"},
+    "risk_summary": {"type": "object"},
+    "patch_manifest_path": {"type": "string"},
+    "staged_patch_dir": {"type": "string"}
+  },
+  "additionalProperties": true
+}

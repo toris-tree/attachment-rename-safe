@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MSA Sentinel Outcome Record",
+  "type": "object",
+  "required": ["schema_version", "created_at", "proposal_id", "outcome", "tests_passed", "manual_review_required", "auto_apply_allowed", "apply_supported"],
+  "properties": {
+    "schema_version": {"const": "msa.outcome_record.v1"},
+    "created_at": {"type": "string"},
+    "proposal_id": {"type": "string", "minLength": 1},
+    "outcome": {"enum": ["accepted", "rejected", "rolled_back", "no_action", "unknown"]},
+    "tests_passed": {"type": "boolean"},
+    "test_summary": {"type": "string"},
+    "manual_review_required": {"const": true},
+    "auto_apply_allowed": {"const": false},
+    "apply_supported": {"const": false},
+    "lessons": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": true
+}

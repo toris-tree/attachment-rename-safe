@@ -396,3 +396,33 @@ Resolved by making `--latest` select latest schema-compatible artifacts: `sentin
 - Tags: sentinel, validation, schema-version, mixed-artifacts
 
 ---
+
+## [ERR-20260504-002] heredoc_pipeline_stdin_collision
+
+**Logged**: 2026-05-04T23:08:00Z
+**Priority**: low
+**Status**: resolved
+**Area**: tests
+
+### Summary
+A verification command piped `python3 live/cli.py status` into `python3 - <<'PY'`, but the heredoc consumed stdin, leaving no JSON for the parser and causing a JSONDecodeError plus BrokenPipe.
+
+### Error
+```text
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+BrokenPipeError: [Errno 32] Broken pipe
+```
+
+### Context
+- Occurred during MSA live-alert verification.
+- Shell pattern was invalid because `python3 - <<'PY'` reads script content from stdin, conflicting with piped JSON input.
+
+### Suggested Fix
+Resolved by writing command output to a temp file first, then reading that file from the inline Python verifier.
+
+### Metadata
+- Source: error
+- Related Files: `projects/market-signal-assistant/live/cli.py`
+- Tags: shell, heredoc, verification
+
+---
