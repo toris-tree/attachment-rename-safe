@@ -5,7 +5,6 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
 const ENGINE_DB = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite";
 const HOLDINGS = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json";
-const WATCHLIST = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json";
 const LOG = "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl";
 
 function log(row) {
@@ -32,22 +31,6 @@ function saveHoldingsData(data) {
   writeFileSync(HOLDINGS, JSON.stringify(data, null, 2) + "\n");
 }
 
-function ensureWatchlistTicker(ticker) {
-  try {
-    const data = existsSync(WATCHLIST) ? JSON.parse(readFileSync(WATCHLIST, "utf8")) : {};
-    if (!Array.isArray(data.tickers)) data.tickers = [];
-    const has = data.tickers.some((s) => String(s || "").toUpperCase() === ticker);
-    if (!has) {
-      data.tickers.push(ticker);
-      mkdirSync(dirname(WATCHLIST), { recursive: true });
-      writeFileSync(WATCHLIST, JSON.stringify(data, null, 2) + "\n");
-      log({ event: "WATCHLIST_SYNCED_FROM_HOLDING", ticker });
-    }
-  } catch (error) {
-    log({ event: "WATCHLIST_SYNC_FAILED", ticker, error: error instanceof Error ? error.message : String(error) });
-  }
-}
-
 function addHolding(ticker) {
   const data = loadHoldingsData();
   const now = new Date().toISOString();
@@ -57,12 +40,10 @@ function addHolding(ticker) {
     existing.active = true;
     existing.updated_at = now;
     saveHoldingsData(data);
-    ensureWatchlistTicker(ticker);
     return `${ticker}: already tracked; marked active`;
   }
   data.holdings.push({ symbol: ticker, active: true, added_at: now, updated_at: now, source: "manual" });
   saveHoldingsData(data);
-  ensureWatchlistTicker(ticker);
   return `${ticker}: added to holdings monitor`;
 }
 

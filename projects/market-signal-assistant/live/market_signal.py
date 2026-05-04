@@ -109,11 +109,26 @@ def write_signal(vector: dict[str, Any]) -> int:
         return int(cur.lastrowid)
 
 
+def active_holdings_symbols() -> list[str]:
+    import json
+    holdings_path = ROOT / "holdings" / "holdings.json"
+    if not holdings_path.exists():
+        return []
+    data = json.loads(holdings_path.read_text(encoding="utf-8"))
+    return [
+        str(h.get("symbol", "")).upper()
+        for h in data.get("holdings", [])
+        if isinstance(h, dict) and h.get("active", True) and h.get("symbol")
+    ]
+
+
 def scan_watchlist() -> list[dict[str, Any]]:
     import json
-    watchlist = json.loads((CONFIG_DIR / "watchlist.json").read_text()).get("tickers", [])
+    watchlist = [str(s).upper() for s in json.loads((CONFIG_DIR / "watchlist.json").read_text()).get("tickers", [])]
+    holdings = active_holdings_symbols()
+    symbols = sorted(set(watchlist) | set(holdings))
     build_universe()
-    out = [scan_symbol(s) for s in watchlist]
+    out = [scan_symbol(s) for s in symbols]
     with connect(ENGINE_DB) as con:
-        con.execute("INSERT INTO heartbeat(observed_at,component,status,last_success_at,error_json) VALUES (?,?,?,?,?)", (now_iso(), "market_signal.scan", "OK", now_iso(), dump_json({"symbols": watchlist})))
+        con.execute("INSERT INTO heartbeat(observed_at,component,status,last_success_at,error_json) VALUES (?,?,?,?,?)", (now_iso(), "market_signal.scan", "OK", now_iso(), dump_json({"symbols": symbols, "watchlist": watchlist, "active_holdings": holdings})))
     return out

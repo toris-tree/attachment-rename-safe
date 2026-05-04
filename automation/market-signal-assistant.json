@@ -1,0 +1,59 @@
+{
+  "id": "market-signal-assistant",
+  "status": "protected",
+  "mode": "observe-only",
+  "purpose": "Deterministic, append-only market signal system that classifies opportunities by regime-first state vectors, suppresses weak/bad-regime setups, promotes repeated strong confirmations, and uses Sentinel to detect drift and propose safe fixes without direct mutation.",
+  "owner": "tori",
+  "trigger": [
+    "manual:python3 -m unittest discover -s tests -v",
+    "manual:python3 live/cli.py scan",
+    "manual:python3 scripts/apply_gate_v5.py evaluate --proposal <proposal>",
+    "manual:python3 scripts/apply_gate_v5.py execute --proposal <proposal> --allow-controlled-apply",
+    "manual:python3 scripts/proposal_engine_v3.py --latest --root .",
+    "manual:python3 scripts/review_controller_v4.py <review|stage|outcome|learning-summary>",
+    "manual:python3 scripts/sentinel_hardened.py --input <scan-json> --root .",
+    "manual:python3 sentinel/cli.py status",
+    "systemd-user-service:market-signal-sentinel.service",
+    "systemd-user-timer:market-signal-sentinel.timer"
+  ],
+  "reads_from": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/outcomes",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/proposals",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reviews",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/evaluator.sqlite",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/market_data.sqlite"
+  ],
+  "writes_to": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/apply-gate",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/backups/apply-gate",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/outcomes",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/proposals",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reports",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reviews",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/meta_db.sqlite",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state"
+  ],
+  "services_used": [],
+  "path_dependencies": [
+    "/home/tori/.config/systemd/user/market-signal-sentinel.service",
+    "/home/tori/.config/systemd/user/market-signal-sentinel.timer",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/state_priority_matrix.json",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/regime_governor.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/state_machine.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/state_resolver.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/apply_gate_v5.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/proposal_engine_v3.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/review_controller_v4.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/sentinel_hardened.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/validate_sentinel_artifacts.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/cli.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/run_cycle.py"
+  ],
+  "conflicts_with": [],
+  "supersedes": [],
+  "notes": "Safety constraints: deterministic/no randomness, observe-only/no execution, append-only/auditable history, regime-first, no silent degradation. Current correct behavior: weak setups WATCH/TRIGGERED; strong setups in bad regimes suppressed; strong setups in improving regimes CONFIRMED; repeated strong signals become ACTIONABLE_GOLDEN (example RKLB: GOLDEN + TRANSITION + ACCEPTABLE twice => ACTIONABLE_GOLDEN). Next work: config-driven invariants, proposal engine, safe apply layer, drift detection, and later outcome feedback loop. Updated 2026-05-04: Sentinel V2-V5 layers added: hardened reports/proposals, dry-run patch candidates, human review/outcome controller, and controlled apply gate. Apply gate remains blocked unless explicit human review, minimum successful history, explicit apply_plan.json, safe config/invariant class, and --allow-controlled-apply are present; no broker/trading execution."
+}

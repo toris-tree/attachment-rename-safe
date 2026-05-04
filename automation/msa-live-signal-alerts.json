@@ -1,0 +1,26 @@
+{
+  "id": "msa-live-signal-alerts",
+  "status": "supplemental",
+  "mode": "observe-only",
+  "purpose": "Every 15 minutes, checks Market Signal Assistant latest snapshots for ACTIONABLE_GOLDEN opportunities and holding sell/trim warnings, then sends Sam a Signal message only when a new cooldown-passing alert exists.",
+  "owner": "tori",
+  "trigger": [
+    "openclaw-cron:deb3069c-af99-47b1-9cfc-aab0ac02fefa"
+  ],
+  "reads_from": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+  ],
+  "writes_to": [
+    "/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts"
+  ],
+  "services_used": [],
+  "path_dependencies": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_signal_alerts.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py"
+  ],
+  "conflicts_with": [],
+  "supersedes": [],
+  "notes": "Supplemental delivery layer only. Does not run scans, trade, mutate MSA config, or call broker APIs. Delivery is Signal-only to Sam and only when pending_signal_alerts.py emits text; quiet checks send nothing. Scans remain owned by protected market-signal-assistant and its existing market-signal-sentinel.timer."
+}
