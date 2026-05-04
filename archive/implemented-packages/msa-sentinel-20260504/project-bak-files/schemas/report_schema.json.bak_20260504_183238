@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["schema_version", "created_at", "status", "summary", "metrics", "findings"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "sentinel_report.v2"},
+    "created_at": {"type": "string"},
+    "status": {"type": "string", "enum": ["OK", "WARN", "FAIL"]},
+    "source": {"type": "object"},
+    "summary": {"type": "object"},
+    "metrics": {
+      "type": "object",
+      "required": ["total", "counts", "ratios"],
+      "properties": {
+        "total": {"type": "integer", "minimum": 0},
+        "counts": {"type": "object"},
+        "ratios": {"type": "object"}
+      }
+    },
+    "findings": {"type": "array", "items": {"type": "object"}},
+    "drift": {"type": "object"},
+    "invariants": {"type": "object"}
+  },
+  "additionalProperties": true
+}

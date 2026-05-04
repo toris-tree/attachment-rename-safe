@@ -1,0 +1,25 @@
+{
+  "schema_version": "sentinel_policy.v1",
+  "min_history_reports": 3,
+  "ratio_drift_thresholds": {
+    "watch_ratio": 0.25,
+    "suppressed_ratio": 0.20,
+    "actionable_golden_ratio": 0.10,
+    "blocker_ratio": 0.10
+  },
+  "count_drift_thresholds": {
+    "blockers": 3,
+    "suppressed": 5,
+    "actionable_golden": 2,
+    "watch": 5
+  },
+  "max_evidence_rows_per_finding": 10,
+  "algorithm_change_paths": [
+    "scripts/score",
+    "scripts/signal",
+    "scripts/regime",
+    "market_signal",
+    "golden"
+  ],
+  "auto_apply_enabled": false
+}

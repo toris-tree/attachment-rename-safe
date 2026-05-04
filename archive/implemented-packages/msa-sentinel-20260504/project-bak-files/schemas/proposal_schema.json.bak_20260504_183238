@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["schema_version", "created_at", "ok_to_auto_apply", "risk_class", "findings", "changes", "test_plan"],
+  "properties": {
+    "schema_version": {"type": "string", "const": "sentinel_proposal.v2"},
+    "created_at": {"type": "string"},
+    "ok_to_auto_apply": {"type": "boolean", "const": false},
+    "risk_class": {"type": "string", "enum": ["config-only", "narrative-only", "invariant-only", "algorithm-change", "mixed"]},
+    "manual_review_required": {"type": "boolean", "const": true},
+    "findings": {"type": "array", "items": {"type": "object"}},
+    "changes": {"type": "array", "items": {"type": "object"}},
+    "test_plan": {"type": "array", "items": {"type": "string"}}
+  },
+  "additionalProperties": true
+}

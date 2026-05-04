@@ -1,0 +1,18 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.bak
+*.bak_*
+*.tmp
+.DS_Store
+
+# Runtime/state artifacts (kept locally, not source)
+logs/
+state/*.sqlite
+sentinel/meta_db.sqlite
+apply-gate/runs/
+backups/apply-gate/
+
+# Generated Sentinel/live output; keep runtime copies locally unless intentionally promoted
+reports/*.json
+proposals/staged/
