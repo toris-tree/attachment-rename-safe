@@ -16,7 +16,7 @@
 - [ ] OpenClaw audit cleanup from 2026-05-04 MSA/preflight review:
   - [ ] Remove or fix stale `plugins.entries.brave` config entry (`plugin not found: brave`).
   - [ ] Resolve old lost cron task `healthcheck:traccarpi` / task `8ad37f93-3fa9-4c36-ac6c-2e58d171ef12` if safe.
-  - [ ] Fix or disable tech-trend Discord cron(s) with unsupported Discord delivery and rejected model alias (`openai-codex/gpt-5.3-codex`).
+  - [x] Disable tech-trend Discord cron(s) with unsupported Discord delivery and rejected model alias (`openai-codex/gpt-5.3-codex`). Disabled `Tech trend digest` cron `8e8621fb-7906-4a54-99cf-ec690a91ec59` on 2026-05-04 at Sam's request; preserve for possible future reactivation.
   - [ ] Clean automation registry naming/path overlaps so MSA-related entries have clear ownership boundaries and less noisy `path_dependency_overlap` warnings.
   - [ ] Consider narrowing broad existing registry paths like `/home/tori/.openclaw/workspace` on unrelated automations; current broad dependencies cause false-positive overlap noise.
 - [ ] Confirm market `link H#` replies still work after Telegram token rotation (`TODOS.md`).
