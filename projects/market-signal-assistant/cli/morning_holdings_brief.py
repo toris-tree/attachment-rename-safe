@@ -23,7 +23,8 @@ def run_monitor() -> str:
 def main() -> int:
     now = datetime.now(ZoneInfo("America/New_York"))
     body = run_monitor()
-    print(f"Good morning — holdings market brief for {now:%a %b %-d, %Y} at 8:30 AM ET")
+    print(f"Good morning — premarket holdings brief for {now:%a %b %-d, %Y} at 8:30 AM ET")
+    print("Basis: latest completed trading session / previous close, not same-day intraday action.")
     print()
     print(body or "No active holdings tracked.")
     print()
