@@ -1,0 +1,18 @@
+{
+  "tickers": [
+    "PL",
+    "FLY",
+    "RKLB",
+    "AMZN",
+    "C",
+    "GOOGL",
+    "KO",
+    "NVDA",
+    "PG",
+    "T",
+    "TSLA"
+  ],
+  "observe_only": true,
+  "scan_frequency": "hourly",
+  "market_hours_only": true
+}
