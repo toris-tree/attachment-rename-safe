@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-05-04T20:37:54.918330+00:00",
+  "updated_at": "2026-05-04T21:38:31.654977+00:00",
   "automations": [
     {
       "id": "ingredients-worker",
@@ -638,6 +638,36 @@
       "conflicts_with": [],
       "supersedes": [],
       "notes": "Safety constraints: deterministic/no randomness, observe-only/no execution, append-only/auditable history, regime-first, no silent degradation. Current correct behavior: weak setups WATCH/TRIGGERED; strong setups in bad regimes suppressed; strong setups in improving regimes CONFIRMED; repeated strong signals become ACTIONABLE_GOLDEN (example RKLB: GOLDEN + TRANSITION + ACCEPTABLE twice => ACTIONABLE_GOLDEN). Next work: config-driven invariants, proposal engine, safe apply layer, drift detection, and later outcome feedback loop."
+    },
+    {
+      "id": "market-thoughts-hook",
+      "status": "supplemental",
+      "mode": "observe-only",
+      "purpose": "Signal-only reply hook for `thoughts on TICKER`; calls the protected market-signal-assistant observe-only scan and returns a concise non-trading summary.",
+      "owner": "tori",
+      "trigger": [
+        "hook:market-thoughts-hook:message:preprocessed:signal:thoughts_on_ticker"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/hooks/market-thoughts-hook",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-hook/events.jsonl"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/hooks/market-thoughts-hook/HOOK.md",
+        "/home/tori/.openclaw/workspace/hooks/market-thoughts-hook/index.js",
+        "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant/index.js",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Guardrails: fail-closed to Signal message:preprocessed events only; no broker calls; no trading execution; no auto-apply; output includes observe-only/not-financial-advice; suppresses main agent reply only after handling; broader openclaw-market-assistant no longer handles `thoughts on TICKER` to prevent duplicate Signal replies. Market scan state/snapshot writes remain owned by protected registry id `market-signal-assistant`; this supplemental hook only owns its audit log.",
+      "approved_write_prefixes": []
     }
   ],
   "approved_write_prefixes": [

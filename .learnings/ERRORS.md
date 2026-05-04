@@ -218,3 +218,92 @@ For slash command migrations, keep handlers backward-compatible for renamed opti
 - Related Files: discord-lostark-bot/src/index.js
 
 ---
+
+## [ERR-20260503-001] recall_anchor_sync_scan_quoting
+
+**Logged**: 2026-05-03T22:17:55-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: automation
+
+### Summary
+Two ad-hoc recall-anchor scan commands failed because shell/Python regex quoting was too brittle.
+
+### Error
+```text
+/bin/bash: -c: line 29: unexpected EOF while looking for matching `"'
+SyntaxError: closing parenthesis ']' does not match opening parenthesis '('
+```
+
+### Context
+- Task: scheduled recall anchor sync.
+- The scan was recovered by switching to a simpler Python regex string and then cleaning false-positive bullets from `recall/README.md`.
+
+### Suggested Fix
+For recurring cron-style scans, avoid complex shell-embedded grep regexes; use a small Python script with conservative path validation/existence filtering before writing anchors.
+
+### Metadata
+- Reproducible: yes
+- Related Files: recall/README.md, recall/.anchors-sync.json
+
+---
+
+
+## [ERR-20260504-001] ingredient_refresh_script_not_executable_and_upstream_503
+
+**Logged**: 2026-05-04T09:02:21.333378-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+### Summary
+Weekly ingredient refresh hit two maintenance issues: direct execution failed because `scripts/update_ingredients_cache.py` lacks executable permissions, and the Python fallback reached an upstream HTTP 503 so the existing cache was retained.
+
+### Error
+```text
+/bin/bash: line 8: /home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py: Permission denied
+Open Food Facts refresh failed: HTTP Error 503: Service Temporarily Unavailable
+Keeping existing cache at /home/tori/.openclaw/workspace/data/ingredients/openfoodfacts_additives.json from 2026-03-30T13:17:20.149890+00:00
+```
+
+### Context
+- Cron requested direct execution of `/home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py`.
+- File mode observed: `-rw-rw-r--`; shebang is present.
+- `crossref_ingredients.py` is executable and succeeded.
+
+### Suggested Fix
+Make `update_ingredients_cache.py` executable or change the cron contract to call `python3 scripts/update_ingredients_cache.py`; optionally add retry/backoff for transient upstream 503s.
+
+### Metadata
+- Reproducible: yes for permission; unknown/transient for HTTP 503
+- Related Files: scripts/update_ingredients_cache.py, scripts/crossref_ingredients.py, data/ingredients/openfoodfacts_additives.json
+
+---
+
+## [ERR-20260504-002] hook_test_relative_import_wrong_workdir
+
+**Logged**: 2026-05-04T17:39:45-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: tests
+
+### Summary
+Initial market hook behavior test failed because the Node import path was relative to the market project workdir instead of the workspace root.
+
+### Error
+```text
+Error [ERR_MODULE_NOT_FOUND]: Cannot find module '/home/tori/.openclaw/workspace/projects/market-signal-assistant/hooks/market-thoughts-hook/index.js'
+```
+
+### Context
+- Command attempted to import `./hooks/market-thoughts-hook/index.js` while `workdir` was `projects/market-signal-assistant`.
+- Re-ran with absolute hook paths and the behavior test passed.
+
+### Suggested Fix
+When testing workspace hooks from a project subdirectory, import hook modules via absolute paths or set `workdir` to the workspace root.
+
+### Metadata
+- Reproducible: yes
+- Related Files: hooks/market-thoughts-hook/index.js, hooks/openclaw-market-assistant/index.js
+
+---
