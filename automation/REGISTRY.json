@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-05-04T21:38:31.654977+00:00",
+  "updated_at": "2026-05-04T21:50:51.213741+00:00",
   "automations": [
     {
       "id": "ingredients-worker",
@@ -668,6 +668,43 @@
       "supersedes": [],
       "notes": "Guardrails: fail-closed to Signal message:preprocessed events only; no broker calls; no trading execution; no auto-apply; output includes observe-only/not-financial-advice; suppresses main agent reply only after handling; broader openclaw-market-assistant no longer handles `thoughts on TICKER` to prevent duplicate Signal replies. Market scan state/snapshot writes remain owned by protected registry id `market-signal-assistant`; this supplemental hook only owns its audit log.",
       "approved_write_prefixes": []
+    },
+    {
+      "id": "market-holdings-assistant",
+      "status": "supplemental",
+      "mode": "observe-only",
+      "purpose": "Signal-only holdings assistant for market-signal-assistant: `i bought TICKER` adds to local holdings, `i sold TICKER` deactivates it, `holdings` runs the observe-only holdings monitor, and a daily 8:30 AM ET cron sends a holdings market brief.",
+      "owner": "tori",
+      "trigger": [
+        "cron:daily_market_holdings_brief_0830_et",
+        "hook:openclaw-market-assistant:message:preprocessed:signal:holdings_commands"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/runtime/local/openclaw-market-assistant/events.jsonl"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant/HOOK.md",
+        "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant/index.js",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/holdings.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/morning_holdings_brief.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings",
+        "/home/tori/.openclaw/workspace/runtime/local/openclaw-market-assistant"
+      ],
+      "notes": "Guardrails: Signal-only message:preprocessed; no trading/broker execution; holdings commands mutate only local holdings.json; sold/remove deactivates rather than deleting; daily brief is observe-only and delivery-only to Sam's Signal. `thoughts on TICKER` remains owned by registry id `market-thoughts-hook`."
     }
   ],
   "approved_write_prefixes": [
