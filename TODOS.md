@@ -21,3 +21,6 @@
 - [ ] Ensure every backup event is recorded in the same day’s memory file with:
   - Summary of tasks today
   - Codes ran today (grouped) + why
+
+## Backlog
+- [ ] Ingredients checker: currently disabled in hook readiness checks. Park until market signal assistant Sentinel/proposal work is complete; later decide whether to re-enable, retire, or repair it.
