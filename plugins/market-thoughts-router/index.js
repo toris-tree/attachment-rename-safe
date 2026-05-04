@@ -133,6 +133,7 @@ const TICKER_STOPWORDS = new Set([
   "I", "BOUGHT", "BUY", "OWN", "ADDED", "ADD", "PICKED", "UP", "SHARES", "SHARE", "STOCK", "STOCKS",
   "OF", "THE", "A", "AN", "AND", "TO", "IN", "MY", "HOLDING", "HOLDINGS", "PORTFOLIO",
   "TODAY", "YESTERDAY", "THIS", "MORNING", "AFTERNOON", "EVENING", "NOW", "ALSO",
+  "JUST", "SOME", "MORE", "LOTS", "LOT", "POSITION", "POSITIONS", "CALL", "CALLS", "PUT", "PUTS",
 ]);
 
 function tickersFromSegment(segment) {
@@ -151,7 +152,7 @@ function tickersFromSegment(segment) {
 
 function boughtTickersFrom(text) {
   const patterns = [
-    /\bi\s+(?:bought|own|added|picked\s+up)\s+(.+?)(?:[.!?]|$)/i,
+    /\bi\s+(?:just\s+|also\s+)?(?:bought|own|added|picked\s+up)\s+(?:some\s+|more\s+|shares\s+of\s+|stock\s+in\s+)?(.+?)(?:[.!?]|$)/i,
     /\badd\s+(.+?)\s+to\s+(?:my\s+)?holdings\b/i,
   ];
   for (const re of patterns) {
@@ -163,7 +164,7 @@ function boughtTickersFrom(text) {
 
 function soldTickersFrom(text) {
   const patterns = [
-    /\bi\s+(?:sold|closed|exited)\s+(.+?)(?:[.!?]|$)/i,
+    /\bi\s+(?:just\s+|also\s+)?(?:sold|closed|exited)\s+(?:some\s+|shares\s+of\s+|stock\s+in\s+)?(.+?)(?:[.!?]|$)/i,
     /\bremove\s+(.+?)\s+from\s+(?:my\s+)?holdings\b/i,
   ];
   for (const re of patterns) {
@@ -309,6 +310,31 @@ function tickerFrom(text) {
   return m ? cleanTicker(m[1]) : null;
 }
 
+
+function marketish(text) {
+  return /\b(thoughts\s+on|i\s+(?:just\s+|also\s+)?(?:bought|own|added|picked\s+up|sold|closed|exited)|add\s+.+\s+to\s+(?:my\s+)?holdings|remove\s+.+\s+from\s+(?:my\s+)?holdings|holdings)\b/i.test(String(text || ""));
+}
+
+function safeKeys(obj) {
+  if (!obj || typeof obj !== "object") return [];
+  return Object.keys(obj).sort().slice(0, 40);
+}
+
+function signalish(provider, event, ctx) {
+  const haystack = [
+    provider,
+    event?.channel,
+    event?.provider,
+    event?.channelId,
+    event?.sessionKey,
+    ctx?.channelId,
+    ctx?.provider,
+    ctx?.sessionKey,
+    ctx?.conversationId,
+  ].map((x) => String(x || "").toLowerCase()).join(" ");
+  return /\bsignal\b|signal[-_:]/i.test(haystack);
+}
+
 export default definePluginEntry({
   id: "market-thoughts-router",
   name: "Market Thoughts Router",
@@ -316,9 +342,19 @@ export default definePluginEntry({
   register(api) {
     api.on("before_dispatch", async (event, ctx) => {
       const provider = providerFrom(event, ctx);
-      if (provider !== "signal") return;
-
       const text = textFrom(event);
+      if (marketish(text)) {
+        log({
+          event: "MARKETISH_SEEN",
+          provider,
+          signalish: signalish(provider, event, ctx),
+          eventKeys: safeKeys(event),
+          ctxKeys: safeKeys(ctx),
+          textSample: text.slice(0, 160),
+        });
+      }
+      if (!signalish(provider, event, ctx)) return;
+
       const ticker = tickerFrom(text);
       const bought = ticker ? [] : boughtTickersFrom(text);
       const sold = ticker || bought.length ? [] : soldTickersFrom(text);
