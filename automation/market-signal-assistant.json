@@ -40,7 +40,6 @@
   "path_dependencies": [
     "/home/tori/.config/systemd/user/market-signal-sentinel.service",
     "/home/tori/.config/systemd/user/market-signal-sentinel.timer",
-    "/home/tori/.openclaw/workspace/projects/market-signal-assistant",
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/state_priority_matrix.json",
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/regime_governor.py",
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/state_machine.py",
@@ -55,5 +54,5 @@
   ],
   "conflicts_with": [],
   "supersedes": [],
-  "notes": "Safety constraints: deterministic/no randomness, observe-only/no execution, append-only/auditable history, regime-first, no silent degradation. Current correct behavior: weak setups WATCH/TRIGGERED; strong setups in bad regimes suppressed; strong setups in improving regimes CONFIRMED; repeated strong signals become ACTIONABLE_GOLDEN (example RKLB: GOLDEN + TRANSITION + ACCEPTABLE twice => ACTIONABLE_GOLDEN). Next work: config-driven invariants, proposal engine, safe apply layer, drift detection, and later outcome feedback loop. Updated 2026-05-04: Sentinel V2-V5 layers added: hardened reports/proposals, dry-run patch candidates, human review/outcome controller, and controlled apply gate. Apply gate remains blocked unless explicit human review, minimum successful history, explicit apply_plan.json, safe config/invariant class, and --allow-controlled-apply are present; no broker/trading execution."
+  "notes": "Safety constraints: deterministic/no randomness, observe-only/no execution, append-only/auditable history, regime-first, no silent degradation. Current correct behavior: weak setups WATCH/TRIGGERED; strong setups in bad regimes suppressed; strong setups in improving regimes CONFIRMED; repeated strong signals become ACTIONABLE_GOLDEN (example RKLB: GOLDEN + TRANSITION + ACCEPTABLE twice => ACTIONABLE_GOLDEN). Next work: config-driven invariants, proposal engine, safe apply layer, drift detection, and later outcome feedback loop. Updated 2026-05-04: Sentinel V2-V5 layers added: hardened reports/proposals, dry-run patch candidates, human review/outcome controller, and controlled apply gate. Apply gate remains blocked unless explicit human review, minimum successful history, explicit apply_plan.json, safe config/invariant class, and --allow-controlled-apply are present; no broker/trading execution. Registry cleanup 2026-05-04: path dependencies intentionally list concrete services/scripts rather than the project root; runtime ownership remains protected/observe-only."
 }

@@ -1,37 +1,37 @@
 {
   "id": "market-holdings-assistant",
-  "status": "supplemental",
-  "mode": "observe-only",
-  "purpose": "Signal-only holdings assistant for market-signal-assistant: `i bought TICKER` adds to local holdings, `i sold TICKER` deactivates it, `holdings` runs the observe-only holdings monitor, and a daily 8:30 AM ET cron sends a holdings market brief.",
+  "status": "retired",
+  "mode": "retired",
+  "purpose": "Signal-only holdings route for Market Signal Assistant: local holdings add/deactivate, holdings review, and daily 8:30 AM ET premarket brief.",
   "owner": "tori",
   "trigger": [
-    "hook:openclaw-market-assistant:message:preprocessed:signal:holdings_commands",
-    "cron:daily_market_holdings_brief_0830_et"
+    "hook:plugins/market-thoughts-router:message:preprocessed:signal:holdings_commands",
+    "openclaw-cron:ad0773dc-b28c-4527-9457-5dd4ca802745"
   ],
   "reads_from": [
-    "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant",
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
-    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state",
-    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json"
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
   ],
   "writes_to": [
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
-    "/home/tori/.openclaw/workspace/runtime/local/openclaw-market-assistant/events.jsonl"
+    "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
   ],
   "services_used": [],
   "path_dependencies": [
-    "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant/HOOK.md",
-    "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant/index.js",
+    "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/holdings.py",
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py",
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/morning_holdings_brief.py",
-    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py"
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py"
   ],
   "conflicts_with": [],
   "supersedes": [],
   "approved_write_prefixes": [
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings",
-    "/home/tori/.openclaw/workspace/runtime/local/openclaw-market-assistant"
+    "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router"
   ],
-  "notes": "Guardrails: Signal-only message:preprocessed; no trading/broker execution; holdings commands mutate only local holdings.json; sold/remove deactivates rather than deleting; daily brief is observe-only and delivery-only to Sam's Signal. `thoughts on TICKER` remains owned by registry id `market-thoughts-hook`."
+  "notes": "Guardrails: Signal-only message handling; no trading/broker execution; holdings commands mutate only local holdings.json; sold/remove deactivates rather than deleting; daily brief is observe-only and delivery-only to Sam Signal. Holdings do not mutate protected config/watchlist.json; scans combine active holdings + watchlist at runtime. `thoughts on TICKER` remains documented separately under `market-thoughts-hook`, but both routes share the active `plugins/market-thoughts-router` module. Retired in registry cleanup 2026-05-04; replaced by market-signal-signal-router. Runtime code was not removed.",
+  "superseded_by": "market-signal-signal-router"
 }

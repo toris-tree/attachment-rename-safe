@@ -426,3 +426,36 @@ Resolved by writing command output to a temp file first, then reading that file 
 - Tags: shell, heredoc, verification
 
 ---
+
+---
+## [ERR-20260504-001] importlib dataclass module registration
+
+**Logged**: 2026-05-04T19:40:00-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: tooling
+
+### Summary
+Importing `scripts/automation_preflight.py` via `importlib.util.module_from_spec()` failed at the `@dataclass` decorator when the module was not inserted into `sys.modules` before `exec_module()`.
+
+### Error
+```text
+AttributeError: 'NoneType' object has no attribute '__dict__'
+```
+
+### Context
+- Goal: run a no-append automation preflight comparison by importing helper functions directly.
+- Failed because dataclasses expects `sys.modules[cls.__module__]` to exist during class processing.
+
+### Resolution
+Register the module first:
+```python
+spec = importlib.util.spec_from_file_location('ap', 'scripts/automation_preflight.py')
+ap = importlib.util.module_from_spec(spec)
+sys.modules['ap'] = ap
+spec.loader.exec_module(ap)
+```
+
+### Metadata
+- Reproducible: yes
+- Related Files: scripts/automation_preflight.py

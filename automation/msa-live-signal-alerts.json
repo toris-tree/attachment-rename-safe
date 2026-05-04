@@ -17,8 +17,8 @@
   ],
   "services_used": [],
   "path_dependencies": [
-    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_signal_alerts.py",
-    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py"
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_signal_alerts.py"
   ],
   "conflicts_with": [],
   "supersedes": [],

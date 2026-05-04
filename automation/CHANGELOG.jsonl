@@ -40,3 +40,7 @@
 {"ts": "2026-05-04T23:23:38.999306+00:00", "action": "register", "candidate_id": "msa-live-signal-alerts", "status": "supplemental", "forced": false}
 {"ts": "2026-05-04T23:23:39.034293+00:00", "action": "apply_request", "candidate_id": "msa-live-signal-alerts", "status": "supplemental", "mode": "observe-only"}
 {"ts": "2026-05-04T23:23:55.514366+00:00", "action": "register", "candidate_id": "market-signal-assistant", "status": "protected", "forced": false}
+{"ts": "2026-05-04T23:35:49.841313+00:00", "action": "retire", "candidate_id": "market-thoughts-hook", "status": "retired", "replacement": "market-signal-signal-router", "forced": false}
+{"ts": "2026-05-04T23:35:49.841313+00:00", "action": "retire", "candidate_id": "market-holdings-assistant", "status": "retired", "replacement": "market-signal-signal-router", "forced": false}
+{"ts": "2026-05-04T23:35:56.655289+00:00", "action": "register", "candidate_id": "market-signal-signal-router", "status": "supplemental", "forced": false}
+{"ts": "2026-05-04T23:35:56.688255+00:00", "action": "apply_request", "candidate_id": "market-signal-signal-router", "status": "supplemental", "mode": "observe-only"}

@@ -1,29 +1,27 @@
 {
   "id": "market-thoughts-hook",
-  "status": "supplemental",
-  "mode": "observe-only",
-  "purpose": "Signal-only reply hook for `thoughts on TICKER`; calls the protected market-signal-assistant observe-only scan and returns a concise non-trading summary.",
+  "status": "retired",
+  "mode": "retired",
+  "purpose": "Signal-only `thoughts on TICKER` route for Market Signal Assistant; returns concise observe-only/non-trading summaries.",
   "owner": "tori",
   "trigger": [
     "hook:market-thoughts-hook:message:preprocessed:signal:thoughts_on_ticker"
   ],
   "reads_from": [
-    "/home/tori/.openclaw/workspace/hooks/market-thoughts-hook",
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
-    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state"
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
   ],
   "writes_to": [
-    "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-hook/events.jsonl"
+    "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
   ],
   "services_used": [],
   "path_dependencies": [
-    "/home/tori/.openclaw/workspace/hooks/market-thoughts-hook/HOOK.md",
-    "/home/tori/.openclaw/workspace/hooks/market-thoughts-hook/index.js",
-    "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant/index.js",
+    "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py",
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py"
   ],
   "conflicts_with": [],
   "supersedes": [],
-  "notes": "Guardrails: fail-closed to Signal message:preprocessed events only; no broker calls; no trading execution; no auto-apply; output includes observe-only/not-financial-advice; suppresses main agent reply only after handling; broader openclaw-market-assistant no longer handles `thoughts on TICKER` to prevent duplicate Signal replies. Market scan state/snapshot writes remain owned by protected registry id `market-signal-assistant`; this supplemental hook only owns its audit log."
+  "notes": "Guardrails: Signal-only message handling; no broker calls; no trading execution; no auto-apply; output includes observe-only/not-financial-advice. Market scan DB writes remain owned by protected registry id `market-signal-assistant`; this route only owns its isolated audit log. Registry cleanup 2026-05-04: paths now point at the active plugin module instead of legacy hook labels. Retired in registry cleanup 2026-05-04; replaced by market-signal-signal-router. Runtime code was not removed.",
+  "superseded_by": "market-signal-signal-router"
 }

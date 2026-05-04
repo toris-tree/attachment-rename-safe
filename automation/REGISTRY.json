@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-05-04T23:23:55.513599+00:00",
+  "updated_at": "2026-05-04T23:35:56.654596+00:00",
   "automations": [
     {
       "id": "ingredients-worker",
@@ -27,13 +27,12 @@
       "path_dependencies": [
         "/home/tori/.openclaw/workspace/scripts/ingredients_worker.mjs",
         "/home/tori/.openclaw/workspace/hooks/ingredients-checker",
-        "/home/tori/.openclaw/workspace",
         "/home/tori/.openclaw/tools",
         "/home/tori/.openclaw/media"
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Existing active worker. New automations must not override or duplicate its writes/triggers."
+      "notes": "Existing active worker. New automations must not override or duplicate its writes/triggers. Registry cleanup 2026-05-04: removed broad workspace-root path dependency to reduce false-positive overlaps; concrete scripts/hooks remain listed."
     },
     {
       "id": "veryfi-worker",
@@ -62,12 +61,11 @@
         "/home/tori/.openclaw/workspace/hooks/veryfi-dm-enqueue",
         "/home/tori/.openclaw/workspace/hooks/receipt-ingest",
         "/home/tori/.openclaw/workspace/hooks/receipt-approve",
-        "/home/tori/.openclaw/workspace/hooks/receipt-total-override",
-        "/home/tori/.openclaw/workspace"
+        "/home/tori/.openclaw/workspace/hooks/receipt-total-override"
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Protected existing receipt automation."
+      "notes": "Protected existing receipt automation. Registry cleanup 2026-05-04: removed broad workspace-root path dependency to reduce false-positive overlaps; concrete scripts/hooks remain listed."
     },
     {
       "id": "receipt-worker",
@@ -646,7 +644,6 @@
       "path_dependencies": [
         "/home/tori/.config/systemd/user/market-signal-sentinel.service",
         "/home/tori/.config/systemd/user/market-signal-sentinel.timer",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/state_priority_matrix.json",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/regime_governor.py",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/state_machine.py",
@@ -661,75 +658,73 @@
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Safety constraints: deterministic/no randomness, observe-only/no execution, append-only/auditable history, regime-first, no silent degradation. Current correct behavior: weak setups WATCH/TRIGGERED; strong setups in bad regimes suppressed; strong setups in improving regimes CONFIRMED; repeated strong signals become ACTIONABLE_GOLDEN (example RKLB: GOLDEN + TRANSITION + ACCEPTABLE twice => ACTIONABLE_GOLDEN). Next work: config-driven invariants, proposal engine, safe apply layer, drift detection, and later outcome feedback loop. Updated 2026-05-04: Sentinel V2-V5 layers added: hardened reports/proposals, dry-run patch candidates, human review/outcome controller, and controlled apply gate. Apply gate remains blocked unless explicit human review, minimum successful history, explicit apply_plan.json, safe config/invariant class, and --allow-controlled-apply are present; no broker/trading execution.",
+      "notes": "Safety constraints: deterministic/no randomness, observe-only/no execution, append-only/auditable history, regime-first, no silent degradation. Current correct behavior: weak setups WATCH/TRIGGERED; strong setups in bad regimes suppressed; strong setups in improving regimes CONFIRMED; repeated strong signals become ACTIONABLE_GOLDEN (example RKLB: GOLDEN + TRANSITION + ACCEPTABLE twice => ACTIONABLE_GOLDEN). Next work: config-driven invariants, proposal engine, safe apply layer, drift detection, and later outcome feedback loop. Updated 2026-05-04: Sentinel V2-V5 layers added: hardened reports/proposals, dry-run patch candidates, human review/outcome controller, and controlled apply gate. Apply gate remains blocked unless explicit human review, minimum successful history, explicit apply_plan.json, safe config/invariant class, and --allow-controlled-apply are present; no broker/trading execution. Registry cleanup 2026-05-04: path dependencies intentionally list concrete services/scripts rather than the project root; runtime ownership remains protected/observe-only.",
       "approved_write_prefixes": []
     },
     {
       "id": "market-thoughts-hook",
-      "status": "supplemental",
-      "mode": "observe-only",
-      "purpose": "Signal-only reply hook for `thoughts on TICKER`; calls the protected market-signal-assistant observe-only scan and returns a concise non-trading summary.",
+      "status": "retired",
+      "mode": "retired",
+      "purpose": "Signal-only `thoughts on TICKER` route for Market Signal Assistant; returns concise observe-only/non-trading summaries.",
       "owner": "tori",
       "trigger": [
         "hook:market-thoughts-hook:message:preprocessed:signal:thoughts_on_ticker"
       ],
       "reads_from": [
-        "/home/tori/.openclaw/workspace/hooks/market-thoughts-hook",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state"
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
       ],
       "writes_to": [
-        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-hook/events.jsonl"
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
       ],
       "services_used": [],
       "path_dependencies": [
-        "/home/tori/.openclaw/workspace/hooks/market-thoughts-hook/HOOK.md",
-        "/home/tori/.openclaw/workspace/hooks/market-thoughts-hook/index.js",
-        "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant/index.js",
+        "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py"
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Guardrails: fail-closed to Signal message:preprocessed events only; no broker calls; no trading execution; no auto-apply; output includes observe-only/not-financial-advice; suppresses main agent reply only after handling; broader openclaw-market-assistant no longer handles `thoughts on TICKER` to prevent duplicate Signal replies. Market scan state/snapshot writes remain owned by protected registry id `market-signal-assistant`; this supplemental hook only owns its audit log.",
-      "approved_write_prefixes": []
+      "notes": "Guardrails: Signal-only message handling; no broker calls; no trading execution; no auto-apply; output includes observe-only/not-financial-advice. Market scan DB writes remain owned by protected registry id `market-signal-assistant`; this route only owns its isolated audit log. Registry cleanup 2026-05-04: paths now point at the active plugin module instead of legacy hook labels. Retired in registry cleanup 2026-05-04; replaced by market-signal-signal-router. Runtime code was not removed.",
+      "approved_write_prefixes": [],
+      "superseded_by": "market-signal-signal-router"
     },
     {
       "id": "market-holdings-assistant",
-      "status": "supplemental",
-      "mode": "observe-only",
-      "purpose": "Signal-only holdings assistant for market-signal-assistant: `i bought TICKER` adds to local holdings, `i sold TICKER` deactivates it, `holdings` runs the observe-only holdings monitor, and a daily 8:30 AM ET cron sends a holdings market brief.",
+      "status": "retired",
+      "mode": "retired",
+      "purpose": "Signal-only holdings route for Market Signal Assistant: local holdings add/deactivate, holdings review, and daily 8:30 AM ET premarket brief.",
       "owner": "tori",
       "trigger": [
-        "cron:daily_market_holdings_brief_0830_et",
-        "hook:openclaw-market-assistant:message:preprocessed:signal:holdings_commands"
+        "hook:plugins/market-thoughts-router:message:preprocessed:signal:holdings_commands",
+        "openclaw-cron:ad0773dc-b28c-4527-9457-5dd4ca802745"
       ],
       "reads_from": [
-        "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state"
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
       ],
       "writes_to": [
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
-        "/home/tori/.openclaw/workspace/runtime/local/openclaw-market-assistant/events.jsonl"
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
       ],
       "services_used": [],
       "path_dependencies": [
-        "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant/HOOK.md",
-        "/home/tori/.openclaw/workspace/hooks/openclaw-market-assistant/index.js",
+        "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/holdings.py",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/morning_holdings_brief.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py"
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py"
       ],
       "conflicts_with": [],
       "supersedes": [],
       "approved_write_prefixes": [
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings",
-        "/home/tori/.openclaw/workspace/runtime/local/openclaw-market-assistant"
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router"
       ],
-      "notes": "Guardrails: Signal-only message:preprocessed; no trading/broker execution; holdings commands mutate only local holdings.json; sold/remove deactivates rather than deleting; daily brief is observe-only and delivery-only to Sam's Signal. `thoughts on TICKER` remains owned by registry id `market-thoughts-hook`."
+      "notes": "Guardrails: Signal-only message handling; no trading/broker execution; holdings commands mutate only local holdings.json; sold/remove deactivates rather than deleting; daily brief is observe-only and delivery-only to Sam Signal. Holdings do not mutate protected config/watchlist.json; scans combine active holdings + watchlist at runtime. `thoughts on TICKER` remains documented separately under `market-thoughts-hook`, but both routes share the active `plugins/market-thoughts-router` module. Retired in registry cleanup 2026-05-04; replaced by market-signal-signal-router. Runtime code was not removed.",
+      "superseded_by": "market-signal-signal-router"
     },
     {
       "id": "msa-live-signal-alerts",
@@ -757,6 +752,47 @@
       "supersedes": [],
       "notes": "Supplemental delivery layer only. Does not run scans, trade, mutate MSA config, or call broker APIs. Delivery is Signal-only to Sam and only when pending_signal_alerts.py emits text; quiet checks send nothing. Scans remain owned by protected market-signal-assistant and its existing market-signal-sentinel.timer.",
       "approved_write_prefixes": []
+    },
+    {
+      "id": "market-signal-signal-router",
+      "status": "supplemental",
+      "mode": "observe-only",
+      "purpose": "Unified Signal-facing Market Signal Assistant router: `thoughts on TICKER`, holdings add/deactivate/review, and daily 8:30 AM ET premarket holdings brief delivery.",
+      "owner": "tori",
+      "trigger": [
+        "hook:plugins/market-thoughts-router:message:preprocessed:signal:holdings_commands",
+        "hook:plugins/market-thoughts-router:message:preprocessed:signal:thoughts_on_ticker",
+        "openclaw-cron:ad0773dc-b28c-4527-9457-5dd4ca802745"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/holdings.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/morning_holdings_brief.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [
+        "market-holdings-assistant",
+        "market-thoughts-hook"
+      ],
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings",
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router"
+      ],
+      "notes": "Registry cleanup 2026-05-04: replaces the split `market-thoughts-hook` and `market-holdings-assistant` registry records with one accurate owner for the active `plugins/market-thoughts-router` module. Guardrails: Signal-only message handling; no trading/broker execution; no auto-apply; holdings mutate only local holdings.json; sold/remove deactivates rather than deleting; holdings do not mutate protected config/watchlist.json; daily brief and replies are observe-only/not financial advice."
     }
   ],
   "approved_write_prefixes": [

@@ -1,0 +1,41 @@
+{
+  "id": "market-signal-signal-router",
+  "status": "supplemental",
+  "mode": "observe-only",
+  "purpose": "Unified Signal-facing Market Signal Assistant router: `thoughts on TICKER`, holdings add/deactivate/review, and daily 8:30 AM ET premarket holdings brief delivery.",
+  "owner": "tori",
+  "trigger": [
+    "hook:plugins/market-thoughts-router:message:preprocessed:signal:holdings_commands",
+    "hook:plugins/market-thoughts-router:message:preprocessed:signal:thoughts_on_ticker",
+    "openclaw-cron:ad0773dc-b28c-4527-9457-5dd4ca802745"
+  ],
+  "reads_from": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+  ],
+  "writes_to": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+    "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
+  ],
+  "services_used": [],
+  "path_dependencies": [
+    "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/holdings.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/morning_holdings_brief.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py"
+  ],
+  "conflicts_with": [],
+  "supersedes": [
+    "market-thoughts-hook",
+    "market-holdings-assistant"
+  ],
+  "approved_write_prefixes": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings",
+    "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router"
+  ],
+  "notes": "Registry cleanup 2026-05-04: replaces the split `market-thoughts-hook` and `market-holdings-assistant` registry records with one accurate owner for the active `plugins/market-thoughts-router` module. Guardrails: Signal-only message handling; no trading/broker execution; no auto-apply; holdings mutate only local holdings.json; sold/remove deactivates rather than deleting; holdings do not mutate protected config/watchlist.json; daily brief and replies are observe-only/not financial advice."
+}
