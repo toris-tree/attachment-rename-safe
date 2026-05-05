@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 from live.price_context import compute_price_context
 from live.providers.base import ProviderConfig
+from live.treasury_context import compute_treasury_context
 
 
 def _proxy(symbol: str) -> dict[str, object]:
@@ -44,7 +45,10 @@ def compute_macro_expectation_consensus(symbol: str | None = None) -> dict[str, 
     spy = _proxy("SPY")
     qqq = _proxy("QQQ")
     vix = _proxy("^VIX")
-    proxies = {"SPY": spy, "QQQ": qqq, "^VIX": vix}
+    vix9d = _proxy("^VIX9D")
+    vix3m = _proxy("^VIX3M")
+    treasury = compute_treasury_context()
+    proxies = {"SPY": spy, "QQQ": qqq, "^VIX": vix, "^VIX9D": vix9d, "^VIX3M": vix3m}
     missing = [k for k, v in proxies.items() if not v.get("available")]
     if missing:
         return {
@@ -73,6 +77,22 @@ def compute_macro_expectation_consensus(symbol: str | None = None) -> dict[str, 
         score -= 10
     else:
         score += 5
+    vix_term_structure: dict[str, object] = {"available": False}
+    if vix.get("available") and vix3m.get("available"):
+        ratio = round(float(vix.get("latest_close") or 0) / float(vix3m.get("latest_close") or 1), 3)
+        vix_term_structure = {"available": True, "vix_vix3m": ratio, "front_month_stress": ratio >= 1.0}
+        if ratio >= 1.0:
+            score -= 12
+    if vix9d.get("available") and vix.get("available"):
+        ratio9d = round(float(vix9d.get("latest_close") or 0) / float(vix.get("latest_close") or 1), 3)
+        vix_term_structure["vix9d_vix"] = ratio9d
+        if ratio9d >= 1.05:
+            score -= 6
+    for flag in treasury.get("risk_flags", []) if treasury.get("available") else []:
+        if flag in {"long_rate_stress", "front_end_rate_stress"}:
+            score -= 10
+        elif "inversion" in flag:
+            score -= 5
     score = max(0.0, min(100.0, round(score, 2)))
 
     divergence_flags: list[str] = []
@@ -80,6 +100,12 @@ def compute_macro_expectation_consensus(symbol: str | None = None) -> dict[str, 
         divergence_flags.append("spy_qqq_trend_divergence")
     if vix.get("trend_state") == "BULLISH" and (spy.get("trend_state") == "BULLISH" or qqq.get("trend_state") == "BULLISH"):
         divergence_flags.append("vix_rising_against_equity_strength")
+    if vix_term_structure.get("front_month_stress"):
+        divergence_flags.append("vix_term_structure_stress")
+    if float(vix_term_structure.get("vix9d_vix") or 0) >= 1.05:
+        divergence_flags.append("near_term_vix_stress")
+    if treasury.get("available") and treasury.get("risk_flags"):
+        divergence_flags.extend(str(x) for x in treasury.get("risk_flags", []))
 
     return {
         "status": "OK",
@@ -90,4 +116,6 @@ def compute_macro_expectation_consensus(symbol: str | None = None) -> dict[str, 
         "leading_source": "yahoo_chart",
         "confidence": 70.0 if not divergence_flags else 55.0,
         "proxies": proxies,
+        "treasury": treasury,
+        "vix_term_structure": vix_term_structure,
     }

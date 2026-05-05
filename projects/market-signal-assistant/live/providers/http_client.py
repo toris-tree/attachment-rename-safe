@@ -89,7 +89,12 @@ class ProviderConfig:
         if not bool(p.get("enabled", False)):
             return False
         key_env = p.get("api_key_env")
-        return not key_env or bool(os.environ.get(key_env))
+        ua_env = p.get("user_agent_env")
+        if key_env and not os.environ.get(key_env):
+            return False
+        if ua_env and not os.environ.get(ua_env):
+            return False
+        return True
 
     def ttl(self, name: str) -> int:
         p = self.provider(name)

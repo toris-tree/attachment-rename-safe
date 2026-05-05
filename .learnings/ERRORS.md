@@ -518,3 +518,32 @@ After exact-text JSON edits, run `python3 -m json.tool <file>` before preflight 
 - Tags: json, automation-registry
 
 ---
+
+## [ERR-20260504-PIPE-HEREDOC-JSON] shell_pipeline_heredoc_stdin_collision
+
+**Logged**: 2026-05-04T22:08:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tests
+
+### Summary
+A shell verification command piped JSON into `python3 - <<'PY'`, but the heredoc consumed stdin, so `json.load(sys.stdin)` saw empty input and raised `JSONDecodeError`; the upstream CLI then hit `BrokenPipeError`.
+
+### Error
+```text
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+BrokenPipeError: [Errno 32] Broken pipe
+```
+
+### Context
+- Command shape: `python3 live/cli.py ticker NVDA | python3 - <<'PY' ... json.load(sys.stdin) ... PY`
+- Heredoc and pipe both use stdin; the heredoc wins.
+
+### Suggested Fix
+Write command output to a temp file first, then read that file from the heredoc Python script.
+
+### Metadata
+- Reproducible: yes
+- Related Files: projects/market-signal-assistant/live/cli.py
+
+---

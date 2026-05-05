@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 from live.providers.base import ProviderConfig
 from live.providers.gdelt import GdeltProvider, parse_articles
+from live.provider_health import record_provider_result
 
 
 EVENT_TERMS = (
@@ -30,6 +31,7 @@ def compute_news_context(symbol: str) -> dict[str, object]:
     # unavailable; simpler ticker+stock searches are more reliable for no-key
     # context.
     result = GdeltProvider(cfg).news_mentions(f"{sym} stock", maxrecords=10)
+    record_provider_result(result)
     articles = parse_articles(result)
     if not result.available:
         return {

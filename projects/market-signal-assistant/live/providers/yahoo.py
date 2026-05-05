@@ -11,6 +11,11 @@ class YahooChartProvider(CachedHttpProvider):
         url = f"https://query1.finance.yahoo.com/v8/finance/chart/{s}"
         return self.get_json(url, params={"range": range_, "interval": interval})
 
+    def chart_events(self, symbol: str, range_: str = "6mo", interval: str = "1d") -> ProviderResult:
+        s = quote(symbol.upper())
+        url = f"https://query1.finance.yahoo.com/v8/finance/chart/{s}"
+        return self.get_json(url, params={"range": range_, "interval": interval, "events": "div,splits,earn"})
+
 
 def parse_yahoo_candles(result: ProviderResult) -> list[dict]:
     if not getattr(result, "available", getattr(result, "ok", False)) or not result.data:
@@ -38,3 +43,17 @@ def parse_yahoo_candles(result: ProviderResult) -> list[dict]:
             "volume": (quote.get("volume") or [None] * len(timestamps))[i],
         })
     return out
+
+
+def parse_yahoo_events(result: ProviderResult) -> dict[str, list[dict]]:
+    if not getattr(result, "available", getattr(result, "ok", False)) or not result.data:
+        return {"dividends": [], "splits": [], "earnings": []}
+    rows = result.data.get("chart", {}).get("result") or []
+    if not rows:
+        return {"dividends": [], "splits": [], "earnings": []}
+    events = rows[0].get("events") or {}
+    return {
+        "dividends": list((events.get("dividends") or {}).values()),
+        "splits": list((events.get("splits") or {}).values()),
+        "earnings": list((events.get("earnings") or {}).values()),
+    }

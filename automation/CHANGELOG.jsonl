@@ -49,3 +49,4 @@
 {"ts": "2026-05-05T00:02:39.881540+00:00", "action": "register", "candidate_id": "msa-extreme-golden-telegram-alerts", "status": "supplemental", "forced": false}
 {"ts": "2026-05-05T01:08:06.153822+00:00", "action": "register", "candidate_id": "market-signal-signal-router", "status": "supplemental", "forced": false}
 {"ts":"2026-05-04T21:52:00-04:00","automation":"market-signal-assistant","change":"Implemented fail-closed real provider layer for MSA: Yahoo/Stooq price candles, GDELT news context, macro proxies, provider cache/status; observe-only unchanged."}
+{"ts":"2026-05-04T22:12:00-04:00","automation":"market-signal-assistant","change":"Added research contexts: SEC filing classifier, Treasury curve, VIX term structure, earnings/corporate-action blockers, provider health scoring; observe-only unchanged."}

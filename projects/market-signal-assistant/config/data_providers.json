@@ -62,8 +62,8 @@
     "treasury_csv": {
       "cache_ttl_seconds": 21600,
       "data_type": "macro",
-      "enabled": false,
-      "status": "disabled_until_reliable_endpoint_selected"
+      "enabled": true,
+      "status": "enabled_no_key_treasury_yield_curve_csv"
     },
     "yahoo_chart": {
       "cache_ttl_seconds": 900,

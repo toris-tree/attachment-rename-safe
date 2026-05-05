@@ -57,3 +57,13 @@ python3 live/cli.py data-status
 ## Limitations
 
 Yahoo, Stooq, and GDELT are free/public endpoints and can change or rate-limit. When unavailable, MSA marks context unavailable instead of fabricating context. Treasury CSV is disabled until a stable endpoint/shape is selected.
+
+## Research-context additions
+
+- SEC filings context is implemented through `sec_submissions` and official EDGAR filing text classification, but remains disabled until `MSA_SEC_USER_AGENT` is set. It classifies recent 8-K/10-Q/10-K text for earnings, guidance, dilution/offering, merger, bankruptcy, and auditor-change flags.
+- Treasury yield-curve context uses the no-key Treasury daily rates CSV for 3M, 2Y, 10Y, and 30Y. It adds curve inversion/rate-stress flags to macro context.
+- VIX term structure uses Yahoo chart symbols `^VIX9D`, `^VIX`, and `^VIX3M` when available.
+- Earnings/corporate-action risk uses Yahoo chart events for earnings, splits, and dividends. Earnings within the configured block window and split events block golden setups; dividends are warnings.
+- Provider health is tracked in `state/provider_health.json` and included in provider consensus. Repeated provider failures degrade provider health and can set provider conflict.
+
+All additions remain observe-only and fail-closed. Missing/stale provider data becomes `DATA_BLOCKED`/unavailable context rather than a false clean signal.

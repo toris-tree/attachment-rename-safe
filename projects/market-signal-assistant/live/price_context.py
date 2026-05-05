@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from common import MARKET_DB, connect
 from live.providers.base import ProviderConfig
+from live.provider_health import record_provider_result
 from live.providers.yahoo import YahooChartProvider, parse_yahoo_candles
 from live.providers.stooq import StooqProvider, parse_stooq_candles
 
@@ -91,10 +92,12 @@ def fetch_provider_candles(symbol: str, timeframe: str = "1d", limit: int = 80) 
     try:
         cfg = ProviderConfig(ROOT / "config" / "data_providers.json")
         yahoo = YahooChartProvider(cfg).candles(symbol, range_="6mo", interval="1d")
+        record_provider_result(yahoo)
         y_rows = parse_yahoo_candles(yahoo)
         if yahoo.available and y_rows:
             return [_normalize_yahoo_row(symbol, r) for r in y_rows[-limit:]]
         stooq = StooqProvider(cfg).candles(symbol)
+        record_provider_result(stooq)
         s_rows = parse_stooq_candles(stooq)
         if stooq.available and s_rows:
             return [_normalize_stooq_row(symbol, r) for r in s_rows[-limit:]]

@@ -41,7 +41,6 @@ def scan_symbol(symbol: str) -> dict[str, Any]:
     # Morning briefs are premarket and intentionally use the latest completed
     # daily candle / previous close. Allow weekends and market holidays before
     # treating daily data as stale; this remains observe-only.
-    health = evaluate_data_health({"latest_candle_observed_at": _latest_candle_observed_at(symbol), "max_age_minutes": 60*96, "quote_delayed": False, "provider_conflict": bool(provider.get("provider_conflict")), "time_sync_status": time_sync.get("status"), "missing_bid_ask": False}).to_dict()
     regime = classify_regime().to_dict()
     sector = compute_sector_context(symbol, "QQQ")
     metadata = explain_symbol(symbol)["metadata"]
@@ -51,6 +50,7 @@ def scan_symbol(symbol: str) -> dict[str, Any]:
     pm = compute_polymarket_context(symbol)
     news = compute_news_context(symbol)
     event = compute_event_context(symbol, news)
+    health = evaluate_data_health({"latest_candle_observed_at": _latest_candle_observed_at(symbol), "max_age_minutes": 60*96, "quote_delayed": False, "provider_conflict": bool(provider.get("provider_conflict")), "time_sync_status": time_sync.get("status"), "missing_bid_ask": False, "corporate_action_uncertain": "corporate_action_uncertain" in event.get("blockers", [])}).to_dict()
     vector = build_state_vector(
         symbol,
         {
