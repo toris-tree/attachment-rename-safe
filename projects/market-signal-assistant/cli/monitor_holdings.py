@@ -97,15 +97,16 @@ def human(r: dict) -> str:
     label = {
         "HOLD": "Hold",
         "CAUTION": "Caution",
-        "REVIEW": "Review sell/trim",
-        "EXIT_BIAS": "Exit bias",
+        "REVIEW": "Risk signal detected",
+        "EXIT_BIAS": "Elevated risk signal",
         "DATA_UNAVAILABLE": "Data unavailable",
     }.get(r["status"], r["status"])
 
     return (
         f"{r['symbol']}: {label}\n"
-        f"Signal: {r['signal_state']} ({r['final_state']}) | Market: {r['regime']} | Execution: {r['execution']}\n"
-        f"Reason: " + "; ".join(r["reasons"][:3])
+        f"State: {r['signal_state']} | Market: {r['regime']} | Execution: {r['execution']}\n"
+        f"Reason: " + "; ".join(r["reasons"][:3]) + "\n"
+        "Observe-only — no action suggested."
     )
 
 def main() -> int:

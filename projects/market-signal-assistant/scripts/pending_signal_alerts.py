@@ -15,8 +15,9 @@ import sys
 sys.path.insert(0, str(ROOT))
 from common import ENGINE_DB, connect  # noqa: E402
 
-BUY_ALERT_STATES = {'ACTIONABLE_GOLDEN'}
-SELL_ALERT_STATUSES = {'REVIEW', 'EXIT_BIAS'}
+BUY_ALERT_STATES = {'ACTIONABLE'}
+HOLDING_ALERT_STATES = {'BLOCKED', 'SUPPRESSED', 'WATCHLIST', 'DATA_BLOCKED'}
+HOLDING_ALERT_STATUSES = {'REVIEW', 'EXIT_BIAS', 'DATA_UNAVAILABLE'}
 
 
 def now_iso() -> str:
@@ -87,27 +88,55 @@ def _num(value: Any, default: float = 0) -> float:
     return float(value) if isinstance(value, (int, float)) else default
 
 
+def canonical_signal_state(row: dict[str, Any]) -> str:
+    sv = row.get('state_vector', {}) or {}
+    state = sv.get('signal_state') or row.get('signal_state')
+    if state:
+        return str(state)
+    final = str(row.get('final_state') or sv.get('final_state') or 'WATCH')
+    if final in {'DATA_BLOCKED', 'TIME_SYNC_BLOCKED'}:
+        return 'DATA_BLOCKED'
+    if final in {'TRADABILITY_BLOCKED', 'GOLDEN_ENTRY_BLOCKED'}:
+        return 'BLOCKED'
+    if final in {'GOLDEN_SUPPRESSED', 'GOLDEN_EXHAUSTED'}:
+        return 'SUPPRESSED'
+    if final == 'ACTIONABLE_GOLDEN':
+        return 'ACTIONABLE'
+    return 'WATCHLIST'
+
+
 def sell_review(row: dict[str, Any]) -> dict[str, Any]:
     sv = row.get('state_vector', {}) or {}
     reasons: list[str] = []
     severity = 'HOLD'
 
     final_state = row.get('final_state') or sv.get('final_state')
+    signal_state = canonical_signal_state(row)
     price = sv.get('contexts', {}).get('price', {}) if isinstance(sv.get('contexts'), dict) else {}
     regime = sv.get('regime_state') or row.get('regime_state')
     execution = sv.get('execution_state') or row.get('execution_state')
     data_health = sv.get('data_health') or row.get('data_health')
 
-    if final_state == 'DATA_BLOCKED' or data_health in {'STALE', 'MISSING', 'UNKNOWN'}:
+    if signal_state == 'DATA_BLOCKED' or final_state == 'DATA_BLOCKED' or data_health in {'STALE', 'MISSING', 'UNKNOWN'}:
         reasons.append('market data is stale or unavailable')
         severity = 'DATA_UNAVAILABLE'
 
-    if final_state in {'WATCH', 'GOLDEN_EXHAUSTED', 'GOLDEN_ENTRY_BLOCKED'}:
-        reasons.append('signal has weakened')
+    if signal_state == 'BLOCKED':
+        reasons.append('signal is blocked by hard risk checks')
+        severity = 'REVIEW'
+    elif signal_state == 'SUPPRESSED':
+        reasons.append('valid setup is suppressed by macro/regime/event context')
+        severity = 'REVIEW'
+    elif signal_state == 'WATCHLIST':
+        reasons.append('signal weakening')
+        severity = 'REVIEW'
+
+    if final_state in {'WATCH', 'GOLDEN_EXHAUSTED', 'GOLDEN_ENTRY_BLOCKED'} and 'signal weakening' not in reasons:
+        reasons.append('signal weakening')
         severity = 'REVIEW'
 
     if price.get('trend_state') == 'BELOW_20MA':
-        reasons.append('price broke below short-term trend')
+        reasons.append('price lost short-term trend')
         severity = 'REVIEW'
 
     latest_close = _num(price.get('latest_close'))
@@ -121,21 +150,17 @@ def sell_review(row: dict[str, Any]) -> dict[str, Any]:
         reasons.append('market regime has turned risky')
         severity = 'EXIT_BIAS'
 
-    if execution in {'LIQUIDITY_MIRAGE', 'BLOCKED'}:
-        reasons.append('exit/entry quality has degraded')
-        if severity == 'HOLD':
-            severity = 'CAUTION'
-
     if not reasons:
-        reasons.append('no major sell-review warning')
+        reasons.append('no major holding risk signal')
 
     return {
         'symbol': row['symbol'],
         'status': severity,
+        'signal_state': signal_state,
         'final_state': final_state,
         'regime': regime,
         'execution': execution,
-        'reasons': reasons,
+        'reasons': sorted(set(reasons), key=reasons.index),
     }
 
 
@@ -147,7 +172,7 @@ def should_notify(state: dict[str, Any], key: str, observed_at: str, cooldown_mi
     last = parse_iso(prior.get('notified_at'))
     if last:
         age = (datetime.now(timezone.utc) - last).total_seconds() / 60
-        if age < cooldown_minutes and prior.get('state_key') == key:
+        if age < cooldown_minutes:
             return False
     return True
 
@@ -163,29 +188,57 @@ def mark_notified(state: dict[str, Any], key: str, observed_at: str) -> None:
 def format_buy(row: dict[str, Any], source: str) -> str:
     sv = row.get('state_vector', {}) or {}
     why = sv.get('why_now') or []
-    confidence = sv.get('confidence')
-    quality = sv.get('signal_quality')
-    bits = [f"{row['symbol']}: ACTIONABLE_GOLDEN ({source})"]
-    bits.append(f"Market: {row.get('regime_state')} | Execution: {row.get('execution_state')} | Confidence: {confidence} | Quality: {quality}")
+    confidence = sv.get('signal_confidence') or sv.get('confidence')
+    bits = [f"{row['symbol']} — ACTIONABLE ({source})"]
+    bits.append(f"Market: {row.get('regime_state')} | Confidence: {confidence}")
     if why:
         bits.append('Why now: ' + '; '.join(map(str, why[:3])))
-    bits.append('Observe-only — no trade was placed.')
+    bits.append('Observe-only — no action suggested.')
     return '\n'.join(bits)
 
 
-def format_sell(r: dict[str, Any]) -> str:
-    label = {'REVIEW': 'Review sell/trim', 'EXIT_BIAS': 'Exit bias'}[r['status']]
-    return (
-        f"{r['symbol']}: {label} (holding)\n"
-        f"Signal: {r['final_state']} | Market: {r['regime']} | Execution: {r['execution']}\n"
-        f"Reason: " + '; '.join(r['reasons'][:3]) + "\n"
-        "Observe-only — no trade was placed."
-    )
+def summarize_reason(reasons: list[str]) -> str:
+    if 'price lost short-term trend' in reasons and 'signal weakening' in reasons:
+        return 'Signal weakened and price lost short-term trend.'
+    if 'signal is blocked by hard risk checks' in reasons:
+        return 'Signal is blocked by hard risk checks.'
+    if 'valid setup is suppressed by macro/regime/event context' in reasons:
+        return 'Signal is valid but suppressed by current conditions.'
+    if 'market data is stale or unavailable' in reasons:
+        return 'Market data is stale or unavailable.'
+    if 'signal weakening' in reasons:
+        return 'Signal weakening.'
+    return '; '.join(reasons[:2]).capitalize() + '.'
+
+
+def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
+    by_state: dict[str, list[dict[str, Any]]] = {}
+    for r in reviews:
+        by_state.setdefault(str(r['signal_state']), []).append(r)
+
+    regimes = sorted({str(r.get('regime')) for r in reviews if r.get('regime')})
+    lines = ['Market Signal Assistant — Alert', '']
+    for state in ['BLOCKED', 'SUPPRESSED', 'WATCHLIST', 'DATA_BLOCKED']:
+        rows = by_state.get(state) or []
+        if not rows:
+            continue
+        lines.append(f'{state}:')
+        for r in rows:
+            lines.append(f"- {r['symbol']}: {summarize_reason(r['reasons'])}")
+        lines.append('')
+    if regimes:
+        ctx = ', '.join(regimes)
+        lines.extend(['Context:', f'Signals weakening in {ctx}; no action suggested.', ''])
+    lines.append('→ Monitor holdings; no action suggested.')
+    return '\n'.join(lines).strip()
 
 
 def build_alerts(mark: bool = False) -> str:
     policy = load_json(ROOT / 'config' / 'alert_policy.json', {})
     cooldown = int(policy.get('cooldown_minutes', 240))
+    # Holding alert dedupe should be coarser than legacy final-state dedupe to avoid
+    # repeated C/PG/T-style spam when internal final_state changes but canonical state does not.
+    holding_cooldown = int(policy.get('holding_cooldown_minutes', max(60, cooldown)))
     watchlist = load_watchlist()
     holdings = load_active_holdings()
     universe = sorted(set(watchlist) | set(holdings))
@@ -198,27 +251,31 @@ def build_alerts(mark: bool = False) -> str:
         if not row:
             continue
         observed_at = str(row.get('observed_at') or '')
-        final_state = str(row.get('final_state') or '')
+        signal_state = canonical_signal_state(row)
         source = 'holding+watchlist' if sym in holdings and sym in watchlist else ('holding' if sym in holdings else 'watchlist')
-        if final_state in BUY_ALERT_STATES:
-            key = f'buy:{sym}:{final_state}'
+        if signal_state in BUY_ALERT_STATES:
+            key = f'buy:{sym}:{signal_state}'
             if should_notify(state, key, observed_at, cooldown):
                 messages.append(format_buy(row, source))
                 if mark:
                     mark_notified(state, key, observed_at)
 
+    holding_reviews: list[dict[str, Any]] = []
     for sym in holdings:
         row = snapshots.get(sym)
         if not row:
             continue
         observed_at = str(row.get('observed_at') or '')
         review = sell_review(row)
-        if review['status'] in SELL_ALERT_STATUSES:
-            key = f"sell:{sym}:{review['status']}:{review['final_state']}"
-            if should_notify(state, key, observed_at, cooldown):
-                messages.append(format_sell(review))
+        if review['status'] in HOLDING_ALERT_STATUSES and review['signal_state'] in HOLDING_ALERT_STATES:
+            key = f"holding-risk:{sym}:{review['signal_state']}"
+            if should_notify(state, key, observed_at, holding_cooldown):
+                holding_reviews.append(review)
                 if mark:
                     mark_notified(state, key, observed_at)
+
+    if holding_reviews:
+        messages.append(format_grouped_holding_alert(holding_reviews))
 
     state['last_checked_at'] = now_iso()
     state['last_universe'] = universe
@@ -229,7 +286,7 @@ def build_alerts(mark: bool = False) -> str:
 
     if not messages:
         return ''
-    return 'Market Signal Assistant live alert\n\n' + '\n\n'.join(messages)
+    return '\n\n---\n\n'.join(messages)
 
 
 def main() -> int:
