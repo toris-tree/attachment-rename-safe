@@ -459,3 +459,33 @@ spec.loader.exec_module(ap)
 ### Metadata
 - Reproducible: yes
 - Related Files: scripts/automation_preflight.py
+
+## [ERR-20260504-telegram-group-config-protected-path]
+
+**Logged**: 2026-05-04T20:22:00-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: config
+
+### Summary
+Telegram per-group config patch failed when trying to set protected fields for a newly discovered group.
+
+### Error
+```text
+gateway config.patch cannot change protected config paths: channels.telegram.groups.-1003410264430.enabled, channels.telegram.groups.-1003410264430.groupPolicy
+```
+
+### Context
+- Sam created a new Telegram group and added @OC_heartbeat_bot.
+- Gateway logs showed Telegram migrated group `MSA Alerts` from `-5286633074` to supergroup `-1003410264430`.
+- Existing Telegram config uses top-level `groupPolicy=allowlist`; adding only `requireMention` for the new group ID succeeded.
+
+### Suggested Fix
+For new Telegram groups under existing allowlist policy, patch only `channels.telegram.groups.<chatId>.requireMention` unless the user explicitly requests broader policy changes.
+
+### Metadata
+- Source: conversation/error
+- Related Files: /home/tori/.openclaw/openclaw.json
+- Tags: openclaw, telegram, config
+
+---

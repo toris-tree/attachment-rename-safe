@@ -219,3 +219,26 @@ For future channel command routers, use plugin claiming hooks and verify `opencl
 - Tags: openclaw, hooks, plugins, signal, duplicate-replies
 
 ---
+
+## [LRN-20260504-telegram-group-id-from-migration-log] best_practice
+
+**Logged**: 2026-05-04T20:22:00-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: ops
+
+### Summary
+New Telegram group IDs can appear in gateway journal logs as migration events even when the group is not yet allowlisted.
+
+### Details
+When Sam created `MSA Alerts`, OpenClaw did not surface a chat session because the new group was not configured. `journalctl --user -u openclaw-gateway.service --since ...` showed: `Group migrated: "MSA Alerts" -5286633074 → -1003410264430`, which revealed the usable supergroup chat ID.
+
+### Suggested Action
+When a Telegram group mention is not reaching Tori, check gateway journal logs for `Group migrated` and use the `-100...` migrated ID in `channels.telegram.groups` and outgoing message targets.
+
+### Metadata
+- Source: conversation
+- Related Files: /home/tori/.openclaw/openclaw.json
+- Tags: telegram, group-id, openclaw
+
+---
