@@ -1,0 +1,86 @@
+{
+  "cache_dir": "state/provider_cache",
+  "default_cache_ttl_seconds": 900,
+  "external_calls_enabled": true,
+  "fail_closed": true,
+  "notes": "Real provider layer enabled for no-key market data. SEC disabled until MSA_SEC_USER_AGENT is configured. Observe-only; fail-closed.",
+  "providers": {
+    "alpha_vantage": {
+      "api_key_env": "ALPHA_VANTAGE_API_KEY",
+      "cache_ttl_seconds": 21600,
+      "data_type": "fundamentals",
+      "enabled": false
+    },
+    "finnhub": {
+      "api_key_env": "FINNHUB_API_KEY",
+      "cache_ttl_seconds": 1800,
+      "data_type": "news",
+      "enabled": false
+    },
+    "fmp": {
+      "api_key_env": "FMP_API_KEY",
+      "cache_ttl_seconds": 21600,
+      "data_type": "fundamentals",
+      "enabled": false
+    },
+    "fred": {
+      "api_key_env": "FRED_API_KEY",
+      "cache_ttl_seconds": 3600,
+      "data_type": "macro",
+      "enabled": false
+    },
+    "gdelt": {
+      "cache_ttl_seconds": 1800,
+      "data_type": "news",
+      "enabled": true
+    },
+    "polymarket": {
+      "cache_ttl_seconds": 1800,
+      "data_type": "sentiment",
+      "enabled": false,
+      "status": "optional_context_only"
+    },
+    "sec_companyfacts": {
+      "cache_ttl_seconds": 21600,
+      "data_type": "fundamentals",
+      "enabled": false,
+      "status": "disabled_until_MSA_SEC_USER_AGENT_configured",
+      "user_agent_env": "MSA_SEC_USER_AGENT"
+    },
+    "sec_submissions": {
+      "cache_ttl_seconds": 3600,
+      "data_type": "filings",
+      "enabled": false,
+      "status": "disabled_until_MSA_SEC_USER_AGENT_configured",
+      "user_agent_env": "MSA_SEC_USER_AGENT"
+    },
+    "stooq": {
+      "cache_ttl_seconds": 1800,
+      "data_type": "price",
+      "enabled": true
+    },
+    "treasury_csv": {
+      "cache_ttl_seconds": 21600,
+      "data_type": "macro",
+      "enabled": false,
+      "status": "disabled_until_reliable_endpoint_selected"
+    },
+    "yahoo_chart": {
+      "cache_ttl_seconds": 900,
+      "data_type": "price",
+      "enabled": true
+    }
+  },
+  "retries": 2,
+  "retry_backoff_seconds": 0.25,
+  "stale_after_seconds": {
+    "events": 21600,
+    "filings": 21600,
+    "fundamentals": 86400,
+    "macro": 21600,
+    "news": 3600,
+    "price": 1800,
+    "regime": 1800
+  },
+  "timeout_seconds": 10
+}

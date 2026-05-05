@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from common import CONFIG_DIR, ENGINE_DB, MARKET_DB, EVALUATOR_DB, META_DB, connect, pretty_json
 from discovery.universe_manager import explain_symbol, build_universe
 from live.market_signal import scan_symbol, scan_watchlist
+from live.providers.base import ProviderConfig, utc_now_iso
 from live.regime_governor import classify_regime
 from scripts.validate_matrix import validate_matrix
 
@@ -95,6 +96,32 @@ def cmd_db_check(args) -> int:
     return 0 if report["ok"] else 2
 
 
+def cmd_data_status(args) -> int:
+    cfg = ProviderConfig(args.config)
+    rows = []
+    for name, p in sorted(cfg.providers.items()):
+        rows.append({
+            "provider": name,
+            "configured_enabled": bool(p.get("enabled")),
+            "effective_enabled": cfg.provider_enabled(name),
+            "data_type": p.get("data_type"),
+            "cache_ttl_seconds": cfg.ttl(name),
+            "stale_after_seconds": cfg.stale_after(name),
+            "requires_env": p.get("api_key_env") or p.get("user_agent_env"),
+            "status": p.get("status", "configured"),
+        })
+    print(pretty_json({
+        "generated_at": utc_now_iso(),
+        "external_calls_enabled": cfg.external_calls_enabled,
+        "fail_closed": cfg.fail_closed,
+        "cache_dir": str(cfg.cache_dir),
+        "providers": rows,
+        "observe_only": True,
+        "ok_to_auto_apply": False,
+    }))
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="OpenClaw Golden Opportunity Finder (observe-only)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -105,6 +132,9 @@ def main(argv=None) -> int:
     sub.add_parser("seed-demo").set_defaults(func=cmd_seed_demo)
     sub.add_parser("scan").set_defaults(func=cmd_scan)
     sub.add_parser("regime").set_defaults(func=cmd_regime)
+    ds = sub.add_parser("data-status")
+    ds.add_argument("--config", default="config/data_providers.json")
+    ds.set_defaults(func=cmd_data_status)
     t = sub.add_parser("ticker")
     t.add_argument("symbol")
     t.add_argument("--no-scan", action="store_false", dest="scan", help="Only explain local tradability metadata")

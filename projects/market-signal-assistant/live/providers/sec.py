@@ -1,0 +1,46 @@
+from __future__ import annotations
+from .base import CachedHttpProvider, ProviderResult
+
+
+class SecCompanyFactsProvider(CachedHttpProvider):
+    provider_name = "sec_companyfacts"
+
+    def companyfacts(self, cik: str) -> ProviderResult:
+        cik10 = str(cik).strip().zfill(10)
+        return self.get_json(
+            f"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik10}.json",
+            headers={"User-Agent": self.config.user_agent(self.provider_name)},
+        )
+
+
+class SecSubmissionsProvider(CachedHttpProvider):
+    provider_name = "sec_submissions"
+
+    def submissions(self, cik: str) -> ProviderResult:
+        cik10 = str(cik).strip().zfill(10)
+        return self.get_json(
+            f"https://data.sec.gov/submissions/CIK{cik10}.json",
+            headers={"User-Agent": self.config.user_agent(self.provider_name)},
+        )
+
+
+def parse_recent_filings(result: ProviderResult, forms: set[str] | None = None, limit: int = 25) -> list[dict]:
+    if not getattr(result, "available", getattr(result, "ok", False)) or not isinstance(result.data, dict):
+        return []
+    recent = result.data.get("filings", {}).get("recent", {})
+    form_list = recent.get("form") or []
+    forms = forms or {"8-K", "10-Q", "10-K"}
+    out = []
+    for i, form in enumerate(form_list):
+        if form not in forms:
+            continue
+        out.append({
+            "form": form,
+            "filing_date": (recent.get("filingDate") or [None])[i],
+            "report_date": (recent.get("reportDate") or [None])[i],
+            "accession_number": (recent.get("accessionNumber") or [None])[i],
+            "primary_document": (recent.get("primaryDocument") or [None])[i],
+        })
+        if len(out) >= limit:
+            break
+    return out

@@ -50,7 +50,7 @@ def scan_symbol(symbol: str) -> dict[str, Any]:
     macro = compute_macro_expectation_consensus(symbol)
     pm = compute_polymarket_context(symbol)
     news = compute_news_context(symbol)
-    event = compute_event_context(symbol)
+    event = compute_event_context(symbol, news)
     vector = build_state_vector(
         symbol,
         {
