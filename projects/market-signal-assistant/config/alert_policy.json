@@ -3,7 +3,7 @@
   "max_priority_alerts_per_ticker_per_day": 1,
   "repeat_only_if_state_improves": true,
   "cooldown_minutes": 240,
-  "max_data_age_minutes": 30,
+  "max_data_age_minutes": 10,
   "refresh_before_alerts": true,
   "refresh_before_morning_brief": true,
   "send_entry_blocked_alerts": true,
