@@ -1,0 +1,25 @@
+{
+  "id": "msa-extreme-golden-telegram-alerts",
+  "status": "supplemental",
+  "mode": "observe-only",
+  "purpose": "Every 15 minutes, checks Market Signal Assistant Extreme Golden append-only alert outbox and sends Sam a Telegram group message only when a new manual-review-required research-only Extreme Golden alert exists.",
+  "owner": "tori",
+  "trigger": [
+    "openclaw-cron:c158754e-b061-4c21-a7ec-6997540c6a2a"
+  ],
+  "reads_from": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/alerts_outbox.jsonl"
+  ],
+  "writes_to": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-extreme-golden-alerts"
+  ],
+  "services_used": [
+    "telegram"
+  ],
+  "path_dependencies": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_extreme_golden_alerts.py"
+  ],
+  "conflicts_with": [],
+  "supersedes": [],
+  "notes": "Supplemental delivery layer only. Does not run scans, trade, mutate MSA config, or call broker APIs. Delivery is Telegram group MSA Alerts only, using chat id -1003746606971, and only when pending_extreme_golden_alerts.py emits text. Quiet checks send nothing. Extreme Golden candidates remain research-only and manual-review-required."
+}

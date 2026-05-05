@@ -1,0 +1,81 @@
+{
+  "no_trade_execution": true,
+  "research_only": true,
+  "sections": {
+    "changes_since_yesterday": [],
+    "current_holdings": [
+      {
+        "active": true,
+        "added_at": "2026-05-04T22:36:06.988Z",
+        "source": "manual",
+        "symbol": "AMZN",
+        "ticker": "AMZN",
+        "updated_at": "2026-05-04T22:36:06.988Z"
+      },
+      {
+        "active": true,
+        "added_at": "2026-05-04T22:36:06.988Z",
+        "source": "manual",
+        "symbol": "C",
+        "ticker": "C",
+        "updated_at": "2026-05-04T22:36:06.988Z"
+      },
+      {
+        "active": true,
+        "added_at": "2026-05-04T22:36:06.989Z",
+        "source": "manual",
+        "symbol": "GOOGL",
+        "ticker": "GOOGL",
+        "updated_at": "2026-05-04T22:36:06.989Z"
+      },
+      {
+        "active": true,
+        "added_at": "2026-05-04T22:36:06.990Z",
+        "source": "manual",
+        "symbol": "KO",
+        "ticker": "KO",
+        "updated_at": "2026-05-04T22:36:06.990Z"
+      },
+      {
+        "active": true,
+        "added_at": "2026-05-04T22:36:06.990Z",
+        "source": "manual",
+        "symbol": "NVDA",
+        "ticker": "NVDA",
+        "updated_at": "2026-05-04T22:36:06.990Z"
+      },
+      {
+        "active": true,
+        "added_at": "2026-05-04T22:36:06.991Z",
+        "source": "manual",
+        "symbol": "PG",
+        "ticker": "PG",
+        "updated_at": "2026-05-04T22:36:06.991Z"
+      },
+      {
+        "active": true,
+        "added_at": "2026-05-04T22:36:06.991Z",
+        "source": "manual",
+        "symbol": "T",
+        "ticker": "T",
+        "updated_at": "2026-05-04T22:36:06.991Z"
+      },
+      {
+        "active": true,
+        "added_at": "2026-05-04T22:36:06.991Z",
+        "source": "manual",
+        "symbol": "TSLA",
+        "ticker": "TSLA",
+        "updated_at": "2026-05-04T22:36:06.991Z"
+      }
+    ],
+    "extreme_golden_candidates_not_owned": [],
+    "required_lines": [
+      "Current holdings: thesis status, hold/exit signal, days held vs planned window, invalidation watch.",
+      "Extreme Golden not owned: first detected time, approximate hold window, current confidence, still valid yes/no, buy/watch/pass reason.",
+      "Changes: new candidate, expired/invalidated candidate, holding upgraded/downgraded, strong exit signal."
+    ]
+  },
+  "title": "Extreme Golden / Holdings Morning Brief Block",
+  "ts": "2026-05-05T00:02:42Z"
+}

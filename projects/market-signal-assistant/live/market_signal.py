@@ -129,6 +129,11 @@ def scan_watchlist() -> list[dict[str, Any]]:
     symbols = sorted(set(watchlist) | set(holdings))
     build_universe()
     out = [scan_symbol(s) for s in symbols]
+    try:
+        from scripts.extreme_golden_list import scan_rows
+        extreme_result = scan_rows(out, "live/cli.py scan")
+    except Exception as exc:
+        extreme_result = {"error": str(exc)}
     with connect(ENGINE_DB) as con:
-        con.execute("INSERT INTO heartbeat(observed_at,component,status,last_success_at,error_json) VALUES (?,?,?,?,?)", (now_iso(), "market_signal.scan", "OK", now_iso(), dump_json({"symbols": symbols, "watchlist": watchlist, "active_holdings": holdings})))
+        con.execute("INSERT INTO heartbeat(observed_at,component,status,last_success_at,error_json) VALUES (?,?,?,?,?)", (now_iso(), "market_signal.scan", "OK", now_iso(), dump_json({"symbols": symbols, "watchlist": watchlist, "active_holdings": holdings, "extreme_golden": extreme_result})))
     return out

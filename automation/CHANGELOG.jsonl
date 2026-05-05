@@ -44,3 +44,6 @@
 {"ts": "2026-05-04T23:35:49.841313+00:00", "action": "retire", "candidate_id": "market-holdings-assistant", "status": "retired", "replacement": "market-signal-signal-router", "forced": false}
 {"ts": "2026-05-04T23:35:56.655289+00:00", "action": "register", "candidate_id": "market-signal-signal-router", "status": "supplemental", "forced": false}
 {"ts": "2026-05-04T23:35:56.688255+00:00", "action": "apply_request", "candidate_id": "market-signal-signal-router", "status": "supplemental", "mode": "observe-only"}
+{"ts": "2026-05-05T00:02:22.016657+00:00", "action": "register", "candidate_id": "msa-extreme-golden-telegram-alerts", "status": "supplemental", "forced": false}
+{"ts": "2026-05-05T00:02:22.048546+00:00", "action": "apply_request", "candidate_id": "msa-extreme-golden-telegram-alerts", "status": "supplemental", "mode": "observe-only"}
+{"ts": "2026-05-05T00:02:39.881540+00:00", "action": "register", "candidate_id": "msa-extreme-golden-telegram-alerts", "status": "supplemental", "forced": false}

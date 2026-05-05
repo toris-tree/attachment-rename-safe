@@ -1,0 +1,86 @@
+{
+  "version": 3,
+  "enabled": true,
+  "mode": "research_only",
+  "min_score": 98,
+  "min_confidence": 0.995,
+  "min_regime_score": 90,
+  "max_risk_score": 10,
+  "allowed_final_states": ["EXTREME_GOLDEN"],
+  "required_labels_all": ["extreme_golden"],
+  "blocked_labels_any": [
+    "blocked",
+    "suppressed",
+    "avoid",
+    "reject",
+    "high_risk",
+    "event_risk",
+    "liquidity_risk",
+    "legal_risk",
+    "accounting_risk",
+    "fraud_risk",
+    "missing_data"
+  ],
+  "caution_labels_any": ["valuation_warning", "extended_valuation", "crowded_trade"],
+  "require_actionable": true,
+  "require_no_blockers": true,
+  "require_not_suppressed": true,
+  "min_evidence_count": 5,
+  "min_evidence_categories": 3,
+  "require_no_contradictions": true,
+  "require_negative_evidence_scan": true,
+  "require_written_thesis": true,
+  "require_base_case": true,
+  "require_invalidation_condition": true,
+  "require_time_horizon": true,
+  "max_evidence_age_hours": 72,
+  "require_supportive_regime": true,
+  "allowed_regimes": ["supportive", "neutral_supportive"],
+  "required_confirming_scans": 2,
+  "min_hours_between_confirming_scans": 24,
+  "max_active_tickers": 5,
+  "auto_promote_to_active": false,
+  "candidate_only_until_reviewed": true,
+  "manual_review_required": true,
+  "hold_window": {
+    "enabled": true,
+    "default_min_days": 30,
+    "default_base_days": 60,
+    "default_max_days": 180,
+    "daily_reassessment_required": true,
+    "extend_only_if_thesis_improves": true
+  },
+  "exit_rules": {
+    "strong_exit_if_any": [
+      "core_thesis_broken",
+      "guidance_revised_down",
+      "fraud_or_accounting_risk",
+      "major_regime_turn_hostile",
+      "liquidity_or_credit_stress",
+      "evidence_score_below_threshold_for_2_scans"
+    ],
+    "review_if_any": [
+      "valuation_risk_extreme",
+      "momentum_breakdown",
+      "insider_or_institutional_distribution",
+      "earnings_event_with_unclear_setup",
+      "contradictory_news_unresolved"
+    ]
+  },
+  "instant_alerts": {
+    "enabled": true,
+    "dedupe_hours": 24,
+    "notify_on": ["new_candidate", "strong_exit_signal", "candidate_invalidated"],
+    "delivery_mode": "append_only_outbox",
+    "outbox_path": "data/extreme-golden/alerts_outbox.jsonl"
+  },
+  "morning_brief": {
+    "enabled": true,
+    "include_current_holdings": true,
+    "include_extreme_golden_candidates_not_owned": true,
+    "include_changes_since_yesterday": true,
+    "include_hold_window_status": true,
+    "include_invalidation_watch": true
+  },
+  "investment_disclaimer": "Research watchlist only; not financial advice; no trade execution."
+}
