@@ -91,7 +91,11 @@ def test_material_event_review_for_off_hours_news():
             'execution_state': 'ENTRY_BLOCKED',
             'contexts': {
                 'event': {'blockers': []},
-                'news': {'binary_event_risk': True, 'event_terms': ['earnings']},
+                'news': {
+                    'binary_event_risk': True,
+                    'event_terms': ['earnings'],
+                    'headlines': [{'title': 'Analysts raise price target after strong earnings'}],
+                },
             },
         },
     })
@@ -100,6 +104,8 @@ def test_material_event_review_for_off_hours_news():
     assert review['status'] == 'MATERIAL_EVENT'
     assert review['signal_state'] == 'MATERIAL_EVENT'
     assert review['reasons'] == ['material news/event risk detected: earnings']
+    assert review['direction_icon'] == '🟢'
+    assert review['direction_label'] == 'likely positive'
 
 
 def test_material_event_group_context():
@@ -112,9 +118,11 @@ def test_material_event_group_context():
             'regime': 'RISK_ON',
             'execution': 'ENTRY_BLOCKED',
             'reasons': ['material news/event risk detected: earnings'],
+            'direction_icon': '🔴',
+            'direction_label': 'likely negative',
         }
     ])
 
     assert 'MATERIAL_EVENT:' in msg
-    assert '- NVDA: Material news/event risk detected: earnings.' in msg
+    assert '- NVDA: 🔴 likely negative — Material news/event risk detected: earnings.' in msg
     assert 'Material event/news risk detected in RISK_ON; review manually. No trade was placed.' in msg

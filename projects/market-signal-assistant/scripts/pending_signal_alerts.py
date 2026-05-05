@@ -25,6 +25,16 @@ REGULAR_MARKET_OPEN = time(9, 30)
 REGULAR_MARKET_CLOSE = time(16, 0)
 HARD_SEC_FLAGS = {'dilution', 'offering', 'merger', 'bankruptcy', 'auditor_change'}
 HARD_EVENT_BLOCKERS = {'earnings_within_block_window', 'recent_split_or_split_event', 'corporate_action_uncertain'}
+POSITIVE_EVENT_WORDS = {
+    'raise', 'raises', 'raised', 'upgrade', 'upgraded', 'beat', 'beats', 'surge', 'surges', 'rally', 'rallies',
+    'gain', 'gains', 'strong', 'bullish', 'record', 'profit', 'profits', 'growth', 'deal', 'partnership',
+    'approval', 'approved', 'buy', 'outperform', 'positive', 'higher', 'wins', 'win', 'powers',
+}
+NEGATIVE_EVENT_WORDS = {
+    'cut', 'cuts', 'lower', 'lowers', 'lowered', 'downgrade', 'downgraded', 'miss', 'misses', 'fall', 'falls',
+    'fallen', 'drop', 'drops', 'plunge', 'plunges', 'lawsuit', 'investigation', 'bankruptcy', 'offering',
+    'dilution', 'recall', 'sell', 'bearish', 'negative', 'risk', 'risks', 'probe', 'fraud', 'weak', 'behind',
+}
 
 
 def now_iso() -> str:
@@ -234,6 +244,22 @@ def sell_review(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _event_direction(news: dict[str, Any], reasons: list[str]) -> tuple[str, str]:
+    text_parts: list[str] = []
+    for headline in news.get('headlines', []) or []:
+        if isinstance(headline, dict):
+            text_parts.append(str(headline.get('title') or ''))
+    text_parts.extend(reasons)
+    text = ' '.join(text_parts).lower()
+    pos = sum(1 for word in POSITIVE_EVENT_WORDS if word in text)
+    neg = sum(1 for word in NEGATIVE_EVENT_WORDS if word in text)
+    if neg > pos:
+        return '🔴', 'likely negative'
+    if pos > neg:
+        return '🟢', 'likely positive'
+    return '🟡', 'direction unclear'
+
+
 def material_event_review(row: dict[str, Any]) -> dict[str, Any] | None:
     sv = row.get('state_vector', {}) or {}
     contexts = sv.get('contexts', {}) if isinstance(sv.get('contexts'), dict) else {}
@@ -258,6 +284,7 @@ def material_event_review(row: dict[str, Any]) -> dict[str, Any] | None:
     if not reasons:
         return None
 
+    direction_icon, direction_label = _event_direction(news, reasons)
     signature = '|'.join(reasons)
     return {
         'symbol': row['symbol'],
@@ -267,6 +294,8 @@ def material_event_review(row: dict[str, Any]) -> dict[str, Any] | None:
         'regime': sv.get('regime_state') or row.get('regime_state'),
         'execution': sv.get('execution_state') or row.get('execution_state'),
         'reasons': reasons,
+        'direction_icon': direction_icon,
+        'direction_label': direction_label,
         'observed_at': row.get('observed_at'),
         'material_event_signature': signature,
     }
@@ -349,7 +378,10 @@ def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
                 suffix = ''
                 if r.get('fallback_from_data_unavailable'):
                     suffix = f" (using last usable snapshot from {_display_time(r.get('observed_at'))})"
-                lines.append(f"- {r['symbol']}: {summarize_reason(r['reasons'])}{suffix}")
+                prefix = ''
+                if r.get('signal_state') == 'MATERIAL_EVENT':
+                    prefix = f"{r.get('direction_icon', '🟡')} {r.get('direction_label', 'direction unclear')} — "
+                lines.append(f"- {r['symbol']}: {prefix}{summarize_reason(r['reasons'])}{suffix}")
         lines.append('')
     if regimes:
         ctx = ', '.join(regimes)
