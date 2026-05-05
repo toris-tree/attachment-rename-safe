@@ -62,6 +62,12 @@ def classify_signal_state(vector: dict[str, Any], final_state: str, actionable: 
         reason_codes.add("MISSING_MACRO_CONTEXT")
         return _result("DATA_BLOCKED", confidence, reasons, reason_codes)
 
+    tradability = _ctx(vector, "tradability")
+    if final_state == "TRADABILITY_BLOCKED" or vector.get("tradability_status") != "TRADABLE" or tradability.get("status") == "BLOCKED":
+        reasons.append("tradability_blocked")
+        reason_codes.add("TRADABILITY_BLOCKED")
+        return _result("BLOCKED", confidence, reasons, reason_codes)
+
     # 2. BLOCKED: hard event/provider conflicts.
     event_blockers = {str(x) for x in event.get("blockers", []) or []}
     sec = event.get("sec", {}) if isinstance(event.get("sec"), dict) else {}

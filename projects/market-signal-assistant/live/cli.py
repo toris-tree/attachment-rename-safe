@@ -12,6 +12,7 @@ sys.path.insert(0, str(ROOT))
 from common import CONFIG_DIR, ENGINE_DB, MARKET_DB, EVALUATOR_DB, META_DB, connect, pretty_json
 from discovery.universe_manager import explain_symbol, build_universe
 from live.market_signal import scan_symbol, scan_watchlist
+from live.brief_formatter import format_ticker_brief
 from live.providers.base import ProviderConfig, utc_now_iso
 from live.regime_governor import classify_regime
 from scripts.validate_matrix import validate_matrix
@@ -64,7 +65,10 @@ def cmd_status(args) -> int:
 
 def cmd_ticker(args) -> int:
     result = scan_symbol(args.symbol.upper()) if args.scan else {"symbol": args.symbol.upper(), "tradability": explain_symbol(args.symbol.upper())}
-    print(pretty_json(result))
+    if args.brief:
+        print(format_ticker_brief(result))
+    else:
+        print(pretty_json(result))
     return 0
 
 
@@ -138,7 +142,8 @@ def main(argv=None) -> int:
     t = sub.add_parser("ticker")
     t.add_argument("symbol")
     t.add_argument("--no-scan", action="store_false", dest="scan", help="Only explain local tradability metadata")
-    t.set_defaults(func=cmd_ticker, scan=True)
+    t.add_argument("--brief", action="store_true", help="Print a human-readable ticker brief instead of JSON")
+    t.set_defaults(func=cmd_ticker, scan=True, brief=False)
     args = p.parse_args(argv)
     return args.func(args)
 
