@@ -34,6 +34,8 @@ CODE_TRANSLATIONS = {
     "CORPORATE_ACTION_RISK": "Corporate-action risk",
     "PROVIDER_CONFLICT": "Provider conflict",
     "CRITICAL_DATA_BLOCK": "Critical data issue",
+    "TRADABILITY_UNKNOWN": "Tradability reference data is incomplete",
+    "TRADABILITY_BLOCKED": "Tradability is blocked",
 }
 
 

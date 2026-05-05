@@ -84,6 +84,8 @@ def build_state_vector(symbol: str, contexts: dict[str, Any], previous_final_sta
         blockers.append("data_health_not_ok")
     if time_status != "OK":
         blockers.append("time_sync_not_ok")
+    if tradability_status == "UNKNOWN":
+        why_not.append("tradability_unknown")
     for blocker in event.get("blockers", []) or []:
         blockers.append(str(blocker))
         why_not.append(str(blocker))

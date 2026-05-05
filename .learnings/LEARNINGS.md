@@ -265,3 +265,26 @@ Keep derived top-level state fields synchronized with canonical context fields, 
 - Tags: msa, signal-policy, state-vector, consistency
 
 ---
+
+## [LRN-20260504-TRADABILITY-UNKNOWN] correction
+
+**Logged**: 2026-05-04T22:45:00-04:00
+**Priority**: high
+**Status**: applied
+**Area**: backend
+
+### Summary
+Missing tradability reference data must be `UNKNOWN`, not `BLOCKED`.
+
+### Details
+Sam caught tests where obvious mega-cap tickers like AMD/NVDA/MSFT/AMZN were marked `BLOCKED (TRADABILITY_BLOCKED)` because missing exchange/market-cap/average-volume metadata was coerced to `None/0` and compared against thresholds. Missing data is not evidence of low liquidity, OTC, or microcap status.
+
+### Suggested Action
+Only use `TRADABILITY_BLOCKED` for confirmed bad tradability. Treat missing exchange/market-cap/volume as `UNKNOWN` and expose `TRADABILITY_UNKNOWN` as uncertainty.
+
+### Metadata
+- Source: user_feedback
+- Related Files: projects/market-signal-assistant/discovery/tradability_filter.py, projects/market-signal-assistant/config/state_priority_matrix.json, projects/market-signal-assistant/live/signal_policy.py
+- Tags: msa, tradability, missing-data, fail-closed
+
+---

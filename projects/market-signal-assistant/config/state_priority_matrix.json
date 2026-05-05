@@ -1,0 +1,218 @@
+{
+  "matrix_version": "1.0.0",
+  "operators": [
+    "eq",
+    "in",
+    "not_in",
+    "gt",
+    "gte",
+    "lt",
+    "lte",
+    "between"
+  ],
+  "safety_rule_prefixes": [
+    "kill_switch",
+    "bad_data",
+    "time_unsynced",
+    "tradability_blocked"
+  ],
+  "overrides": [
+    {
+      "name": "kill_switch",
+      "category": "safety",
+      "if": {
+        "kill_switch": true
+      },
+      "final_state": "KILL_SWITCHED",
+      "actionable": false,
+      "alert": "SUPPRESS_EXTERNAL"
+    },
+    {
+      "name": "bad_data",
+      "category": "safety",
+      "if": {
+        "data_health": {
+          "in": [
+            "BAD",
+            "STALE",
+            "DELAYED",
+            "TIME_UNSYNCED",
+            "DATA_CONFLICT"
+          ]
+        }
+      },
+      "final_state": "DATA_BLOCKED",
+      "actionable": false,
+      "alert": "SEND_DATA_BLOCKED_IF_PREVIOUSLY_GOLDEN"
+    },
+    {
+      "name": "time_unsynced",
+      "category": "safety",
+      "if": {
+        "time_sync_status": {
+          "not_in": [
+            "OK",
+            "UNKNOWN_OK"
+          ]
+        }
+      },
+      "final_state": "TIME_SYNC_BLOCKED",
+      "actionable": false,
+      "alert": "SUPPRESS_EXTERNAL"
+    },
+    {
+      "name": "tradability_blocked",
+      "category": "safety",
+      "if": {
+        "tradability_status": {
+          "not_in": [
+            "TRADABLE",
+            "UNKNOWN"
+          ]
+        }
+      },
+      "final_state": "TRADABILITY_BLOCKED",
+      "actionable": false,
+      "alert": "SUPPRESS_EXTERNAL"
+    },
+    {
+      "name": "critical_panic_suppression",
+      "category": "risk",
+      "if": {
+        "setup_state": "GOLDEN",
+        "risk_state": {
+          "in": [
+            "CRITICAL",
+            "CRITICAL_PANIC"
+          ]
+        }
+      },
+      "final_state": "GOLDEN_SUPPRESSED",
+      "actionable": false,
+      "alert": "SEND_RISK_OVERRIDE_ALERT"
+    },
+    {
+      "name": "golden_override_extreme_volume_in_chop",
+      "if": {
+        "setup_state": "GOLDEN",
+        "regime_state": "CHOP",
+        "execution_state": {
+          "in": [
+            "CLEAN",
+            "ACCEPTABLE"
+          ]
+        }
+      },
+      "final_state": "CONFIRMED",
+      "actionable": false,
+      "alert": "SUPPRESS_UNLESS_STATE_IMPROVES"
+    },
+    {
+      "name": "golden_suppressed_in_chop",
+      "if": {
+        "setup_state": "GOLDEN",
+        "regime_state": "CHOP"
+      },
+      "final_state": "GOLDEN_SUPPRESSED",
+      "actionable": false,
+      "alert": "SEND_RISK_OVERRIDE_ALERT"
+    },
+    {
+      "name": "golden_suppressed_in_transition_without_clean_execution",
+      "if": {
+        "setup_state": "GOLDEN",
+        "regime_state": "TRANSITION",
+        "execution_state": {
+          "not_in": [
+            "CLEAN",
+            "ACCEPTABLE"
+          ]
+        }
+      },
+      "final_state": "GOLDEN_SUPPRESSED",
+      "actionable": false,
+      "alert": "SEND_RISK_OVERRIDE_ALERT"
+    },
+    {
+      "name": "entry_blocked",
+      "category": "execution",
+      "if": {
+        "setup_state": "GOLDEN",
+        "execution_state": {
+          "in": [
+            "ENTRY_BLOCKED",
+            "LIQUIDITY_MIRAGE",
+            "SPECULATIVE_UNFILLABLE"
+          ]
+        }
+      },
+      "final_state": "GOLDEN_ENTRY_BLOCKED",
+      "actionable": false,
+      "alert": "SEND_ENTRY_BLOCKED"
+    },
+    {
+      "name": "golden_exhausted",
+      "category": "execution",
+      "if": {
+        "setup_state": "GOLDEN_EXHAUSTED"
+      },
+      "final_state": "GOLDEN_EXHAUSTED",
+      "actionable": false,
+      "alert": "SEND_ENTRY_BLOCKED"
+    },
+    {
+      "name": "clean_actionable",
+      "category": "opportunity",
+      "if": {
+        "setup_state": "GOLDEN",
+        "regime_state": {
+          "in": [
+            "RISK_ON",
+            "TRANSITION",
+            "CHOP"
+          ]
+        },
+        "risk_state": {
+          "in": [
+            "NORMAL",
+            "ELEVATED"
+          ]
+        },
+        "execution_state": {
+          "in": [
+            "CLEAN",
+            "ACCEPTABLE"
+          ]
+        }
+      },
+      "final_state": "ACTIONABLE_GOLDEN",
+      "actionable": true,
+      "alert": "SEND_PRIORITY"
+    },
+    {
+      "name": "confirmed",
+      "category": "opportunity",
+      "if": {
+        "setup_state": "CONFIRMED"
+      },
+      "final_state": "CONFIRMED",
+      "actionable": false,
+      "alert": "SEND_SUMMARY"
+    },
+    {
+      "name": "triggered",
+      "category": "opportunity",
+      "if": {
+        "setup_state": "TRIGGERED"
+      },
+      "final_state": "TRIGGERED",
+      "actionable": false,
+      "alert": "SUPPRESS_UNLESS_STATE_IMPROVES"
+    }
+  ],
+  "default": {
+    "final_state": "WATCH",
+    "actionable": false,
+    "alert": "SUPPRESS_UNLESS_STATE_IMPROVES"
+  }
+}

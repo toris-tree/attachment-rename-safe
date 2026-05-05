@@ -63,7 +63,12 @@ def classify_signal_state(vector: dict[str, Any], final_state: str, actionable: 
         return _result("DATA_BLOCKED", confidence, reasons, reason_codes)
 
     tradability = _ctx(vector, "tradability")
-    if final_state == "TRADABILITY_BLOCKED" or vector.get("tradability_status") != "TRADABLE" or tradability.get("status") == "BLOCKED":
+    if tradability.get("status") == "UNKNOWN" or vector.get("tradability_status") == "UNKNOWN":
+        reasons.append("tradability_unknown")
+        reason_codes.add("TRADABILITY_UNKNOWN")
+        if final_state == "ACTIONABLE_GOLDEN":
+            return _result("SUPPRESSED", confidence, reasons, reason_codes)
+    elif final_state == "TRADABILITY_BLOCKED" or vector.get("tradability_status") != "TRADABLE" or tradability.get("status") == "BLOCKED":
         reasons.append("tradability_blocked")
         reason_codes.add("TRADABILITY_BLOCKED")
         return _result("BLOCKED", confidence, reasons, reason_codes)
