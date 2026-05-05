@@ -7,6 +7,8 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
+WATCHLIST = ROOT / "config" / "watchlist.json"
+HOLDINGS = ROOT / "holdings" / "holdings.json"
 
 
 def run_monitor() -> str:
@@ -19,6 +21,63 @@ def run_monitor() -> str:
     if p.returncode != 0:
         raise SystemExit(p.stderr or p.stdout)
     return p.stdout.strip()
+
+
+def load_json(path: Path, default):
+    if not path.exists():
+        return default
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception:
+        return default
+
+
+def active_holdings() -> set[str]:
+    data = load_json(HOLDINGS, {"holdings": []})
+    return {
+        str(h.get("symbol", "")).upper()
+        for h in data.get("holdings", [])
+        if isinstance(h, dict) and h.get("active", True) and h.get("symbol")
+    }
+
+
+def watchlist_not_held() -> list[str]:
+    data = load_json(WATCHLIST, {"tickers": []})
+    held = active_holdings()
+    return [str(t).upper() for t in data.get("tickers", []) if str(t).strip() and str(t).upper() not in held]
+
+
+def run_watchlist_block() -> str:
+    tickers = watchlist_not_held()
+    lines = ["Watchlist not held:"]
+    if not tickers:
+        return "Watchlist not held:\n- None."
+    p = subprocess.run(
+        ["python3", "live/cli.py", "scan"],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+    )
+    if p.returncode != 0:
+        lines.extend(f"- {t}: scan unavailable" for t in tickers)
+        return "\n".join(lines)
+    try:
+        rows = json.loads(p.stdout)
+    except json.JSONDecodeError:
+        lines.extend(f"- {t}: scan output invalid" for t in tickers)
+        return "\n".join(lines)
+    by_symbol = {str(r.get("symbol", "")).upper(): r for r in rows if isinstance(r, dict)}
+    for ticker in tickers:
+        row = by_symbol.get(ticker)
+        if not row:
+            lines.append(f"- {ticker}: no current scan row")
+            continue
+        sv = row.get("state_vector", {}) if isinstance(row.get("state_vector"), dict) else {}
+        lines.append(
+            f"- {ticker}: {row.get('final_state')} | Market: {sv.get('regime_state')} | "
+            f"Execution: {sv.get('execution_state')} | Confidence: {sv.get('confidence')}"
+        )
+    return "\n".join(lines)
 
 
 def run_extreme_golden_block() -> str:
@@ -71,6 +130,8 @@ def main() -> int:
     print("Basis: latest completed trading session / previous close, not same-day intraday action.")
     print()
     print(body or "No active holdings tracked.")
+    print()
+    print(run_watchlist_block())
     print()
     print(run_extreme_golden_block())
     print()

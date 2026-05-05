@@ -2,15 +2,7 @@
   "tickers": [
     "PL",
     "FLY",
-    "RKLB",
-    "AMZN",
-    "C",
-    "GOOGL",
-    "KO",
-    "NVDA",
-    "PG",
-    "T",
-    "TSLA"
+    "RKLB"
   ],
   "observe_only": true,
   "scan_frequency": "15min",

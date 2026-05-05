@@ -489,3 +489,32 @@ For new Telegram groups under existing allowlist policy, patch only `channels.te
 - Tags: openclaw, telegram, config
 
 ---
+
+## [ERR-20260504-json-edit-missing-comma]
+
+**Logged**: 2026-05-04T21:12:00-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: config
+
+### Summary
+Manual JSON edit to automation/market-signal-signal-router.json accidentally removed a comma after the purpose field.
+
+### Error
+```text
+json.decoder.JSONDecodeError: Expecting ',' delimiter: line 6 column 3 (char 308)
+```
+
+### Context
+- Updating the automation registry candidate to include Signal watchlist add/remove behavior.
+- `scripts/new_automation.sh check` caught the invalid JSON before registration.
+
+### Suggested Fix
+After exact-text JSON edits, run `python3 -m json.tool <file>` before preflight or registration.
+
+### Metadata
+- Source: error
+- Related Files: automation/market-signal-signal-router.json
+- Tags: json, automation-registry
+
+---

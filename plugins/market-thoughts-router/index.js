@@ -5,6 +5,7 @@ import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
 const ENGINE_DB = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite";
 const HOLDINGS = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json";
+const WATCHLIST = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json";
 const LOG = "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl";
 
 function log(row) {
@@ -31,6 +32,47 @@ function saveHoldingsData(data) {
   writeFileSync(HOLDINGS, JSON.stringify(data, null, 2) + "\n");
 }
 
+function loadWatchlistData() {
+  if (!existsSync(WATCHLIST)) return { tickers: [] };
+  try {
+    const parsed = JSON.parse(readFileSync(WATCHLIST, "utf8"));
+    if (!Array.isArray(parsed.tickers)) parsed.tickers = [];
+    return parsed;
+  } catch {
+    return { tickers: [] };
+  }
+}
+
+function saveWatchlistData(data) {
+  mkdirSync(dirname(WATCHLIST), { recursive: true });
+  writeFileSync(WATCHLIST, JSON.stringify(data, null, 2) + "\n");
+}
+
+function removeFromWatchlist(ticker) {
+  const data = loadWatchlistData();
+  const before = data.tickers.map(cleanTicker).filter(Boolean);
+  const after = before.filter((sym) => sym !== ticker);
+  if (after.length === before.length) return false;
+  data.tickers = after;
+  saveWatchlistData(data);
+  return true;
+}
+
+function addWatchlist(ticker) {
+  const data = loadWatchlistData();
+  const holdings = new Set(activeHoldings());
+  const current = data.tickers.map(cleanTicker).filter(Boolean);
+  if (holdings.has(ticker)) return `${ticker}: already in active holdings; not duplicated on watchlist`;
+  if (!current.includes(ticker)) current.push(ticker);
+  data.tickers = [...new Set(current)].sort();
+  saveWatchlistData(data);
+  return `${ticker}: added to watchlist`;
+}
+
+function removeWatchlist(ticker) {
+  return removeFromWatchlist(ticker) ? `${ticker}: removed from watchlist` : `${ticker}: not found on watchlist`;
+}
+
 function addHolding(ticker) {
   const data = loadHoldingsData();
   const now = new Date().toISOString();
@@ -40,11 +82,13 @@ function addHolding(ticker) {
     existing.active = true;
     existing.updated_at = now;
     saveHoldingsData(data);
-    return `${ticker}: already tracked; marked active`;
+    const moved = removeFromWatchlist(ticker);
+    return `${ticker}: already tracked; marked active${moved ? "; removed from watchlist" : ""}`;
   }
   data.holdings.push({ symbol: ticker, active: true, added_at: now, updated_at: now, source: "manual" });
   saveHoldingsData(data);
-  return `${ticker}: added to holdings monitor`;
+  const moved = removeFromWatchlist(ticker);
+  return `${ticker}: added to holdings monitor${moved ? "; removed from watchlist" : ""}`;
 }
 
 function removeHolding(ticker) {
@@ -177,6 +221,30 @@ function soldTickersFrom(text) {
   const patterns = [
     /\bi\s+(?:just\s+|also\s+)?(?:sold|closed|exited)\s+(?:some\s+|shares\s+of\s+|stock\s+in\s+)?(.+?)(?:[.!?]|$)/i,
     /\bremove\s+(.+?)\s+from\s+(?:my\s+)?holdings\b/i,
+  ];
+  for (const re of patterns) {
+    const m = String(text || "").match(re);
+    if (m) return tickersFromSegment(m[1]);
+  }
+  return [];
+}
+
+function addWatchlistTickersFrom(text) {
+  const patterns = [
+    /\badd\s+(.+?)\s+to\s+(?:the\s+|my\s+)?watchlist\b/i,
+    /\bwatchlist\s+add\s+(.+?)(?:[.!?]|$)/i,
+  ];
+  for (const re of patterns) {
+    const m = String(text || "").match(re);
+    if (m) return tickersFromSegment(m[1]);
+  }
+  return [];
+}
+
+function removeWatchlistTickersFrom(text) {
+  const patterns = [
+    /\bremove\s+(.+?)\s+from\s+(?:the\s+|my\s+)?watchlist\b/i,
+    /\bwatchlist\s+remove\s+(.+?)(?:[.!?]|$)/i,
   ];
   for (const re of patterns) {
     const m = String(text || "").match(re);
@@ -323,7 +391,7 @@ function tickerFrom(text) {
 
 
 function marketish(text) {
-  return /\b(thoughts\s+on|i\s+(?:just\s+|also\s+)?(?:bought|own|added|picked\s+up|sold|closed|exited)|add\s+.+\s+to\s+(?:my\s+)?holdings|remove\s+.+\s+from\s+(?:my\s+)?holdings|holdings)\b/i.test(String(text || ""));
+  return /\b(thoughts\s+on|i\s+(?:just\s+|also\s+)?(?:bought|own|added|picked\s+up|sold|closed|exited)|add\s+.+\s+to\s+(?:my\s+)?holdings|remove\s+.+\s+from\s+(?:my\s+)?holdings|add\s+.+\s+to\s+(?:the\s+|my\s+)?watchlist|remove\s+.+\s+from\s+(?:the\s+|my\s+)?watchlist|watchlist\s+(?:add|remove)|holdings)\b/i.test(String(text || ""));
 }
 
 function safeKeys(obj) {
@@ -369,8 +437,10 @@ export default definePluginEntry({
       const ticker = tickerFrom(text);
       const bought = ticker ? [] : boughtTickersFrom(text);
       const sold = ticker || bought.length ? [] : soldTickersFrom(text);
-      const wantsHoldings = !ticker && !bought.length && !sold.length && /\bholdings\b/i.test(text);
-      if (!ticker && !bought.length && !sold.length && !wantsHoldings) return;
+      const watchAdd = ticker || bought.length || sold.length ? [] : addWatchlistTickersFrom(text);
+      const watchRemove = ticker || bought.length || sold.length || watchAdd.length ? [] : removeWatchlistTickersFrom(text);
+      const wantsHoldings = !ticker && !bought.length && !sold.length && !watchAdd.length && !watchRemove.length && /\bholdings\b/i.test(text);
+      if (!ticker && !bought.length && !sold.length && !watchAdd.length && !watchRemove.length && !wantsHoldings) return;
 
       try {
         let output;
@@ -386,6 +456,12 @@ export default definePluginEntry({
           const removes = sold.map(removeHolding);
           output = removes.join("\n");
           log({ event: "HOLDINGS_REMOVED_CLAIMED", tickers: sold, observeOnly: true, handled: true, provider });
+        } else if (watchAdd.length) {
+          output = watchAdd.map(addWatchlist).join("\n");
+          log({ event: "WATCHLIST_ADDED_CLAIMED", tickers: watchAdd, observeOnly: true, handled: true, provider });
+        } else if (watchRemove.length) {
+          output = watchRemove.map(removeWatchlist).join("\n");
+          log({ event: "WATCHLIST_REMOVED_CLAIMED", tickers: watchRemove, observeOnly: true, handled: true, provider });
         } else {
           output = monitorHoldings();
           log({ event: "HOLDINGS_MONITOR_CLAIMED", observeOnly: true, handled: true, provider });

@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-05-05T00:02:39.880015+00:00",
+  "updated_at": "2026-05-05T01:08:06.152502+00:00",
   "automations": [
     {
       "id": "ingredients-worker",
@@ -757,7 +757,7 @@
       "id": "market-signal-signal-router",
       "status": "supplemental",
       "mode": "observe-only",
-      "purpose": "Unified Signal-facing Market Signal Assistant router: `thoughts on TICKER`, holdings add/deactivate/review, and daily 8:30 AM ET premarket holdings brief delivery.",
+      "purpose": "Unified Signal-facing Market Signal Assistant router: `thoughts on TICKER`, holdings add/deactivate/review, watchlist add/remove, and daily 8:30 AM ET premarket holdings/watchlist brief delivery.",
       "owner": "tori",
       "trigger": [
         "hook:plugins/market-thoughts-router:message:preprocessed:signal:holdings_commands",
@@ -770,6 +770,7 @@
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
       ],
       "writes_to": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
         "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
       ],
@@ -789,10 +790,11 @@
         "market-thoughts-hook"
       ],
       "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json",
         "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings",
         "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router"
       ],
-      "notes": "Registry cleanup 2026-05-04: replaces the split `market-thoughts-hook` and `market-holdings-assistant` registry records with one accurate owner for the active `plugins/market-thoughts-router` module. Guardrails: Signal-only message handling; no trading/broker execution; no auto-apply; holdings mutate only local holdings.json; sold/remove deactivates rather than deleting; holdings do not mutate protected config/watchlist.json; daily brief and replies are observe-only/not financial advice."
+      "notes": "Registry cleanup 2026-05-04: replaces the split `market-thoughts-hook` and `market-holdings-assistant` registry records with one accurate owner for the active `plugins/market-thoughts-router` module. Guardrails: Signal-only message handling; no trading/broker execution; no auto-apply; holdings mutate local holdings.json; sold/remove deactivates rather than deleting; watchlist commands only mutate config/watchlist.json; adding a holding removes that ticker from watchlist to prevent duplicate holdings/watchlist brief lines; daily brief and replies are observe-only/not financial advice."
     },
     {
       "id": "msa-extreme-golden-telegram-alerts",
