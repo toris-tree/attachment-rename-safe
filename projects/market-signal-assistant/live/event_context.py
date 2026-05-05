@@ -12,7 +12,7 @@ def compute_event_context(symbol: str, news_context: dict[str, object] | None = 
     corp = compute_corporate_actions_context(symbol)
     events = []
     if news.get("binary_event_risk"):
-        events.append({"type": "news_event_risk", "terms": news.get("event_terms", []), "source": "gdelt"})
+        events.append({"type": "news_event_context", "terms": news.get("event_terms", []), "source": "gdelt", "hard_blocker": False})
     if sec.get("binary_event_risk"):
         events.append({"type": "sec_filing_event_risk", "flags": sec.get("event_flags", []), "source": "SEC"})
     if corp.get("blockers"):
@@ -20,7 +20,7 @@ def compute_event_context(symbol: str, news_context: dict[str, object] | None = 
     return {
         "symbol": symbol.upper(),
         "available": bool(news.get("available") or sec.get("available") or corp.get("available")),
-        "binary_event_window": bool(events),
+        "binary_event_window": bool(sec.get("binary_event_risk") or corp.get("blockers")),
         "event_mode": bool(events),
         "events": events,
         "source_status": {"news": news.get("status"), "sec": sec.get("status"), "corporate_actions": corp.get("status")},

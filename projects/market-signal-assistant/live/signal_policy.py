@@ -92,7 +92,9 @@ def classify_signal_state(vector: dict[str, Any], final_state: str, actionable: 
 
     treasury_flags = _treasury_flags(vector)
     rate_stress = bool(treasury_flags & {"long_rate_stress", "front_end_rate_stress"})
-    negative_event_or_news = bool(news.get("binary_event_risk") or event.get("binary_event_window"))
+    # GDELT/news mentions are context-only because they are noisy; only official
+    # SEC/corporate-action event windows hard-block when combined with rate stress.
+    negative_event_or_news = bool(event.get("binary_event_window"))
     if rate_stress and negative_event_or_news and final_state in {"ACTIONABLE_GOLDEN", "CONFIRMED", "TRIGGERED"}:
         reasons.append("rate_stress_plus_event_or_news_risk")
         reason_codes.update({"RATE_STRESS", "EVENT_RISK_ACTIVE"})
