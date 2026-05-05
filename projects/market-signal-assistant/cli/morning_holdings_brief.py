@@ -11,6 +11,24 @@ WATCHLIST = ROOT / "config" / "watchlist.json"
 HOLDINGS = ROOT / "holdings" / "holdings.json"
 
 
+def refresh_before_brief() -> None:
+    policy = load_json(ROOT / "config" / "alert_policy.json", {})
+    if not bool(policy.get("refresh_before_morning_brief", True)):
+        return
+    p = subprocess.run(
+        ["python3", "live/cli.py", "scan"],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+    )
+    if p.returncode != 0:
+        raise SystemExit("Morning brief blocked: fresh market scan failed; refusing to send stale data.\n" + (p.stderr or p.stdout))
+    try:
+        json.loads(p.stdout or "[]")
+    except json.JSONDecodeError as exc:
+        raise SystemExit(f"Morning brief blocked: fresh market scan returned invalid JSON; refusing to send stale data. {exc}")
+
+
 def run_monitor() -> str:
     p = subprocess.run(
         ["python3", "cli/monitor_holdings.py"],
@@ -125,6 +143,7 @@ def run_extreme_golden_block() -> str:
 
 
 def main() -> int:
+    refresh_before_brief()
     now = datetime.now(ZoneInfo("America/New_York"))
     body = run_monitor()
     print(f"Good morning — premarket holdings brief for {now:%a %b %-d, %Y} at 8:30 AM ET")

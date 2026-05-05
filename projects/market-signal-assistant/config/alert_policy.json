@@ -1,0 +1,18 @@
+{
+  "max_priority_alerts_per_day": 3,
+  "max_priority_alerts_per_ticker_per_day": 1,
+  "repeat_only_if_state_improves": true,
+  "cooldown_minutes": 240,
+  "max_data_age_minutes": 30,
+  "refresh_before_alerts": true,
+  "refresh_before_morning_brief": true,
+  "send_entry_blocked_alerts": true,
+  "send_watch_alerts": false,
+  "cooldown_bypass_states": [
+    "ACTIONABLE_GOLDEN",
+    "SIGNAL_KILLED",
+    "THESIS_BROKEN",
+    "INVALIDATION_HIT",
+    "GOLDEN_FAILED"
+  ]
+}

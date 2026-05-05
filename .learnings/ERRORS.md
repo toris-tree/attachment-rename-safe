@@ -547,3 +547,40 @@ Write command output to a temp file first, then read that file from the heredoc 
 - Related Files: projects/market-signal-assistant/live/cli.py
 
 ---
+
+## 2026-05-04 — Recall sync heredoc delimiter collision
+- Context: scheduled recall anchors sync generated a Python script through a shell heredoc.
+- Error: embedded `PY` text in the script prematurely closed the heredoc, causing `SyntaxError: unterminated triple-quoted string literal`.
+- Fix: write complex generated scripts with the file write tool or use a delimiter guaranteed not to appear in the payload.
+
+## [ERR-20260504-PIPE-HEREDOC-JSON-002] repeated_shell_pipeline_heredoc_stdin_collision
+
+**Logged**: 2026-05-04T23:03:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tests
+
+### Summary
+Repeated the pipe-into-heredoc verification mistake while checking MSA freshness gates. The actual alert/morning outputs printed, then the final data-status pipe failed with BrokenPipe.
+
+### Error
+```text
+Exception ignored in: <_io.TextIOWrapper name='<stdout>' mode='w' encoding='utf-8'>
+BrokenPipeError: [Errno 32] Broken pipe
+Process exited with code 120.
+```
+
+### Context
+- Bad command shape: `python3 live/cli.py data-status | python3 - <<'PY' ...`
+- The heredoc consumes stdin instead of the pipe.
+- Clean rerun wrote data-status to `/tmp/msa_data_status.json` first and passed.
+
+### Suggested Fix
+Never combine pipe input with `python3 - <<'PY'`; use temp files or `python3 -c`.
+
+### Metadata
+- Reproducible: yes
+- Related Files: projects/market-signal-assistant/live/cli.py
+- See Also: ERR-20260504-PIPE-HEREDOC-JSON
+
+---

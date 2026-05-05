@@ -41,14 +41,14 @@
       "status": "optional_context_only"
     },
     "sec_companyfacts": {
-      "cache_ttl_seconds": 21600,
+      "cache_ttl_seconds": 1800,
       "data_type": "fundamentals",
       "enabled": false,
       "status": "disabled_until_MSA_SEC_USER_AGENT_configured",
       "user_agent_env": "MSA_SEC_USER_AGENT"
     },
     "sec_submissions": {
-      "cache_ttl_seconds": 3600,
+      "cache_ttl_seconds": 1800,
       "data_type": "filings",
       "enabled": false,
       "status": "disabled_until_MSA_SEC_USER_AGENT_configured",
@@ -60,7 +60,7 @@
       "enabled": true
     },
     "treasury_csv": {
-      "cache_ttl_seconds": 21600,
+      "cache_ttl_seconds": 1800,
       "data_type": "macro",
       "enabled": true,
       "status": "enabled_no_key_treasury_yield_curve_csv"
@@ -74,11 +74,11 @@
   "retries": 2,
   "retry_backoff_seconds": 0.25,
   "stale_after_seconds": {
-    "events": 21600,
-    "filings": 21600,
-    "fundamentals": 86400,
-    "macro": 21600,
-    "news": 3600,
+    "events": 1800,
+    "filings": 1800,
+    "fundamentals": 1800,
+    "macro": 1800,
+    "news": 1800,
     "price": 1800,
     "regime": 1800
   },

@@ -57,3 +57,4 @@
 {"ts":"2026-05-04T22:45:00-04:00","automation":"market-signal-assistant","change":"Fixed tradability missing-data semantics: missing exchange/market cap/volume now UNKNOWN, not BLOCKED; legacy matrix no longer blocks UNKNOWN tradability."}
 {"ts":"2026-05-04T22:50:00-04:00","automation":"market-signal-assistant","change":"Refined ticker brief formatter: canonical-state headers, deduped reason concepts, tradability unknown moved to Data note."}
 {"ts":"2026-05-04T22:55:00-04:00","automation":"market-signal-assistant","change":"Refined live alert messaging: observe-only risk-signal wording, canonical state display, grouped holding alerts, and coarser same-symbol/signal_state cooldown dedupe."}
+{"ts":"2026-05-04T23:03:00-04:00","automation":"market-signal-assistant","change":"Added 30-minute freshness guard: alerts and morning briefs refresh scan before emitting, skip stale snapshots, and provider stale-after for enabled research contexts tightened to 1800s."}

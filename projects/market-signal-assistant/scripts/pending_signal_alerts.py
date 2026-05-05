@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import subprocess
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -82,6 +83,30 @@ def latest_snapshots(symbols: list[str]) -> dict[str, dict[str, Any]]:
                 d['state_vector'] = {}
             out[sym] = d
     return out
+
+
+def refresh_scan() -> tuple[bool, str]:
+    proc = subprocess.run(
+        [sys.executable, 'live/cli.py', 'scan'],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+    )
+    if proc.returncode != 0:
+        return False, (proc.stderr or proc.stdout or 'scan refresh failed').strip()
+    try:
+        json.loads(proc.stdout or '[]')
+    except json.JSONDecodeError as exc:
+        return False, f'scan refresh returned invalid JSON: {exc}'
+    return True, ''
+
+
+def is_fresh(observed_at: str, max_age_minutes: int) -> bool:
+    dt = parse_iso(observed_at)
+    if not dt:
+        return False
+    age = (datetime.now(timezone.utc) - dt).total_seconds() / 60
+    return age <= max_age_minutes
 
 
 def _num(value: Any, default: float = 0) -> float:
@@ -236,6 +261,16 @@ def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
 def build_alerts(mark: bool = False) -> str:
     policy = load_json(ROOT / 'config' / 'alert_policy.json', {})
     cooldown = int(policy.get('cooldown_minutes', 240))
+    max_data_age = int(policy.get('max_data_age_minutes', 30))
+    if bool(policy.get('refresh_before_alerts', True)):
+        ok, error = refresh_scan()
+        if not ok:
+            state = load_json(STATE_PATH, {'notices': {}})
+            state['last_checked_at'] = now_iso()
+            state['last_refresh_error'] = error
+            if mark:
+                write_json(STATE_PATH, state)
+            return ''
     # Holding alert dedupe should be coarser than legacy final-state dedupe to avoid
     # repeated C/PG/T-style spam when internal final_state changes but canonical state does not.
     holding_cooldown = int(policy.get('holding_cooldown_minutes', max(60, cooldown)))
@@ -251,6 +286,8 @@ def build_alerts(mark: bool = False) -> str:
         if not row:
             continue
         observed_at = str(row.get('observed_at') or '')
+        if not is_fresh(observed_at, max_data_age):
+            continue
         signal_state = canonical_signal_state(row)
         source = 'holding+watchlist' if sym in holdings and sym in watchlist else ('holding' if sym in holdings else 'watchlist')
         if signal_state in BUY_ALERT_STATES:
@@ -266,6 +303,8 @@ def build_alerts(mark: bool = False) -> str:
         if not row:
             continue
         observed_at = str(row.get('observed_at') or '')
+        if not is_fresh(observed_at, max_data_age):
+            continue
         review = sell_review(row)
         if review['status'] in HOLDING_ALERT_STATUSES and review['signal_state'] in HOLDING_ALERT_STATES:
             key = f"holding-risk:{sym}:{review['signal_state']}"
