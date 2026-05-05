@@ -606,3 +606,22 @@ For this workspace, prefer Python stdlib sqlite inspection unless sqlite3 is con
 
 ### Metadata
 - Source: error
+
+## [ERR-20260505-MSA-MORNING-BRIEF-LIVE-SCAN] morning brief used live scan and showed data unavailable premarket
+
+**Logged**: 2026-05-05T08:38:00-04:00
+**Priority**: medium
+**Status**: fixed
+**Area**: market-signal-assistant
+
+### Summary
+The MSA morning holdings brief said market data was stale/unavailable because it refreshed/reran the live scan path premarket instead of reading the latest usable completed-session snapshots from `state/engine_state.sqlite`.
+
+### Details
+Morning report semantics are previous-close/latest-completed-session. Live scan can produce `DATA_BLOCKED` premarket when provider freshness checks expect actively moving market data. Fix: `cli/monitor_holdings.py --latest-usable` reads the newest non-`DATA_BLOCKED` snapshot per holding, and `cli/morning_holdings_brief.py` uses that mode for holdings/watchlist blocks.
+
+### Suggested Action
+Keep morning-brief code separate from intraday alert code. If morning output says `DATA_UNAVAILABLE`, first verify whether the brief path is accidentally using live scan data instead of stored latest usable snapshots.
+
+### Metadata
+- Source: user_feedback

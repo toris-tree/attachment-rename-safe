@@ -1,11 +1,72 @@
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
+from datetime import datetime, timezone
 from pathlib import Path
+from typing import Any
+
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from common import ENGINE_DB, connect  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 HOLDINGS = ROOT / "holdings" / "holdings.json"
+
+def parse_iso(s: str | None) -> datetime | None:
+    if not s:
+        return None
+    try:
+        return datetime.fromisoformat(s.replace('Z', '+00:00'))
+    except Exception:
+        return None
+
+
+def is_fresh(observed_at: str, max_age_hours: int) -> bool:
+    dt = parse_iso(observed_at)
+    if not dt:
+        return False
+    return (datetime.now(timezone.utc) - dt).total_seconds() <= max_age_hours * 3600
+
+
+def decode_snapshot(row: Any) -> dict:
+    d = dict(row)
+    try:
+        d['state_vector'] = json.loads(d.get('state_vector_json') or '{}')
+    except Exception:
+        d['state_vector'] = {}
+    return d
+
+
+def is_data_unavailable(row: dict) -> bool:
+    sv = row.get('state_vector', {}) or {}
+    final_state = row.get('final_state') or sv.get('final_state')
+    signal_state = sv.get('signal_state') or row.get('signal_state')
+    data_health = sv.get('data_health') or row.get('data_health')
+    return signal_state == 'DATA_BLOCKED' or final_state in {'DATA_BLOCKED', 'TIME_SYNC_BLOCKED'} or data_health in {'STALE', 'MISSING', 'UNKNOWN'}
+
+
+def latest_usable_snapshots(symbols: list[str], max_age_hours: int = 72) -> dict[str, dict]:
+    out: dict[str, dict] = {}
+    with connect(ENGINE_DB) as con:
+        for sym in symbols:
+            rows = con.execute(
+                'SELECT observed_at,symbol,final_state,regime_state,execution_state,state_vector_json,narrative_summary FROM state_snapshots WHERE symbol=? ORDER BY observed_at DESC, id DESC LIMIT 500',
+                (sym,),
+            ).fetchall()
+            for row in rows:
+                snap = decode_snapshot(row)
+                if is_data_unavailable(snap):
+                    continue
+                if not is_fresh(str(snap.get('observed_at') or ''), max_age_hours):
+                    break
+                snap['using_latest_completed_snapshot'] = True
+                out[sym] = snap
+                break
+    return out
+
 
 def run_scan() -> list[dict]:
     p = subprocess.run(
@@ -91,6 +152,7 @@ def sell_review(row: dict) -> dict:
         "regime": regime,
         "execution": execution,
         "reasons": reasons,
+        "observed_at": row.get("observed_at"),
     }
 
 def human(r: dict) -> str:
@@ -102,21 +164,32 @@ def human(r: dict) -> str:
         "DATA_UNAVAILABLE": "Data unavailable",
     }.get(r["status"], r["status"])
 
+    snapshot_note = ""
+    if r.get('observed_at'):
+        snapshot_note = f"\nSnapshot: {r['observed_at']} (latest completed-session snapshot)"
     return (
         f"{r['symbol']}: {label}\n"
         f"State: {r['signal_state']} | Market: {r['regime']} | Execution: {r['execution']}\n"
-        f"Reason: " + "; ".join(r["reasons"][:3]) + "\n"
+        f"Reason: " + "; ".join(r["reasons"][:3]) + snapshot_note + "\n"
         "Observe-only — no action suggested."
     )
 
 def main() -> int:
+    ap = argparse.ArgumentParser(description='Monitor active holdings.')
+    ap.add_argument('--latest-usable', action='store_true', help='use latest non-DATA_BLOCKED stored snapshot instead of running a live scan')
+    ap.add_argument('--max-age-hours', type=int, default=72, help='max age for --latest-usable snapshots')
+    args = ap.parse_args()
+
     holdings = load_holdings()
     if not holdings:
         print("No active holdings tracked.")
         return 0
 
-    rows = run_scan()
-    by_symbol = {r.get("symbol"): r for r in rows}
+    if args.latest_usable:
+        by_symbol = latest_usable_snapshots(holdings, args.max_age_hours)
+    else:
+        rows = run_scan()
+        by_symbol = {r.get("symbol"): r for r in rows}
 
     outputs = []
     for sym in holdings:

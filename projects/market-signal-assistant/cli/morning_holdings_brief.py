@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import subprocess
 import json
 from datetime import datetime
@@ -31,7 +32,7 @@ def refresh_before_brief() -> None:
 
 def run_monitor() -> str:
     p = subprocess.run(
-        ["python3", "cli/monitor_holdings.py"],
+        ["python3", "cli/monitor_holdings.py", "--latest-usable", "--max-age-hours", "96"],
         cwd=ROOT,
         text=True,
         capture_output=True,
@@ -70,21 +71,13 @@ def run_watchlist_block() -> str:
     lines = ["Watchlist not held:"]
     if not tickers:
         return "Watchlist not held:\n- None."
-    p = subprocess.run(
-        ["python3", "live/cli.py", "scan"],
-        cwd=ROOT,
-        text=True,
-        capture_output=True,
-    )
-    if p.returncode != 0:
-        lines.extend(f"- {t}: scan unavailable" for t in tickers)
+    spec = importlib.util.spec_from_file_location("monitor_holdings", ROOT / "cli" / "monitor_holdings.py")
+    if spec is None or spec.loader is None:
+        lines.extend(f"- {t}: latest completed-session snapshot unavailable" for t in tickers)
         return "\n".join(lines)
-    try:
-        rows = json.loads(p.stdout)
-    except json.JSONDecodeError:
-        lines.extend(f"- {t}: scan output invalid" for t in tickers)
-        return "\n".join(lines)
-    by_symbol = {str(r.get("symbol", "")).upper(): r for r in rows if isinstance(r, dict)}
+    monitor = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(monitor)
+    by_symbol = monitor.latest_usable_snapshots(tickers, max_age_hours=96)
     for ticker in tickers:
         row = by_symbol.get(ticker)
         if not row:
@@ -94,7 +87,8 @@ def run_watchlist_block() -> str:
         lines.append(
             f"- {ticker}: {row.get('signal_state', row.get('final_state'))} ({row.get('final_state')}) | "
             f"Market: {sv.get('regime_state')} | Execution: {sv.get('execution_state')} | "
-            f"Confidence: {sv.get('signal_confidence', sv.get('confidence'))}"
+            f"Confidence: {sv.get('signal_confidence', sv.get('confidence'))} | "
+            f"Snapshot: {row.get('observed_at')}"
         )
     return "\n".join(lines)
 
