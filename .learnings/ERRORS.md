@@ -584,3 +584,25 @@ Never combine pipe input with `python3 - <<'PY'`; use temp files or `python3 -c`
 - See Also: ERR-20260504-PIPE-HEREDOC-JSON
 
 ---
+
+## [ERR-20260505-MSA-SQLITE3-PYTEST-MISSING] missing local CLI dependencies
+
+**Logged**: 2026-05-05T07:50:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+While debugging Market Signal Assistant alerts, `sqlite3` and `pytest` were not installed on PATH for this WSL environment.
+
+### Details
+- `sqlite3 state/engine_state.sqlite ...` failed with `sqlite3: command not found`.
+- `pytest -q ...` failed with `pytest: command not found`.
+- `python3 -m pytest ...` failed with `No module named pytest`.
+- Workaround: use Python stdlib `sqlite3`, `py_compile`, and direct assertion execution for the local test module.
+
+### Suggested Action
+For this workspace, prefer Python stdlib sqlite inspection unless sqlite3 is confirmed installed; if project tests matter, add documented test environment setup or install pytest in the project venv.
+
+### Metadata
+- Source: error

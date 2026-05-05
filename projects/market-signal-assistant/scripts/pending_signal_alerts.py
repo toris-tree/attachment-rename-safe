@@ -142,11 +142,11 @@ def sell_review(row: dict[str, Any]) -> dict[str, Any]:
     execution = sv.get('execution_state') or row.get('execution_state')
     data_health = sv.get('data_health') or row.get('data_health')
 
-    if signal_state == 'DATA_BLOCKED' or final_state == 'DATA_BLOCKED' or data_health in {'STALE', 'MISSING', 'UNKNOWN'}:
+    data_unavailable = signal_state == 'DATA_BLOCKED' or final_state == 'DATA_BLOCKED' or data_health in {'STALE', 'MISSING', 'UNKNOWN'}
+    if data_unavailable:
         reasons.append('market data is stale or unavailable')
         severity = 'DATA_UNAVAILABLE'
-
-    if signal_state == 'BLOCKED':
+    elif signal_state == 'BLOCKED':
         reasons.append('signal is blocked by hard risk checks')
         severity = 'REVIEW'
     elif signal_state == 'SUPPRESSED':
@@ -156,11 +156,11 @@ def sell_review(row: dict[str, Any]) -> dict[str, Any]:
         reasons.append('signal weakening')
         severity = 'REVIEW'
 
-    if final_state in {'WATCH', 'GOLDEN_EXHAUSTED', 'GOLDEN_ENTRY_BLOCKED'} and 'signal weakening' not in reasons:
+    if not data_unavailable and final_state in {'WATCH', 'GOLDEN_EXHAUSTED', 'GOLDEN_ENTRY_BLOCKED'} and 'signal weakening' not in reasons:
         reasons.append('signal weakening')
         severity = 'REVIEW'
 
-    if price.get('trend_state') == 'BELOW_20MA':
+    if not data_unavailable and price.get('trend_state') == 'BELOW_20MA':
         reasons.append('price lost short-term trend')
         severity = 'REVIEW'
 
@@ -223,14 +223,14 @@ def format_buy(row: dict[str, Any], source: str) -> str:
 
 
 def summarize_reason(reasons: list[str]) -> str:
+    if 'market data is stale or unavailable' in reasons:
+        return 'Market data is stale or unavailable.'
     if 'price lost short-term trend' in reasons and 'signal weakening' in reasons:
         return 'Signal weakened and price lost short-term trend.'
     if 'signal is blocked by hard risk checks' in reasons:
         return 'Signal is blocked by hard risk checks.'
     if 'valid setup is suppressed by macro/regime/event context' in reasons:
         return 'Signal is valid but suppressed by current conditions.'
-    if 'market data is stale or unavailable' in reasons:
-        return 'Market data is stale or unavailable.'
     if 'signal weakening' in reasons:
         return 'Signal weakening.'
     return '; '.join(reasons[:2]).capitalize() + '.'
@@ -243,17 +243,23 @@ def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
 
     regimes = sorted({str(r.get('regime')) for r in reviews if r.get('regime')})
     lines = ['Market Signal Assistant — Alert', '']
+    state_labels = {'DATA_BLOCKED': 'DATA_UNAVAILABLE'}
     for state in ['BLOCKED', 'SUPPRESSED', 'WATCHLIST', 'DATA_BLOCKED']:
         rows = by_state.get(state) or []
         if not rows:
             continue
-        lines.append(f'{state}:')
+        lines.append(f"{state_labels.get(state, state)}:")
         for r in rows:
             lines.append(f"- {r['symbol']}: {summarize_reason(r['reasons'])}")
         lines.append('')
     if regimes:
         ctx = ', '.join(regimes)
-        lines.extend(['Context:', f'Signals weakening in {ctx}; no action suggested.', ''])
+        all_data_unavailable = all(r.get('signal_state') == 'DATA_BLOCKED' for r in reviews)
+        if all_data_unavailable:
+            context = f'Market data is stale or unavailable in {ctx}; no action suggested.'
+        else:
+            context = f'Signals weakening or blocked in {ctx}; no action suggested.'
+        lines.extend(['Context:', context, ''])
     lines.append('→ Monitor holdings; no action suggested.')
     return '\n'.join(lines).strip()
 
