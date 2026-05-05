@@ -29,7 +29,7 @@ export ALPHA_VANTAGE_API_KEY="..."
 export FINNHUB_API_KEY="..."
 ```
 
-SEC should use a real contact user agent:
+SEC should use a real contact user agent. MSA supports either `MSA_SEC_USER_AGENT` or a non-secret `user_agent` value in `config/data_providers.json` so cron jobs work without shell exports.
 
 ```bash
 export MSA_SEC_USER_AGENT="MarketSignalAssistant contact@example.com"
@@ -60,7 +60,7 @@ Yahoo, Stooq, and GDELT are free/public endpoints and can change or rate-limit. 
 
 ## Research-context additions
 
-- SEC filings context is implemented through `sec_submissions` and official EDGAR filing text classification, but remains disabled until `MSA_SEC_USER_AGENT` is set. It classifies recent 8-K/10-Q/10-K text for earnings, guidance, dilution/offering, merger, bankruptcy, and auditor-change flags.
+- SEC filings context is implemented through `sec_submissions` and official EDGAR filing text classification. It is enabled with a SEC-compliant contact User-Agent in `config/data_providers.json` and classifies recent 8-K/10-Q/10-K text for earnings, guidance, dilution/offering, merger, bankruptcy, and auditor-change flags.
 - Treasury yield-curve context uses the no-key Treasury daily rates CSV for 3M, 2Y, 10Y, and 30Y. It adds curve inversion/rate-stress flags to macro context.
 - VIX term structure uses Yahoo chart symbols `^VIX9D`, `^VIX`, and `^VIX3M` when available.
 - Earnings/corporate-action risk uses Yahoo chart events for earnings, splits, and dividends. Earnings within the configured block window and split events block golden setups; dividends are warnings.

@@ -44,14 +44,16 @@
       "cache_ttl_seconds": 1800,
       "data_type": "fundamentals",
       "enabled": false,
-      "status": "disabled_until_MSA_SEC_USER_AGENT_configured",
+      "status": "available_when_fundamentals_needed",
+      "user_agent": "MarketSignalAssistant/0.1 observe-only contact=tori.oc2660@gmail.com",
       "user_agent_env": "MSA_SEC_USER_AGENT"
     },
     "sec_submissions": {
       "cache_ttl_seconds": 1800,
       "data_type": "filings",
-      "enabled": false,
-      "status": "disabled_until_MSA_SEC_USER_AGENT_configured",
+      "enabled": true,
+      "status": "enabled_official_sec_filings",
+      "user_agent": "MarketSignalAssistant/0.1 observe-only contact=tori.oc2660@gmail.com",
       "user_agent_env": "MSA_SEC_USER_AGENT"
     },
     "stooq": {

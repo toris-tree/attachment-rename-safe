@@ -92,7 +92,7 @@ class ProviderConfig:
         ua_env = p.get("user_agent_env")
         if key_env and not os.environ.get(key_env):
             return False
-        if ua_env and not os.environ.get(ua_env):
+        if ua_env and not (os.environ.get(ua_env) or p.get("user_agent")):
             return False
         return True
 
@@ -108,8 +108,9 @@ class ProviderConfig:
         return int(self.stale_after_seconds.get(dt, self.ttl(name))) if dt else self.ttl(name)
 
     def user_agent(self, name: str) -> str:
-        env_name = self.provider(name).get("user_agent_env")
-        return os.environ.get(env_name or "") or "MarketSignalAssistant/0.1 observe-only contact=unset"
+        p = self.provider(name)
+        env_name = p.get("user_agent_env")
+        return os.environ.get(env_name or "") or str(p.get("user_agent") or "MarketSignalAssistant/0.1 observe-only contact=unset")
 
     def api_key(self, name: str) -> str | None:
         env_name = self.provider(name).get("api_key_env")
