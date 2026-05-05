@@ -249,8 +249,12 @@ def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
         if not rows:
             continue
         lines.append(f"{state_labels.get(state, state)}:")
-        for r in rows:
-            lines.append(f"- {r['symbol']}: {summarize_reason(r['reasons'])}")
+        if state == 'DATA_BLOCKED' and len(rows) > 3:
+            symbols = ', '.join(str(r['symbol']) for r in rows)
+            lines.append(f"- {len(rows)} holdings affected ({symbols}): Market data is stale or unavailable.")
+        else:
+            for r in rows:
+                lines.append(f"- {r['symbol']}: {summarize_reason(r['reasons'])}")
         lines.append('')
     if regimes:
         ctx = ', '.join(regimes)
