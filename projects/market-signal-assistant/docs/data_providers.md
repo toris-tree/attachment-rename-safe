@@ -67,3 +67,15 @@ Yahoo, Stooq, and GDELT are free/public endpoints and can change or rate-limit. 
 - Provider health is tracked in `state/provider_health.json` and included in provider consensus. Repeated provider failures degrade provider health and can set provider conflict.
 
 All additions remain observe-only and fail-closed. Missing/stale provider data becomes `DATA_BLOCKED`/unavailable context rather than a false clean signal.
+
+## Canonical signal policy
+
+MSA now emits a canonical `signal_state` beside the legacy detailed `final_state`:
+
+1. `DATA_BLOCKED` — stale/missing critical provider data.
+2. `BLOCKED` — hard blockers such as imminent earnings, SEC dilution/offering/severe event flags, corporate-action uncertainty, severe provider conflict, or rate stress combined with negative event/news risk.
+3. `SUPPRESSED` — valid setup but hostile context, such as rate stress plus weak SPY/QQQ, VIX term-structure stress, weak news confirmation, or degraded provider health.
+4. `WATCHLIST` — interesting but incomplete confirmation.
+5. `ACTIONABLE` — price, regime, event, execution, and data checks align.
+
+Macro is a modifier, not a dictator. `RATE_STRESS` alone downgrades confidence; it suppresses only when combined with weak benchmarks and blocks only when combined with negative event/news risk.

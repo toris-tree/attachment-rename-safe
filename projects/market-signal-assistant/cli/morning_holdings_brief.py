@@ -74,8 +74,9 @@ def run_watchlist_block() -> str:
             continue
         sv = row.get("state_vector", {}) if isinstance(row.get("state_vector"), dict) else {}
         lines.append(
-            f"- {ticker}: {row.get('final_state')} | Market: {sv.get('regime_state')} | "
-            f"Execution: {sv.get('execution_state')} | Confidence: {sv.get('confidence')}"
+            f"- {ticker}: {row.get('signal_state', row.get('final_state'))} ({row.get('final_state')}) | "
+            f"Market: {sv.get('regime_state')} | Execution: {sv.get('execution_state')} | "
+            f"Confidence: {sv.get('signal_confidence', sv.get('confidence'))}"
         )
     return "\n".join(lines)
 

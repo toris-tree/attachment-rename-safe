@@ -20,6 +20,7 @@ from live.news_context import compute_news_context
 from live.polymarket_context import compute_polymarket_context
 from live.price_context import compute_price_context, fetch_candles
 from live.regime_governor import classify_regime
+from live.signal_policy import classify_signal_state
 from live.sector_context import compute_sector_context
 from live.state_machine import build_state_vector
 from live.state_resolver import resolve_state
@@ -71,17 +72,20 @@ def scan_symbol(symbol: str) -> dict[str, Any]:
     vector = apply_truth_decay(vector)
     resolved = resolve_state(vector)
     final_state = resolved["final_state"]
+    policy = classify_signal_state(vector, final_state, bool(resolved["actionable"]))
+    vector.update(policy)
+    resolved_actionable = bool(resolved["actionable"] and policy["signal_state"] == "ACTIONABLE")
     vector["final_state"] = final_state
-    vector["actionable"] = resolved["actionable"]
+    vector["actionable"] = resolved_actionable
     vector["matched_rule"] = resolved["matched_rule"]
     vector["previous_final_state"] = resolved.get("previous_final_state")
-    vector["narrative_summary"] = f"{symbol}: {final_state}. Setup={vector.get('setup_state')}; Regime={vector.get('regime_state')}; Execution={vector.get('execution_state')}; Data={vector.get('data_health')}"
+    vector["narrative_summary"] = f"{symbol}: {policy['signal_state']} ({final_state}). Setup={vector.get('setup_state')}; Regime={vector.get('regime_state')}; Execution={vector.get('execution_state')}; Data={vector.get('data_health')}"
     write_snapshot(vector, resolved)
     signal_id = None
     if final_state in {"ACTIONABLE_GOLDEN", "GOLDEN_ENTRY_BLOCKED", "GOLDEN_SUPPRESSED", "GOLDEN_EXHAUSTED", "CONFIRMED", "TRIGGERED"}:
         signal_id = write_signal(vector)
     alert = record_alert_if_needed(signal_id, vector, resolved)
-    return {"symbol": symbol, "final_state": final_state, "actionable": resolved["actionable"], "matched_rule": resolved["matched_rule"], "narrative_summary": vector["narrative_summary"], "why_now": vector.get("why_now"), "why_not": vector.get("why_not"), "blockers": vector.get("blockers"), "state_vector": vector, "alert": alert}
+    return {"symbol": symbol, "signal_state": policy["signal_state"], "final_state": final_state, "actionable": resolved_actionable, "matched_rule": resolved["matched_rule"], "narrative_summary": vector["narrative_summary"], "why_now": vector.get("why_now"), "why_not": vector.get("why_not"), "blockers": vector.get("blockers"), "signal_policy_reasons": policy.get("signal_policy_reasons"), "state_vector": vector, "alert": alert}
 
 
 def write_snapshot(vector: dict[str, Any], resolved: dict[str, Any]) -> None:

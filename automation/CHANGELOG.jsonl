@@ -50,3 +50,4 @@
 {"ts": "2026-05-05T01:08:06.153822+00:00", "action": "register", "candidate_id": "market-signal-signal-router", "status": "supplemental", "forced": false}
 {"ts":"2026-05-04T21:52:00-04:00","automation":"market-signal-assistant","change":"Implemented fail-closed real provider layer for MSA: Yahoo/Stooq price candles, GDELT news context, macro proxies, provider cache/status; observe-only unchanged."}
 {"ts":"2026-05-04T22:12:00-04:00","automation":"market-signal-assistant","change":"Added research contexts: SEC filing classifier, Treasury curve, VIX term structure, earnings/corporate-action blockers, provider health scoring; observe-only unchanged."}
+{"ts":"2026-05-04T22:22:00-04:00","automation":"market-signal-assistant","change":"Added canonical signal_state policy hierarchy: DATA_BLOCKED, BLOCKED, SUPPRESSED, WATCHLIST, ACTIONABLE; macro acts as modifier not binary override."}
