@@ -288,3 +288,26 @@ Only use `TRADABILITY_BLOCKED` for confirmed bad tradability. Treat missing exch
 - Tags: msa, tradability, missing-data, fail-closed
 
 ---
+
+## [LRN-20260504-BRIEF-NOISE] correction
+
+**Logged**: 2026-05-04T22:50:00-04:00
+**Priority**: medium
+**Status**: applied
+**Area**: UX
+
+### Summary
+MSA briefs should separate data uncertainty from decision reasons and avoid legacy-state noise.
+
+### Details
+Sam clarified that `Tradability Unknown` should not appear in Reasons; it belongs under `Data note`. Briefs should deduplicate equivalent reason meanings and should not show confusing labels like `BLOCKED (TRIGGERED)`.
+
+### Suggested Action
+Use canonical `signal_state` as the header, map raw reason keys/codes to one human phrase per concept, and keep metadata/data-quality caveats in a dedicated `Data note` section.
+
+### Metadata
+- Source: user_feedback
+- Related Files: projects/market-signal-assistant/live/brief_formatter.py
+- Tags: msa, ux, brief-formatting, signal-reasons
+
+---
