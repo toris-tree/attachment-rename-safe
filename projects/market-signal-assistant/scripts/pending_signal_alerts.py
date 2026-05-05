@@ -64,7 +64,24 @@ def load_active_holdings() -> list[str]:
     return out
 
 
-def latest_snapshots(symbols: list[str]) -> dict[str, dict[str, Any]]:
+def _decode_snapshot(row: Any) -> dict[str, Any]:
+    d = dict(row)
+    try:
+        d['state_vector'] = json.loads(d.get('state_vector_json') or '{}')
+    except Exception:
+        d['state_vector'] = {}
+    return d
+
+
+def _is_data_unavailable_snapshot(row: dict[str, Any]) -> bool:
+    sv = row.get('state_vector', {}) or {}
+    final_state = row.get('final_state') or sv.get('final_state')
+    signal_state = sv.get('signal_state') or row.get('signal_state')
+    data_health = sv.get('data_health') or row.get('data_health')
+    return signal_state == 'DATA_BLOCKED' or final_state in {'DATA_BLOCKED', 'TIME_SYNC_BLOCKED'} or data_health in {'STALE', 'MISSING', 'UNKNOWN'}
+
+
+def latest_snapshots(symbols: list[str], fallback_max_age_minutes: int | None = None) -> dict[str, dict[str, Any]]:
     if not symbols:
         return {}
     out: dict[str, dict[str, Any]] = {}
@@ -76,12 +93,24 @@ def latest_snapshots(symbols: list[str]) -> dict[str, dict[str, Any]]:
             ).fetchone()
             if not row:
                 continue
-            d = dict(row)
-            try:
-                d['state_vector'] = json.loads(d.get('state_vector_json') or '{}')
-            except Exception:
-                d['state_vector'] = {}
-            out[sym] = d
+            latest = _decode_snapshot(row)
+            selected = latest
+            if fallback_max_age_minutes and _is_data_unavailable_snapshot(latest):
+                candidates = con.execute(
+                    'SELECT observed_at,symbol,final_state,regime_state,execution_state,state_vector_json,narrative_summary FROM state_snapshots WHERE symbol=? ORDER BY observed_at DESC, id DESC LIMIT 200',
+                    (sym,),
+                ).fetchall()
+                for candidate_row in candidates:
+                    candidate = _decode_snapshot(candidate_row)
+                    if _is_data_unavailable_snapshot(candidate):
+                        continue
+                    if not is_fresh(str(candidate.get('observed_at') or ''), fallback_max_age_minutes):
+                        break
+                    candidate['fallback_from_data_unavailable'] = True
+                    candidate['latest_observed_at'] = latest.get('observed_at')
+                    selected = candidate
+                    break
+            out[sym] = selected
     return out
 
 
@@ -186,6 +215,9 @@ def sell_review(row: dict[str, Any]) -> dict[str, Any]:
         'regime': regime,
         'execution': execution,
         'reasons': sorted(set(reasons), key=reasons.index),
+        'observed_at': row.get('observed_at'),
+        'fallback_from_data_unavailable': bool(row.get('fallback_from_data_unavailable')),
+        'latest_observed_at': row.get('latest_observed_at'),
     }
 
 
@@ -222,6 +254,13 @@ def format_buy(row: dict[str, Any], source: str) -> str:
     return '\n'.join(bits)
 
 
+def _display_time(iso: Any) -> str:
+    dt = parse_iso(str(iso) if iso else None)
+    if not dt:
+        return 'previous snapshot'
+    return dt.strftime('%H:%MZ')
+
+
 def summarize_reason(reasons: list[str]) -> str:
     if 'market data is stale or unavailable' in reasons:
         return 'Market data is stale or unavailable.'
@@ -254,7 +293,10 @@ def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
             lines.append(f"- {len(rows)} holdings affected ({symbols}): Market data is stale or unavailable.")
         else:
             for r in rows:
-                lines.append(f"- {r['symbol']}: {summarize_reason(r['reasons'])}")
+                suffix = ''
+                if r.get('fallback_from_data_unavailable'):
+                    suffix = f" (using last usable snapshot from {_display_time(r.get('observed_at'))})"
+                lines.append(f"- {r['symbol']}: {summarize_reason(r['reasons'])}{suffix}")
         lines.append('')
     if regimes:
         ctx = ', '.join(regimes)
@@ -272,6 +314,7 @@ def build_alerts(mark: bool = False) -> str:
     policy = load_json(ROOT / 'config' / 'alert_policy.json', {})
     cooldown = int(policy.get('cooldown_minutes', 240))
     max_data_age = int(policy.get('max_data_age_minutes', 30))
+    fallback_max_age = int(policy.get('fallback_snapshot_max_age_minutes', 240))
     if bool(policy.get('refresh_before_alerts', True)):
         ok, error = refresh_scan()
         if not ok:
@@ -287,16 +330,17 @@ def build_alerts(mark: bool = False) -> str:
     watchlist = load_watchlist()
     holdings = load_active_holdings()
     universe = sorted(set(watchlist) | set(holdings))
-    snapshots = latest_snapshots(universe)
+    latest_by_symbol = latest_snapshots(universe)
+    holding_snapshots = latest_snapshots(holdings, fallback_max_age)
     state = load_json(STATE_PATH, {'notices': {}})
     messages: list[str] = []
 
     for sym in universe:
-        row = snapshots.get(sym)
+        row = latest_by_symbol.get(sym)
         if not row:
             continue
         observed_at = str(row.get('observed_at') or '')
-        if not is_fresh(observed_at, max_data_age):
+        if not (is_fresh(observed_at, max_data_age) or row.get('fallback_from_data_unavailable')):
             continue
         signal_state = canonical_signal_state(row)
         source = 'holding+watchlist' if sym in holdings and sym in watchlist else ('holding' if sym in holdings else 'watchlist')
@@ -309,11 +353,11 @@ def build_alerts(mark: bool = False) -> str:
 
     holding_reviews: list[dict[str, Any]] = []
     for sym in holdings:
-        row = snapshots.get(sym)
+        row = holding_snapshots.get(sym)
         if not row:
             continue
         observed_at = str(row.get('observed_at') or '')
-        if not is_fresh(observed_at, max_data_age):
+        if not (is_fresh(observed_at, max_data_age) or row.get('fallback_from_data_unavailable')):
             continue
         review = sell_review(row)
         if review['status'] in HOLDING_ALERT_STATUSES and review['signal_state'] in HOLDING_ALERT_STATES:
