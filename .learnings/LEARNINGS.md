@@ -242,3 +242,26 @@ When a Telegram group mention is not reaching Tori, check gateway journal logs f
 - Tags: telegram, group-id, openclaw
 
 ---
+
+## [LRN-20260504-TRADABILITY-STATUS] correction
+
+**Logged**: 2026-05-04T22:27:00-04:00
+**Priority**: high
+**Status**: applied
+**Area**: backend
+
+### Summary
+MSA top-level `state_vector.tradability_status` must be sourced from `contexts.tradability.status`, not hardcoded.
+
+### Details
+Sam caught a contradiction where top-level `tradability_status` could say `TRADABLE` while the nested tradability context said `BLOCKED`. This risks downstream resolver/brief/alert code treating blocked symbols as tradable.
+
+### Suggested Action
+Keep derived top-level state fields synchronized with canonical context fields, and add verification assertions when touching state-vector code.
+
+### Metadata
+- Source: user_feedback
+- Related Files: projects/market-signal-assistant/live/state_machine.py
+- Tags: msa, signal-policy, state-vector, consistency
+
+---

@@ -31,6 +31,7 @@ def build_state_vector(symbol: str, contexts: dict[str, Any], previous_final_sta
     time_sync = contexts.get("time_sync", {})
     event = contexts.get("event", {})
     macro = contexts.get("macro", {})
+    tradability = contexts.get("tradability", {})
 
     trend_state = price.get("trend_state")
     volume_zscore = float(price.get("volume_zscore") or 0.0)
@@ -42,6 +43,7 @@ def build_state_vector(symbol: str, contexts: dict[str, Any], previous_final_sta
     risk_state = regime.get("risk_state", "NORMAL")
     data_status = data_health.get("status", "UNKNOWN")
     time_status = time_sync.get("status", "UNKNOWN")
+    tradability_status = tradability.get("status", "UNKNOWN") if isinstance(tradability, dict) else "UNKNOWN"
 
     why_now: list[str] = []
     why_not: list[str] = []
@@ -134,7 +136,7 @@ def build_state_vector(symbol: str, contexts: dict[str, Any], previous_final_sta
         "execution_state": execution_state,
         "risk_state": risk_state,
         "alert_state": "CANDIDATE",
-        "tradability_status": "TRADABLE",
+        "tradability_status": tradability_status,
         "data_health": data_status,
         "data_fidelity_score": data_health.get("data_fidelity_score", 0.0),
         "time_sync_status": time_status,
