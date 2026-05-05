@@ -3,18 +3,29 @@ from __future__ import annotations
 
 import argparse
 import json
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTBOX = ROOT / 'data' / 'extreme-golden' / 'alerts_outbox.jsonl'
 RUNTIME = Path('/home/tori/.openclaw/workspace/runtime/local/msa-extreme-golden-alerts')
 STATE_PATH = RUNTIME / 'state.json'
+MARKET_TZ = ZoneInfo('America/New_York')
+REGULAR_MARKET_OPEN = time(9, 30)
+REGULAR_MARKET_CLOSE = time(16, 0)
 
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
+
+
+def is_regular_market_hours(now: datetime | None = None) -> bool:
+    local = (now or datetime.now(MARKET_TZ)).astimezone(MARKET_TZ)
+    if local.weekday() >= 5:
+        return False
+    return REGULAR_MARKET_OPEN <= local.time() < REGULAR_MARKET_CLOSE
 
 
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -59,6 +70,12 @@ def alert_key(row: dict[str, Any], idx: int) -> str:
 
 def build_alerts(mark: bool = False, limit: int = 5) -> str:
     state = load_json(STATE_PATH, {'sent_keys': []})
+    if not is_regular_market_hours():
+        state['last_checked_at'] = now_iso()
+        state['market_hours_only'] = True
+        if mark:
+            write_json(STATE_PATH, state)
+        return ''
     sent = set(state.get('sent_keys', []))
     rows = read_jsonl(OUTBOX)
     pending: list[tuple[str, dict[str, Any]]] = []

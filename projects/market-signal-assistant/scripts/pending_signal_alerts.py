@@ -4,9 +4,10 @@ from __future__ import annotations
 import argparse
 import json
 import subprocess
-from datetime import datetime, timezone
+from datetime import datetime, time, timezone
 from pathlib import Path
 from typing import Any
+from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = Path('/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts')
@@ -17,12 +18,24 @@ sys.path.insert(0, str(ROOT))
 from common import ENGINE_DB, connect  # noqa: E402
 
 BUY_ALERT_STATES = {'ACTIONABLE'}
-HOLDING_ALERT_STATES = {'BLOCKED', 'SUPPRESSED', 'WATCHLIST', 'DATA_BLOCKED'}
-HOLDING_ALERT_STATUSES = {'REVIEW', 'EXIT_BIAS', 'DATA_UNAVAILABLE'}
+HOLDING_ALERT_STATES = {'MATERIAL_EVENT', 'BLOCKED', 'SUPPRESSED', 'WATCHLIST', 'DATA_BLOCKED'}
+HOLDING_ALERT_STATUSES = {'MATERIAL_EVENT', 'REVIEW', 'EXIT_BIAS', 'DATA_UNAVAILABLE'}
+MARKET_TZ = ZoneInfo('America/New_York')
+REGULAR_MARKET_OPEN = time(9, 30)
+REGULAR_MARKET_CLOSE = time(16, 0)
+HARD_SEC_FLAGS = {'dilution', 'offering', 'merger', 'bankruptcy', 'auditor_change'}
+HARD_EVENT_BLOCKERS = {'earnings_within_block_window', 'recent_split_or_split_event', 'corporate_action_uncertain'}
 
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
+
+
+def is_regular_market_hours(now: datetime | None = None) -> bool:
+    local = (now or datetime.now(MARKET_TZ)).astimezone(MARKET_TZ)
+    if local.weekday() >= 5:
+        return False
+    return REGULAR_MARKET_OPEN <= local.time() < REGULAR_MARKET_CLOSE
 
 
 def parse_iso(s: str | None) -> datetime | None:
@@ -221,6 +234,44 @@ def sell_review(row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def material_event_review(row: dict[str, Any]) -> dict[str, Any] | None:
+    sv = row.get('state_vector', {}) or {}
+    contexts = sv.get('contexts', {}) if isinstance(sv.get('contexts'), dict) else {}
+    event = contexts.get('event', {}) if isinstance(contexts.get('event'), dict) else {}
+    news = contexts.get('news', {}) if isinstance(contexts.get('news'), dict) else {}
+    sec = event.get('sec', {}) if isinstance(event.get('sec'), dict) else {}
+
+    reasons: list[str] = []
+    event_blockers = {str(x) for x in event.get('blockers', []) or []}
+    sec_flags = {str(x) for x in sec.get('event_flags', []) or []}
+    hard_event_hits = sorted(event_blockers & HARD_EVENT_BLOCKERS)
+    hard_sec_hits = sorted(sec_flags & HARD_SEC_FLAGS)
+    if hard_event_hits:
+        reasons.append('hard event risk: ' + ', '.join(hard_event_hits))
+    if hard_sec_hits:
+        reasons.append('SEC/material filing risk: ' + ', '.join(hard_sec_hits))
+    if news.get('binary_event_risk') is True:
+        terms = [str(x) for x in news.get('event_terms', []) or []]
+        suffix = f": {', '.join(terms[:4])}" if terms else ''
+        reasons.append('material news/event risk detected' + suffix)
+
+    if not reasons:
+        return None
+
+    signature = '|'.join(reasons)
+    return {
+        'symbol': row['symbol'],
+        'status': 'MATERIAL_EVENT',
+        'signal_state': 'MATERIAL_EVENT',
+        'final_state': row.get('final_state') or sv.get('final_state'),
+        'regime': sv.get('regime_state') or row.get('regime_state'),
+        'execution': sv.get('execution_state') or row.get('execution_state'),
+        'reasons': reasons,
+        'observed_at': row.get('observed_at'),
+        'material_event_signature': signature,
+    }
+
+
 def should_notify(state: dict[str, Any], key: str, observed_at: str, cooldown_minutes: int) -> bool:
     notices = state.setdefault('notices', {})
     prior = notices.get(key, {})
@@ -262,6 +313,8 @@ def _display_time(iso: Any) -> str:
 
 
 def summarize_reason(reasons: list[str]) -> str:
+    if any(str(r).startswith(('material news/event risk detected', 'SEC/material filing risk', 'hard event risk')) for r in reasons):
+        return '; '.join(reasons[:2]).capitalize() + '.'
     if 'market data is stale or unavailable' in reasons:
         return 'Market data is stale or unavailable.'
     if 'price lost short-term trend' in reasons and 'signal weakening' in reasons:
@@ -283,7 +336,7 @@ def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
     regimes = sorted({str(r.get('regime')) for r in reviews if r.get('regime')})
     lines = ['Market Signal Assistant — Alert', '']
     state_labels = {'DATA_BLOCKED': 'DATA_UNAVAILABLE'}
-    for state in ['BLOCKED', 'SUPPRESSED', 'WATCHLIST', 'DATA_BLOCKED']:
+    for state in ['MATERIAL_EVENT', 'BLOCKED', 'SUPPRESSED', 'WATCHLIST', 'DATA_BLOCKED']:
         rows = by_state.get(state) or []
         if not rows:
             continue
@@ -303,6 +356,8 @@ def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
         all_data_unavailable = all(r.get('signal_state') == 'DATA_BLOCKED' for r in reviews)
         if all_data_unavailable:
             context = f'Market data is stale or unavailable in {ctx}; no action suggested.'
+        elif any(r.get('signal_state') == 'MATERIAL_EVENT' for r in reviews):
+            context = f'Material event/news risk detected in {ctx}; review manually. No trade was placed.'
         else:
             context = f'Signals weakening or blocked in {ctx}; no action suggested.'
         lines.extend(['Context:', context, ''])
@@ -327,29 +382,32 @@ def build_alerts(mark: bool = False) -> str:
     # Holding alert dedupe should be coarser than legacy final-state dedupe to avoid
     # repeated C/PG/T-style spam when internal final_state changes but canonical state does not.
     holding_cooldown = int(policy.get('holding_cooldown_minutes', max(60, cooldown)))
+    material_event_cooldown = int(policy.get('material_event_cooldown_minutes', max(60, cooldown)))
     watchlist = load_watchlist()
     holdings = load_active_holdings()
     universe = sorted(set(watchlist) | set(holdings))
     latest_by_symbol = latest_snapshots(universe)
-    holding_snapshots = latest_snapshots(holdings, fallback_max_age)
+    market_open = is_regular_market_hours()
+    holding_snapshots = latest_snapshots(holdings, fallback_max_age) if market_open else latest_by_symbol
     state = load_json(STATE_PATH, {'notices': {}})
     messages: list[str] = []
 
-    for sym in universe:
-        row = latest_by_symbol.get(sym)
-        if not row:
-            continue
-        observed_at = str(row.get('observed_at') or '')
-        if not (is_fresh(observed_at, max_data_age) or row.get('fallback_from_data_unavailable')):
-            continue
-        signal_state = canonical_signal_state(row)
-        source = 'holding+watchlist' if sym in holdings and sym in watchlist else ('holding' if sym in holdings else 'watchlist')
-        if signal_state in BUY_ALERT_STATES:
-            key = f'buy:{sym}:{signal_state}'
-            if should_notify(state, key, observed_at, cooldown):
-                messages.append(format_buy(row, source))
-                if mark:
-                    mark_notified(state, key, observed_at)
+    if market_open:
+        for sym in universe:
+            row = latest_by_symbol.get(sym)
+            if not row:
+                continue
+            observed_at = str(row.get('observed_at') or '')
+            if not is_fresh(observed_at, max_data_age):
+                continue
+            signal_state = canonical_signal_state(row)
+            source = 'holding+watchlist' if sym in holdings and sym in watchlist else ('holding' if sym in holdings else 'watchlist')
+            if signal_state in BUY_ALERT_STATES:
+                key = f'buy:{sym}:{signal_state}'
+                if should_notify(state, key, observed_at, cooldown):
+                    messages.append(format_buy(row, source))
+                    if mark:
+                        mark_notified(state, key, observed_at)
 
     holding_reviews: list[dict[str, Any]] = []
     for sym in holdings:
@@ -357,12 +415,22 @@ def build_alerts(mark: bool = False) -> str:
         if not row:
             continue
         observed_at = str(row.get('observed_at') or '')
-        if not (is_fresh(observed_at, max_data_age) or row.get('fallback_from_data_unavailable')):
-            continue
-        review = sell_review(row)
-        if review['status'] in HOLDING_ALERT_STATUSES and review['signal_state'] in HOLDING_ALERT_STATES:
+        if market_open:
+            if not (is_fresh(observed_at, max_data_age) or row.get('fallback_from_data_unavailable')):
+                continue
+            review = sell_review(row)
             key = f"holding-risk:{sym}:{review['signal_state']}"
-            if should_notify(state, key, observed_at, holding_cooldown):
+            cooldown_for_review = holding_cooldown
+        else:
+            if not is_fresh(observed_at, max_data_age):
+                continue
+            review = material_event_review(row)
+            if not review:
+                continue
+            key = f"material-event:{sym}:{review.get('material_event_signature', '')}"
+            cooldown_for_review = material_event_cooldown
+        if review['status'] in HOLDING_ALERT_STATUSES and review['signal_state'] in HOLDING_ALERT_STATES:
+            if should_notify(state, key, observed_at, cooldown_for_review):
                 holding_reviews.append(review)
                 if mark:
                     mark_notified(state, key, observed_at)

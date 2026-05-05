@@ -1,4 +1,13 @@
-from scripts.pending_signal_alerts import format_grouped_holding_alert, sell_review, summarize_reason
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+from scripts.pending_signal_alerts import (
+    format_grouped_holding_alert,
+    is_regular_market_hours,
+    material_event_review,
+    sell_review,
+    summarize_reason,
+)
 
 
 def test_data_unavailable_takes_priority_over_blocked_copy():
@@ -61,3 +70,51 @@ def test_many_data_unavailable_rows_are_collapsed():
 
     assert '- 4 holdings affected (AMZN, C, GOOGL, NVDA): Market data is stale or unavailable.' in msg
     assert '- AMZN: Market data is stale or unavailable.' not in msg
+
+
+def test_regular_market_hours_gate():
+    tz = ZoneInfo('America/New_York')
+    assert is_regular_market_hours(datetime(2026, 5, 5, 9, 30, tzinfo=tz)) is True
+    assert is_regular_market_hours(datetime(2026, 5, 5, 16, 0, tzinfo=tz)) is False
+    assert is_regular_market_hours(datetime(2026, 5, 9, 10, 0, tzinfo=tz)) is False
+
+
+def test_material_event_review_for_off_hours_news():
+    review = material_event_review({
+        'symbol': 'NVDA',
+        'observed_at': '2026-05-05T12:00:00Z',
+        'final_state': 'DATA_BLOCKED',
+        'regime_state': 'RISK_ON',
+        'execution_state': 'ENTRY_BLOCKED',
+        'state_vector': {
+            'regime_state': 'RISK_ON',
+            'execution_state': 'ENTRY_BLOCKED',
+            'contexts': {
+                'event': {'blockers': []},
+                'news': {'binary_event_risk': True, 'event_terms': ['earnings']},
+            },
+        },
+    })
+
+    assert review is not None
+    assert review['status'] == 'MATERIAL_EVENT'
+    assert review['signal_state'] == 'MATERIAL_EVENT'
+    assert review['reasons'] == ['material news/event risk detected: earnings']
+
+
+def test_material_event_group_context():
+    msg = format_grouped_holding_alert([
+        {
+            'symbol': 'NVDA',
+            'status': 'MATERIAL_EVENT',
+            'signal_state': 'MATERIAL_EVENT',
+            'final_state': 'DATA_BLOCKED',
+            'regime': 'RISK_ON',
+            'execution': 'ENTRY_BLOCKED',
+            'reasons': ['material news/event risk detected: earnings'],
+        }
+    ])
+
+    assert 'MATERIAL_EVENT:' in msg
+    assert '- NVDA: Material news/event risk detected: earnings.' in msg
+    assert 'Material event/news risk detected in RISK_ON; review manually. No trade was placed.' in msg
