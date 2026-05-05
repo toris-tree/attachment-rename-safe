@@ -52,3 +52,4 @@
 {"ts":"2026-05-04T22:12:00-04:00","automation":"market-signal-assistant","change":"Added research contexts: SEC filing classifier, Treasury curve, VIX term structure, earnings/corporate-action blockers, provider health scoring; observe-only unchanged."}
 {"ts":"2026-05-04T22:22:00-04:00","automation":"market-signal-assistant","change":"Added canonical signal_state policy hierarchy: DATA_BLOCKED, BLOCKED, SUPPRESSED, WATCHLIST, ACTIONABLE; macro acts as modifier not binary override."}
 {"ts":"2026-05-04T22:27:00-04:00","automation":"market-signal-assistant","change":"Fixed state_vector.tradability_status to reflect contexts.tradability.status instead of hardcoded TRADABLE."}
+{"ts":"2026-05-04T22:31:00-04:00","automation":"market-signal-assistant","change":"Exposed stable uppercase signal_reason_codes alongside signal_policy_reasons for cleaner brief/alert/UI reasoning."}

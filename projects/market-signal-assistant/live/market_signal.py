@@ -85,7 +85,7 @@ def scan_symbol(symbol: str) -> dict[str, Any]:
     if final_state in {"ACTIONABLE_GOLDEN", "GOLDEN_ENTRY_BLOCKED", "GOLDEN_SUPPRESSED", "GOLDEN_EXHAUSTED", "CONFIRMED", "TRIGGERED"}:
         signal_id = write_signal(vector)
     alert = record_alert_if_needed(signal_id, vector, resolved)
-    return {"symbol": symbol, "signal_state": policy["signal_state"], "final_state": final_state, "actionable": resolved_actionable, "matched_rule": resolved["matched_rule"], "narrative_summary": vector["narrative_summary"], "why_now": vector.get("why_now"), "why_not": vector.get("why_not"), "blockers": vector.get("blockers"), "signal_policy_reasons": policy.get("signal_policy_reasons"), "state_vector": vector, "alert": alert}
+    return {"symbol": symbol, "signal_state": policy["signal_state"], "final_state": final_state, "actionable": resolved_actionable, "matched_rule": resolved["matched_rule"], "narrative_summary": vector["narrative_summary"], "why_now": vector.get("why_now"), "why_not": vector.get("why_not"), "blockers": vector.get("blockers"), "signal_policy_reasons": policy.get("signal_policy_reasons"), "signal_reason_codes": policy.get("signal_reason_codes"), "state_vector": vector, "alert": alert}
 
 
 def write_snapshot(vector: dict[str, Any], resolved: dict[str, Any]) -> None:
