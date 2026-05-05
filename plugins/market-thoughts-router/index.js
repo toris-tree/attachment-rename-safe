@@ -1,11 +1,13 @@
+import { execFileSync } from "node:child_process";
 import { appendFileSync, mkdirSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { definePluginEntry } from "openclaw/plugin-sdk/plugin-entry";
 
-const ENGINE_DB = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite";
-const HOLDINGS = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json";
-const WATCHLIST = "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json";
+const ROOT = "/home/tori/.openclaw/workspace/projects/market-signal-assistant";
+const ENGINE_DB = `${ROOT}/state/engine_state.sqlite`;
+const HOLDINGS = `${ROOT}/holdings/holdings.json`;
+const WATCHLIST = `${ROOT}/config/watchlist.json`;
 const LOG = "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl";
 
 function log(row) {
@@ -359,13 +361,11 @@ function formatRow(row) {
 }
 
 function thoughts(ticker) {
-  const rows = readLatestSnapshots();
-  const row = rows.find((r) => String(r.symbol || "").toUpperCase() === ticker);
-  if (!row) {
-    const known = rows.map((r) => r.symbol).filter(Boolean).sort().join(", ");
-    return `${ticker}: not in current watchlist. Available: ${known}`;
-  }
-  return formatRow(row);
+  return execFileSync(
+    "/usr/bin/python3",
+    ["live/cli.py", "ticker", ticker, "--brief"],
+    { cwd: ROOT, encoding: "utf8", timeout: 120000 }
+  ).trim();
 }
 
 function providerFrom(event, ctx) {
