@@ -735,3 +735,60 @@ For isolated cron `agentTurn` jobs, always specify a final response for quiet/no
 - Tags: cron, openclaw, quiet-job
 
 ---
+
+## [ERR-20260506-003] sentinel_v2_fstring_braces
+
+**Logged**: 2026-05-06T11:20:00-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: tests
+
+### Summary
+Sentinel 2.0 review helper initially embedded Python dict literals `{}` inside f-strings for suggested commands, causing a syntax error.
+
+### Error
+```text
+SyntaxError: f-string: valid expression required before '}'
+```
+
+### Context
+- Command: `python3 -m py_compile sentinel/v2_review.py scripts/pending_sentinel_escalations.py tests/test_sentinel_v2_review.py`
+- Fix: escaped dict braces as `{{}}` and simplified suggested commands to `python3 -c` strings.
+
+### Suggested Fix
+When generating command strings inside f-strings, escape literal braces or avoid nested Python snippets with dict literals.
+
+### Metadata
+- Source: error
+- Related Files: projects/market-signal-assistant/sentinel/v2_review.py
+- Tags: python, f-string, tests
+
+---
+
+## [ERR-20260506-004] pipe_plus_heredoc_stdin_conflict
+
+**Logged**: 2026-05-06T11:34:00-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: shell
+
+### Summary
+A verification command piped JSON into `python3 - <<'PY'`, but the here-doc consumed stdin, so Python saw empty input and JSON parsing failed.
+
+### Error
+```text
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+```
+
+### Context
+- Attempted to pipe `sentinel/cli.py review-v2 --json` into an inline Python script supplied through stdin.
+- Fix: wrote JSON to a temp file and passed the temp path as an argument to the inline Python script.
+
+### Suggested Fix
+Do not combine a data pipe with `python3 - <<'PY'` when the script also needs stdin data; use a temp file, process substitution, or `python3 -c`.
+
+### Metadata
+- Source: error
+- Tags: shell, heredoc, stdin
+
+---

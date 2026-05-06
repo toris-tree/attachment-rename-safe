@@ -1,0 +1,45 @@
+{
+  "schema_version": "sentinel_v2_policy.v1",
+  "enabled": true,
+  "review_first": true,
+  "auto_apply_enabled": false,
+  "history_reports": 12,
+  "escalation_cooldown_minutes": 180,
+  "rules": {
+    "tests_failed": {
+      "severity": "critical",
+      "action_required": true,
+      "persistence_required": 1,
+      "intent": "Test gate is failing. MSA code/config should not be trusted until reviewed."
+    },
+    "scan_failed": {
+      "severity": "high",
+      "action_required": true,
+      "persistence_required": 1,
+      "intent": "Live scan failed. Determine whether this is provider/runtime noise or a real pipeline fault."
+    },
+    "blocker_spike": {
+      "severity": "medium",
+      "action_required": false,
+      "persistence_required": 2,
+      "intent": "Blocker count rose. Escalate only if it persists or repeats; single-cycle blocker changes are often market/data churn."
+    },
+    "golden_disappeared": {
+      "severity": "medium",
+      "action_required": true,
+      "persistence_required": 2,
+      "intent": "Previously actionable golden signals disappeared. Check for over-suppression, provider drift, or threshold regression."
+    },
+    "suppression_spike": {
+      "severity": "medium",
+      "action_required": true,
+      "persistence_required": 2,
+      "intent": "Suppressed signal count rose materially. Check matrix ordering, regime gates, and event/data blockers."
+    }
+  },
+  "safe_outputs": {
+    "write_review_packet": true,
+    "write_candidate_investigation_plan": true,
+    "allow_code_or_config_apply": false
+  }
+}
