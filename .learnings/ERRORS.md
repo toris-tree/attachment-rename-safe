@@ -677,3 +677,61 @@ Use `scripts/run_light_tests.py` for local pytest-style tests without requiring 
 - Tags: msa, sentinel, self-improvement, tests
 
 ---
+
+## [ERR-20260506-001] msa_sentinel_escalation_import
+
+**Logged**: 2026-05-06T07:59:00-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: automation
+
+### Summary
+New MSA Sentinel escalation helper initially imported `scripts.pending_signal_alerts`, which fails when executed from inside the project root as `python3 scripts/pending_sentinel_escalations.py` because `scripts/` is not a package on that execution path.
+
+### Error
+```text
+ModuleNotFoundError: No module named 'scripts'
+```
+
+### Context
+- Command: `cd /home/tori/.openclaw/workspace/projects/market-signal-assistant && python3 scripts/pending_sentinel_escalations.py`
+- Fix: changed import to `from pending_signal_alerts import ...` because Python places the script directory on `sys.path` for direct script execution.
+
+### Suggested Fix
+For project helper scripts executed as file paths under `scripts/`, prefer sibling imports or add an explicit package/root path setup before package-style imports.
+
+### Metadata
+- Source: error
+- Related Files: projects/market-signal-assistant/scripts/pending_sentinel_escalations.py
+- Tags: python, import-path, cron
+
+---
+
+## [ERR-20260506-002] cron_child_no_final_response
+
+**Logged**: 2026-05-06T08:01:00-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: automation
+
+### Summary
+The first Sentinel review-first cron prompt told the child agent to “do nothing else” when there was no output, causing OpenClaw to record an agent response-generation error even though the underlying checker was quiet.
+
+### Error
+```text
+Agent couldn't generate a response. Note: some tool actions may have already been executed — please verify before retrying.
+```
+
+### Context
+- Job: `b490dc74-4c5f-40ab-87c7-1d9e29b64304` / `MSA Sentinel review-first escalation`
+- Fix: updated the cron prompt so no-output path ends with explicit final response `No Sentinel escalation.`
+- Verification: forced rerun finished `status=ok` with summary `No Sentinel escalation.`
+
+### Suggested Fix
+For isolated cron `agentTurn` jobs, always specify a final response for quiet/no-op paths; do not tell the child to produce no final response unless the runtime explicitly supports that behavior.
+
+### Metadata
+- Source: error
+- Tags: cron, openclaw, quiet-job
+
+---

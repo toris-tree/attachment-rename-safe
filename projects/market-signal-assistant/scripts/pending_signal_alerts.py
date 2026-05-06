@@ -523,10 +523,15 @@ def build_alerts(mark: bool = False) -> str:
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description='Emit pending Market Signal Assistant alerts for Signal delivery.')
+    ap = argparse.ArgumentParser(description='Emit pending Market Signal Assistant alerts for delivery.')
     ap.add_argument('--mark-sent', action='store_true', help='record emitted alerts in cooldown state')
+    ap.add_argument('--no-sentinel', action='store_true', help='suppress Sentinel health escalations; use when Sentinel has a separate review-first path')
     args = ap.parse_args()
     msg = build_alerts(mark=args.mark_sent)
+    if args.no_sentinel and msg:
+        blocks = [block.strip() for block in msg.split('\n\n---\n\n') if block.strip()]
+        blocks = [block for block in blocks if not block.startswith('Market Signal Assistant — Sentinel needs review')]
+        msg = '\n\n---\n\n'.join(blocks)
     if msg:
         print(msg)
     return 0
