@@ -625,3 +625,55 @@ Keep morning-brief code separate from intraday alert code. If morning output say
 
 ### Metadata
 - Source: user_feedback
+
+## [ERR-20260505-SKILL-PATH-SANDBOX] Packaged skill path blocked by read sandbox
+
+**Logged**: 2026-05-05T09:03:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+The `read` tool rejected a packaged skill path outside `/home/tori/.openclaw/workspace` when trying to load the healthcheck skill.
+
+### Details
+Attempted path: `/home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/skills/healthcheck/SKILL.md`. The tool returned `Path escapes sandbox root`. Workspace-local skills remain readable.
+
+### Suggested Action
+If packaged skills are expected to be readable from this runtime, adjust tool sandbox policy or mirror required skill references into the workspace. Otherwise, continue with workspace scripts when they are the requested source of truth.
+
+### Metadata
+- Source: error
+- Command/Tool: read
+
+## [ERR-20260506-001] msa_sentinel_stale_test_runner
+
+**Logged**: 2026-05-06T00:50:00-04:00
+**Priority**: high
+**Status**: fixed
+**Area**: tests | automation | alerts
+
+### Summary
+MSA Sentinel ran every 15 minutes but failed every cycle because its test runner used stale imports and did not support the project's pytest-style function tests.
+
+### Error
+```text
+ModuleNotFoundError: No module named 'live.context'
+Sentinel findings: tests_failed on every cycle.
+```
+
+### Context
+- Sentinel service: `market-signal-sentinel.service`
+- Runner: `projects/market-signal-assistant/sentinel/run_cycle.py`
+- Stale test: `tests/test_provider_context_fail_closed.py`
+- Impact: Sentinel collected reports but did not create useful gated self-improvement proposals or escalate its own broken state.
+
+### Suggested Fix
+Use `scripts/run_light_tests.py` for local pytest-style tests without requiring pytest, keep tests aligned to current module paths, and escalate Sentinel findings through the alert lane with cooldown.
+
+### Metadata
+- Source: user_feedback
+- Related Files: projects/market-signal-assistant/sentinel/run_cycle.py, projects/market-signal-assistant/scripts/run_light_tests.py
+- Tags: msa, sentinel, self-improvement, tests
+
+---

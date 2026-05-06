@@ -13,6 +13,8 @@
   "refresh_before_morning_brief": true,
   "send_entry_blocked_alerts": true,
   "send_watch_alerts": false,
+  "sentinel_escalation_enabled": true,
+  "sentinel_escalation_cooldown_minutes": 360,
   "cooldown_bypass_states": [
     "ACTIONABLE_GOLDEN",
     "SIGNAL_KILLED",

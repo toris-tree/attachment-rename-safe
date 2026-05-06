@@ -18,8 +18,9 @@ sys.path.insert(0, str(ROOT))
 from common import ENGINE_DB, connect  # noqa: E402
 
 BUY_ALERT_STATES = {'ACTIONABLE'}
-HOLDING_ALERT_STATES = {'MATERIAL_EVENT', 'BLOCKED', 'SUPPRESSED', 'WATCHLIST', 'DATA_BLOCKED'}
+HOLDING_ALERT_STATES = {'MATERIAL_EVENT', 'BLOCKED', 'SUPPRESSED', 'DATA_BLOCKED'}
 HOLDING_ALERT_STATUSES = {'MATERIAL_EVENT', 'REVIEW', 'EXIT_BIAS', 'DATA_UNAVAILABLE'}
+SENTINEL_REPORTS = ROOT / 'reports'
 MARKET_TZ = ZoneInfo('America/New_York')
 REGULAR_MARKET_OPEN = time(9, 30)
 REGULAR_MARKET_CLOSE = time(16, 0)
@@ -276,10 +277,10 @@ def material_event_review(row: dict[str, Any]) -> dict[str, Any] | None:
         reasons.append('hard event risk: ' + ', '.join(hard_event_hits))
     if hard_sec_hits:
         reasons.append('SEC/material filing risk: ' + ', '.join(hard_sec_hits))
+    # Off-hours interruptions must come from official/hard event sources only.
+    # GDELT/news terms remain context in ticker briefs, not a reason to wake Sam.
     if news.get('binary_event_risk') is True:
-        terms = [str(x) for x in news.get('event_terms', []) or []]
-        suffix = f": {', '.join(terms[:4])}" if terms else ''
-        reasons.append('material news/event risk detected' + suffix)
+        pass
 
     if not reasons:
         return None
@@ -397,6 +398,42 @@ def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
     return '\n'.join(lines).strip()
 
 
+def latest_sentinel_review(state: dict[str, Any], mark: bool = False) -> str:
+    policy = load_json(ROOT / 'config' / 'alert_policy.json', {})
+    if not bool(policy.get('sentinel_escalation_enabled', True)):
+        return ''
+    reports = sorted(SENTINEL_REPORTS.glob('cycle-*.json'))
+    if not reports:
+        return ''
+    latest = reports[-1]
+    try:
+        report = json.loads(latest.read_text(encoding='utf-8'))
+    except Exception:
+        return ''
+    findings = [str(x) for x in report.get('findings', []) or []]
+    if not findings:
+        return ''
+    key = f"sentinel:{latest.name}:{'|'.join(findings[:3])}"
+    cooldown = int(policy.get('sentinel_escalation_cooldown_minutes', 360))
+    observed_at = str(report.get('ts') or latest.stat().st_mtime)
+    if not should_notify(state, key, observed_at, cooldown):
+        return ''
+    if mark:
+        mark_notified(state, key, observed_at)
+    metrics = report.get('metrics', {}) if isinstance(report.get('metrics'), dict) else {}
+    states = metrics.get('final_states', {}) if isinstance(metrics.get('final_states'), dict) else {}
+    return '\n'.join([
+        'Market Signal Assistant — Sentinel needs review',
+        '',
+        'Sentinel is not allowed to self-apply changes. It found a gated issue and escalated instead.',
+        f"Findings: {', '.join(findings[:5])}",
+        f"States: {json.dumps(states, sort_keys=True)}",
+        f"Report: {latest.name}",
+        '',
+        '→ No trading action. Review/fix before trusting further noisy alerts.',
+    ])
+
+
 def build_alerts(mark: bool = False) -> str:
     policy = load_json(ROOT / 'config' / 'alert_policy.json', {})
     cooldown = int(policy.get('cooldown_minutes', 240))
@@ -423,6 +460,9 @@ def build_alerts(mark: bool = False) -> str:
     holding_snapshots = latest_snapshots(holdings, fallback_max_age) if market_open else latest_by_symbol
     state = load_json(STATE_PATH, {'notices': {}})
     messages: list[str] = []
+    sentinel_msg = latest_sentinel_review(state, mark=mark)
+    if sentinel_msg:
+        messages.append(sentinel_msg)
 
     if market_open:
         for sym in universe:

@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo
 from scripts.pending_signal_alerts import (
     format_grouped_holding_alert,
     is_regular_market_hours,
+    latest_sentinel_review,
     material_event_review,
     sell_review,
     summarize_reason,
@@ -79,7 +80,7 @@ def test_regular_market_hours_gate():
     assert is_regular_market_hours(datetime(2026, 5, 9, 10, 0, tzinfo=tz)) is False
 
 
-def test_material_event_review_for_off_hours_news():
+def test_off_hours_news_alone_does_not_create_material_event():
     review = material_event_review({
         'symbol': 'NVDA',
         'observed_at': '2026-05-05T12:00:00Z',
@@ -100,12 +101,32 @@ def test_material_event_review_for_off_hours_news():
         },
     })
 
+    assert review is None
+
+
+def test_sec_official_event_creates_material_event():
+    review = material_event_review({
+        'symbol': 'NVDA',
+        'observed_at': '2026-05-05T12:00:00Z',
+        'final_state': 'DATA_BLOCKED',
+        'regime_state': 'RISK_ON',
+        'execution_state': 'ENTRY_BLOCKED',
+        'state_vector': {
+            'regime_state': 'RISK_ON',
+            'execution_state': 'ENTRY_BLOCKED',
+            'contexts': {
+                'event': {'blockers': [], 'sec': {'event_flags': ['offering']}},
+                'news': {'binary_event_risk': False, 'headlines': [{'title': 'Company announces offering'}]},
+            },
+        },
+    })
+
     assert review is not None
     assert review['status'] == 'MATERIAL_EVENT'
     assert review['signal_state'] == 'MATERIAL_EVENT'
-    assert review['reasons'] == ['material news/event risk detected: earnings']
-    assert review['direction_icon'] == '🟢'
-    assert review['direction_label'] == 'likely positive'
+    assert review['reasons'] == ['SEC/material filing risk: offering']
+    assert review['direction_icon'] == '🔴'
+    assert review['direction_label'] == 'likely negative'
 
 
 def test_material_event_group_context():
@@ -126,3 +147,25 @@ def test_material_event_group_context():
     assert 'MATERIAL_EVENT:' in msg
     assert '- NVDA: 🔴 likely negative — Material news/event risk detected: earnings.' in msg
     assert 'Material event/news risk detected in RISK_ON; review manually. No trade was placed.' in msg
+
+
+def test_latest_sentinel_review_escalates_gated_findings(tmp_path, monkeypatch):
+    import json
+    import scripts.pending_signal_alerts as alerts
+
+    reports = tmp_path / 'reports'
+    reports.mkdir()
+    (reports / 'cycle-1.json').write_text(json.dumps({
+        'ts': 1,
+        'findings': ['tests_failed'],
+        'metrics': {'final_states': {'WATCH': 8, 'TRIGGERED': 3}},
+    }), encoding='utf-8')
+    monkeypatch.setattr(alerts, 'SENTINEL_REPORTS', reports)
+    monkeypatch.setattr(alerts, 'ROOT', tmp_path)
+
+    state = {'notices': {}}
+    msg = latest_sentinel_review(state, mark=True)
+
+    assert 'Sentinel needs review' in msg
+    assert 'tests_failed' in msg
+    assert state['notices']
