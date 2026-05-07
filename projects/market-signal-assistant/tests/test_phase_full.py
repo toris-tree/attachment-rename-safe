@@ -82,13 +82,15 @@ class FullPhaseTests(unittest.TestCase):
             'sector': {'relative_strength_state': 'STRONG'},
             'health': {'status': 'OK', 'data_fidelity_score': 80},
             'time_sync': {'status': 'OK'},
-            'tradability': {'status': 'TRADABLE'},
+            'tradability': {'status': 'UNKNOWN'},
             'event': {},
             'macro': {},
         })
 
         self.assertIn('missing_bid_ask', vector['data_gaps'])
+        self.assertIn('missing_tradability_metadata', vector['data_gaps'])
         self.assertIn('entry_quote_missing', vector['why_not'])
+        self.assertIn('tradability_unknown', vector['why_not'])
         self.assertNotEqual(vector['execution_state'], 'ENTRY_BLOCKED')
 
     def test_effective_fill_partial_penalty(self):
