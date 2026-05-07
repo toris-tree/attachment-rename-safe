@@ -15,6 +15,7 @@ from live.providers.base import ProviderConfig
 from live.provider_health import record_provider_result
 from live.providers.yahoo import YahooChartProvider, parse_yahoo_candles
 from live.providers.stooq import StooqProvider, parse_stooq_candles
+from live.providers.massive import MassiveProvider, parse_massive_aggs
 
 
 @dataclass(frozen=True)
@@ -86,11 +87,33 @@ def _normalize_stooq_row(symbol: str, row: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _normalize_massive_row(symbol: str, row: dict[str, Any]) -> dict[str, Any]:
+    observed_at = _observed_at_from_epoch(row.get("ts"))
+    return {
+        "symbol": symbol.upper(),
+        "timeframe": "1d",
+        "candle_timestamp": observed_at,
+        "observed_at": observed_at,
+        "open": row.get("open"),
+        "high": row.get("high"),
+        "low": row.get("low"),
+        "close": row.get("close"),
+        "volume": row.get("volume"),
+        "source": "massive_aggs",
+    }
+
+
 def fetch_provider_candles(symbol: str, timeframe: str = "1d", limit: int = 80) -> list[dict[str, Any]]:
     if timeframe != "1d":
         return []
     try:
         cfg = ProviderConfig(ROOT / "config" / "data_providers.json")
+        if cfg.provider_enabled("massive"):
+            massive = MassiveProvider(cfg).aggregates(symbol)
+            record_provider_result(massive)
+            m_rows = parse_massive_aggs(massive)
+            if massive.available and m_rows:
+                return [_normalize_massive_row(symbol, r) for r in m_rows[-limit:]]
         yahoo = YahooChartProvider(cfg).candles(symbol, range_="6mo", interval="1d")
         record_provider_result(yahoo)
         y_rows = parse_yahoo_candles(yahoo)

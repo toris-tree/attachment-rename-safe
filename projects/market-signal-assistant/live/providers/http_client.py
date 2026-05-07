@@ -90,11 +90,46 @@ class ProviderConfig:
             return False
         key_env = p.get("api_key_env")
         ua_env = p.get("user_agent_env")
-        if key_env and not os.environ.get(key_env):
+        if key_env and not self.api_key(name):
             return False
         if ua_env and not (os.environ.get(ua_env) or p.get("user_agent")):
             return False
         return True
+
+    def _env_file_value(self, name: str, env_name: str) -> str | None:
+        p = self.provider(name)
+        env_file = p.get("env_file")
+        if not env_file:
+            return None
+        raw_path = Path(str(env_file)).expanduser()
+        candidates = [raw_path] if raw_path.is_absolute() else []
+        if not raw_path.is_absolute():
+            project_root = self.path.parent.parent
+            candidates.extend([
+                project_root / raw_path,
+                project_root.parent.parent / raw_path,
+                Path.cwd() / raw_path,
+            ])
+        for path in candidates:
+            if not path.exists():
+                continue
+            try:
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+            except OSError:
+                continue
+            for line in lines:
+                s = line.strip()
+                if not s or s.startswith("#"):
+                    continue
+                if "=" in s:
+                    key, value = s.split("=", 1)
+                    if key.strip() == env_name:
+                        return value.strip().strip('"').strip("'") or None
+                if env_name == "MASSIVE_API_KEY" and s.lower().startswith("authorization:"):
+                    value = s.split(":", 1)[1].strip()
+                    if value.lower().startswith("bearer "):
+                        return value.split(None, 1)[1].strip() or None
+        return None
 
     def ttl(self, name: str) -> int:
         p = self.provider(name)
@@ -114,7 +149,9 @@ class ProviderConfig:
 
     def api_key(self, name: str) -> str | None:
         env_name = self.provider(name).get("api_key_env")
-        return os.environ.get(env_name or "") or None
+        if not env_name:
+            return None
+        return os.environ.get(env_name or "") or self._env_file_value(name, str(env_name)) or None
 
 
 class HttpClient:

@@ -27,7 +27,16 @@ export FRED_API_KEY="..."
 export FMP_API_KEY="..."
 export ALPHA_VANTAGE_API_KEY="..."
 export FINNHUB_API_KEY="..."
+export MASSIVE_API_KEY="..."
 ```
+
+Massive can also be loaded from the workspace secret file without printing it:
+
+```bash
+.secrets/massive.env   # MASSIVE_API_KEY=...
+```
+
+When configured, Massive is the preferred keyed source for historical OHLCV aggregates. Snapshot/quote access is probed separately because free-plan coverage can differ by endpoint.
 
 SEC should use a real contact user agent. MSA supports either `MSA_SEC_USER_AGENT` or a non-secret `user_agent` value in `config/data_providers.json` so cron jobs work without shell exports.
 

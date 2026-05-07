@@ -3,7 +3,7 @@
   "default_cache_ttl_seconds": 900,
   "external_calls_enabled": true,
   "fail_closed": true,
-  "notes": "Real provider layer enabled for no-key market data. SEC disabled until MSA_SEC_USER_AGENT is configured. Observe-only; fail-closed.",
+  "notes": "Real provider layer enabled. Massive keyed historical aggregates preferred when MASSIVE_API_KEY is present; no-key Yahoo/Stooq remain fallback. Observe-only; fail-closed.",
   "providers": {
     "alpha_vantage": {
       "api_key_env": "ALPHA_VANTAGE_API_KEY",
@@ -71,6 +71,15 @@
       "cache_ttl_seconds": 900,
       "data_type": "price",
       "enabled": true
+    },
+    "massive": {
+      "api_key_env": "MASSIVE_API_KEY",
+      "env_file": "../../.secrets/massive.env",
+      "cache_ttl_seconds": 900,
+      "data_type": "price",
+      "enabled": true,
+      "status": "enabled_keyed_historical_aggregates_and_reference_details_header_auth_snapshot_forbidden_on_current_plan",
+      "snapshot_enabled": false
     }
   },
   "retries": 2,
