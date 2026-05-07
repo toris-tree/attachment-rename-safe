@@ -80,8 +80,19 @@ def build_state_vector(symbol: str, contexts: dict[str, Any], previous_final_sta
         else:
             why_not.append("extended_move_risk")
 
+    data_gaps: list[str] = []
     if data_status != "OK":
         blockers.append("data_health_not_ok")
+        data_gaps.append(f"data_health_{str(data_status).lower()}")
+    if execution_state == "NOT_ASSESSED":
+        why_not.append("entry_quote_missing")
+        data_gaps.append("missing_bid_ask")
+    if trend_state in {None, "NO_DATA", "UNKNOWN"}:
+        data_gaps.append("missing_price_trend")
+    if volume_zscore is None:
+        data_gaps.append("missing_volume_confirmation")
+    if rs_state in {None, "UNKNOWN"}:
+        data_gaps.append("missing_relative_strength")
     if time_status != "OK":
         blockers.append("time_sync_not_ok")
     if tradability_status == "UNKNOWN":
@@ -151,6 +162,7 @@ def build_state_vector(symbol: str, contexts: dict[str, Any], previous_final_sta
         "why_now": sorted(set(why_now)),
         "why_not": sorted(set(why_not)),
         "blockers": sorted(set(blockers)),
+        "data_gaps": sorted(set(data_gaps)),
         "contexts": contexts,
         "price_volume_tier": volume_tier,
     }

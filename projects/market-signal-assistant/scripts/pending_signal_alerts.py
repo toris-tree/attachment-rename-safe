@@ -18,8 +18,8 @@ sys.path.insert(0, str(ROOT))
 from common import ENGINE_DB, connect  # noqa: E402
 
 BUY_ALERT_STATES = {'ACTIONABLE'}
-HOLDING_ALERT_STATES = {'MATERIAL_EVENT', 'BLOCKED', 'SUPPRESSED', 'DATA_BLOCKED'}
-HOLDING_ALERT_STATUSES = {'MATERIAL_EVENT', 'REVIEW', 'EXIT_BIAS', 'DATA_UNAVAILABLE'}
+HOLDING_ALERT_STATES = {'MATERIAL_EVENT', 'BLOCKED', 'SUPPRESSED', 'DATA_BLOCKED', 'DATA_INCOMPLETE'}
+HOLDING_ALERT_STATUSES = {'MATERIAL_EVENT', 'REVIEW', 'EXIT_BIAS', 'DATA_UNAVAILABLE', 'DATA_INCOMPLETE'}
 SENTINEL_REPORTS = ROOT / 'reports'
 MARKET_TZ = ZoneInfo('America/New_York')
 REGULAR_MARKET_OPEN = time(9, 30)
@@ -196,9 +196,14 @@ def sell_review(row: dict[str, Any]) -> dict[str, Any]:
     data_health = sv.get('data_health') or row.get('data_health')
 
     data_unavailable = signal_state == 'DATA_BLOCKED' or final_state == 'DATA_BLOCKED' or data_health in {'STALE', 'MISSING', 'UNKNOWN'}
+    data_gaps = sv.get('data_gaps') or []
     if data_unavailable:
         reasons.append('market data is stale or unavailable')
         severity = 'DATA_UNAVAILABLE'
+    elif data_gaps:
+        reasons.append('required signal input missing: ' + ', '.join(map(str, data_gaps[:4])))
+        severity = 'DATA_INCOMPLETE'
+        signal_state = 'DATA_INCOMPLETE'
     elif signal_state == 'BLOCKED':
         reasons.append('signal is blocked by hard risk checks')
         severity = 'REVIEW'
@@ -347,6 +352,8 @@ def summarize_reason(reasons: list[str]) -> str:
         return '; '.join(reasons[:2]).capitalize() + '.'
     if 'market data is stale or unavailable' in reasons:
         return 'Market data is stale or unavailable.'
+    if any(str(r).startswith('required signal input missing') for r in reasons):
+        return '; '.join(reasons[:1]).capitalize() + '.'
     if 'price lost short-term trend' in reasons and 'signal weakening' in reasons:
         return 'Signal weakened and price lost short-term trend.'
     if 'signal is blocked by hard risk checks' in reasons:
@@ -366,7 +373,7 @@ def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
     regimes = sorted({str(r.get('regime')) for r in reviews if r.get('regime')})
     lines = ['Market Signal Assistant — Alert', '']
     state_labels = {'DATA_BLOCKED': 'DATA_UNAVAILABLE'}
-    for state in ['MATERIAL_EVENT', 'BLOCKED', 'SUPPRESSED', 'WATCHLIST', 'DATA_BLOCKED']:
+    for state in ['MATERIAL_EVENT', 'BLOCKED', 'SUPPRESSED', 'WATCHLIST', 'DATA_BLOCKED', 'DATA_INCOMPLETE']:
         rows = by_state.get(state) or []
         if not rows:
             continue
@@ -389,6 +396,8 @@ def format_grouped_holding_alert(reviews: list[dict[str, Any]]) -> str:
         all_data_unavailable = all(r.get('signal_state') == 'DATA_BLOCKED' for r in reviews)
         if all_data_unavailable:
             context = f'Market data is stale or unavailable in {ctx}; no action suggested.'
+        elif any(r.get('signal_state') == 'DATA_INCOMPLETE' for r in reviews):
+            context = f'Required data is incomplete in {ctx}; MSA should not be treated as reliable until the source gap is fixed.'
         elif any(r.get('signal_state') == 'MATERIAL_EVENT' for r in reviews):
             context = f'Material event/news risk detected in {ctx}; review manually. No trade was placed.'
         else:
@@ -496,11 +505,17 @@ def build_alerts(mark: bool = False) -> str:
         else:
             if not is_fresh(observed_at, max_data_age):
                 continue
-            review = material_event_review(row)
+            sv = row.get('state_vector', {}) or {}
+            if sv.get('data_gaps'):
+                review = sell_review(row)
+                key = f"holding-data-gap:{sym}:{','.join(map(str, sv.get('data_gaps') or []))}"
+                cooldown_for_review = holding_cooldown
+            else:
+                review = material_event_review(row)
+                key = f"material-event:{sym}:{review.get('material_event_signature', '')}" if review else ''
+                cooldown_for_review = material_event_cooldown
             if not review:
                 continue
-            key = f"material-event:{sym}:{review.get('material_event_signature', '')}"
-            cooldown_for_review = material_event_cooldown
         if review['status'] in HOLDING_ALERT_STATUSES and review['signal_state'] in HOLDING_ALERT_STATES:
             if should_notify(state, key, observed_at, cooldown_for_review):
                 holding_reviews.append(review)

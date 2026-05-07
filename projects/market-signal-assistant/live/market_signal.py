@@ -51,7 +51,8 @@ def scan_symbol(symbol: str) -> dict[str, Any]:
     pm = compute_polymarket_context(symbol)
     news = compute_news_context(symbol)
     event = compute_event_context(symbol, news)
-    health = evaluate_data_health({"latest_candle_observed_at": _latest_candle_observed_at(symbol), "max_age_minutes": 60*96, "quote_delayed": False, "provider_conflict": bool(provider.get("provider_conflict")), "time_sync_status": time_sync.get("status"), "missing_bid_ask": False, "corporate_action_uncertain": "corporate_action_uncertain" in event.get("blockers", [])}).to_dict()
+    missing_bid_ask = "missing_or_invalid_bid_ask" in (execution.get("blockers") or [])
+    health = evaluate_data_health({"latest_candle_observed_at": _latest_candle_observed_at(symbol), "max_age_minutes": 60*96, "quote_delayed": False, "provider_conflict": bool(provider.get("provider_conflict")), "time_sync_status": time_sync.get("status"), "missing_bid_ask": missing_bid_ask, "corporate_action_uncertain": "corporate_action_uncertain" in event.get("blockers", [])}).to_dict()
     vector = build_state_vector(
         symbol,
         {

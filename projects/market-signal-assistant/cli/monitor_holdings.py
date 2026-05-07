@@ -132,10 +132,14 @@ def sell_review(row: dict) -> dict:
         reasons.append("market regime has turned risky")
         severity = "EXIT_BIAS"
 
-    if execution in {"LIQUIDITY_MIRAGE", "BLOCKED"}:
+    if execution in {"LIQUIDITY_MIRAGE", "BLOCKED", "ENTRY_BLOCKED"}:
         reasons.append("exit/entry quality has degraded")
         if severity == "HOLD":
             severity = "CAUTION"
+    elif execution == "NOT_ASSESSED":
+        reasons.append("entry/exit quality not assessed because bid/ask quote is missing")
+        if severity == "HOLD":
+            severity = "DATA_INCOMPLETE"
 
     if final_state in {"TRIGGERED"} and severity == "HOLD":
         reasons.append("signal is only early-stage now")
@@ -162,6 +166,7 @@ def human(r: dict) -> str:
         "REVIEW": "Risk signal detected",
         "EXIT_BIAS": "Elevated risk signal",
         "DATA_UNAVAILABLE": "Data unavailable",
+        "DATA_INCOMPLETE": "Data incomplete",
     }.get(r["status"], r["status"])
 
     snapshot_note = ""

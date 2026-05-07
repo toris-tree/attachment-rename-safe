@@ -73,6 +73,33 @@ def test_many_data_unavailable_rows_are_collapsed():
     assert '- AMZN: Market data is stale or unavailable.' not in msg
 
 
+def test_data_incomplete_alert_names_required_input_gap():
+    review = sell_review({
+        'symbol': 'TSLA',
+        'final_state': 'TRIGGERED',
+        'regime_state': 'RISK_ON',
+        'execution_state': 'NOT_ASSESSED',
+        'state_vector': {
+            'signal_state': 'WATCHLIST',
+            'final_state': 'TRIGGERED',
+            'data_health': 'OK',
+            'data_gaps': ['missing_bid_ask'],
+            'regime_state': 'RISK_ON',
+            'execution_state': 'NOT_ASSESSED',
+            'contexts': {'price': {'trend_state': 'BULLISH'}},
+        },
+    })
+
+    assert review['status'] == 'DATA_INCOMPLETE'
+    assert review['signal_state'] == 'DATA_INCOMPLETE'
+    assert review['reasons'] == ['required signal input missing: missing_bid_ask']
+    assert summarize_reason(review['reasons']) == 'Required signal input missing: missing_bid_ask.'
+
+    msg = format_grouped_holding_alert([review])
+    assert 'DATA_INCOMPLETE:' in msg
+    assert 'MSA should not be treated as reliable until the source gap is fixed.' in msg
+
+
 def test_regular_market_hours_gate():
     tz = ZoneInfo('America/New_York')
     assert is_regular_market_hours(datetime(2026, 5, 5, 9, 30, tzinfo=tz)) is True

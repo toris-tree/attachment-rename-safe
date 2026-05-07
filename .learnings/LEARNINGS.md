@@ -311,3 +311,80 @@ Use canonical `signal_state` as the header, map raw reason keys/codes to one hum
 - Tags: msa, ux, brief-formatting, signal-reasons
 
 ---
+
+## [LRN-20260506-001] best_practice
+
+**Logged**: 2026-05-06T08:20:00Z
+**Priority**: medium
+**Status**: pending
+**Area**: automation
+
+### Summary
+Recall anchor sync must exclude generated runtime/report artifacts and normalize relative paths before appending bullets.
+
+### Details
+A broad workspace scan can mistake generated files like `projects/.../reports/cycle-*.json` and `runtime/local/*` for stable context anchors. It can also duplicate existing bullets by mixing relative paths with `~/.openclaw/workspace/...` paths.
+
+### Suggested Action
+For future recall anchor syncs, canonicalize paths first, filter out reports/runtime/cache/log artifacts, and only then compare against existing canonical bullets.
+
+### Metadata
+- Source: error
+- Related Files: recall/README.md, recall/.anchors-sync.json
+- Tags: recall, anchors, automation, cleanup
+- Pattern-Key: recall.anchor_sync_filtering
+- Recurrence-Count: 1
+- First-Seen: 2026-05-06
+- Last-Seen: 2026-05-06
+
+---
+
+## [LRN-20260506-001] best_practice
+
+**Logged**: 2026-05-06T14:20:00Z
+**Priority**: medium
+**Status**: pending
+**Area**: docs
+
+### Summary
+Recall anchor sync should dedupe by canonical anchor path/command, not by full bullet text.
+
+### Details
+A recall sync pass extracted path references from changed workspace files and initially appended semantic duplicates because existing bullets used different descriptions. Future syncs should keep a canonical set of anchors (the backticked path/command), skip broad workspace/memory/data pointers unless explicitly stable and new, and exclude provider/cache/generated paths before writing.
+
+### Suggested Action
+Update future recall-anchor sync scripts to dedupe by the backticked anchor value and maintain a strict allowlist for new anchors.
+
+### Metadata
+- Source: error
+- Related Files: recall/README.md, recall/.anchors-sync.json
+- Tags: recall, dedupe, cron
+- Pattern-Key: recall.anchor_canonical_dedupe
+- Recurrence-Count: 1
+- First-Seen: 2026-05-06
+- Last-Seen: 2026-05-06
+
+---
+
+## [LRN-20260507-001] correction
+
+**Logged**: 2026-05-07T08:08:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: reliability
+
+### Summary
+MSA must surface missing required signal data as a reliability/data-gap alert, not bury it behind normal signal language.
+
+### Details
+Sam correctly pointed out that perfect signal logic is useless if MSA lacks required inputs. The holdings report showed every active holding as `ENTRY_BLOCKED` because bid/ask quote metadata was missing, while the report still used normal `Caution` / `Risk signal detected` wording. Missing bid/ask is not evidence of a true entry block; it is an unassessed execution-data gap.
+
+### Suggested Action
+For MSA and similar systems, explicitly track required inputs, label missing inputs as `DATA_INCOMPLETE`, notify on recurring/source-wide gaps, and avoid confident-looking setup/entry labels until the data source is fixed or intentionally waived.
+
+### Metadata
+- Source: user_feedback
+- Related Files: projects/market-signal-assistant/live/execution_context.py, projects/market-signal-assistant/live/state_machine.py, projects/market-signal-assistant/scripts/pending_signal_alerts.py
+- Tags: msa, data-quality, fail-closed, alerts
+
+---
