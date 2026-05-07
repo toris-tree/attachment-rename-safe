@@ -12,6 +12,7 @@ from discovery.tradability_filter import evaluate_tradability
 from live.providers.base import ProviderConfig
 from live.providers.massive import MassiveProvider, parse_massive_aggs, parse_massive_snapshot, parse_massive_ticker_details
 from live.provider_health import record_provider_result
+from live.providers.etrade import quote as etrade_quote, parse_bid_ask as parse_etrade_bid_ask, ACCESS_TOKEN_PATH
 
 # Phase-safe local metadata. No external calls.
 DEFAULT_METADATA: dict[str, dict[str, Any]] = {
@@ -39,6 +40,30 @@ def load_watchlist() -> list[str]:
 def load_rules() -> dict[str, Any]:
     import json
     return json.loads((CONFIG_DIR / "universe_rules.json").read_text())
+
+
+def etrade_quote_metadata(symbol: str) -> dict[str, Any]:
+    if not ACCESS_TOKEN_PATH.exists():
+        return {}
+    try:
+        status, body = etrade_quote([symbol])
+        if status >= 400:
+            return {}
+        row = parse_etrade_bid_ask(body).get(symbol.upper(), {})
+    except Exception:
+        return {}
+    md: dict[str, Any] = {}
+    if row.get("bid") is not None:
+        md["bid"] = row.get("bid")
+    if row.get("ask") is not None:
+        md["ask"] = row.get("ask")
+    if row.get("bid_size") is not None:
+        md["bid_size"] = row.get("bid_size")
+    if row.get("ask_size") is not None:
+        md["ask_size"] = row.get("ask_size")
+    if row.get("quote_status") is not None:
+        md["quote_status"] = row.get("quote_status")
+    return md
 
 
 def massive_metadata(symbol: str) -> dict[str, Any]:
@@ -83,6 +108,7 @@ def explain_symbol(symbol: str, metadata: dict[str, Any] | None = None) -> dict[
     rules = load_rules()
     md = dict(DEFAULT_METADATA.get(symbol, {}))
     md.update({k: v for k, v in massive_metadata(symbol).items() if v is not None})
+    md.update({k: v for k, v in etrade_quote_metadata(symbol).items() if v is not None})
     if metadata:
         md.update(metadata)
     result = evaluate_tradability(symbol, md, rules)
@@ -96,6 +122,7 @@ def build_universe() -> dict[str, Any]:
     for symbol in sorted(set(load_watchlist()) | {"SPY", "QQQ"}):
         md = dict(DEFAULT_METADATA.get(symbol, {}))
         md.update({k: v for k, v in massive_metadata(symbol).items() if v is not None})
+        md.update({k: v for k, v in etrade_quote_metadata(symbol).items() if v is not None})
         result = evaluate_tradability(symbol, md, rules)
         if result.tradable:
             included.append(symbol)
