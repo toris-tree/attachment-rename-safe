@@ -69,11 +69,13 @@ const getUserThemeStmt = db.prepare(`SELECT theme FROM users WHERE discord_id = 
 const setUserThemeStmt = db.prepare(`UPDATE users SET theme = ? WHERE discord_id = ?`);
 const addToonStmt = db.prepare(`INSERT INTO toons(discord_id, name, ilevel) VALUES (?, ?, ?)`);
 const getToonsStmt = db.prepare(`SELECT id, name, ilevel FROM toons WHERE discord_id = ? ORDER BY ilevel DESC, name ASC`);
-const getToonByNameStmt = db.prepare(`SELECT id, name, ilevel FROM toons WHERE discord_id = ? AND lower(name) = lower(?) COLLATE NOCASE`);
+const getToonByNameStmt = db.prepare(`SELECT id, name, ilevel FROM toons WHERE discord_id = ? AND lower(trim(name)) = lower(trim(?)) COLLATE NOCASE`);
 const updateToonNameStmt = db.prepare(`UPDATE toons SET name = ? WHERE id = ? AND discord_id = ?`);
 const updateToonIlevelStmt = db.prepare(`UPDATE toons SET ilevel = ? WHERE id = ? AND discord_id = ?`);
 const removeAllToonsStmt = db.prepare(`DELETE FROM toons WHERE discord_id = ?`);
-const removeToonByNameStmt = db.prepare(`DELETE FROM toons WHERE discord_id = ? AND lower(name) = lower(?) COLLATE NOCASE`);
+const removeToonActivityChecksStmt = db.prepare(`DELETE FROM toon_activity_checks WHERE toon_id = ?`);
+const removeToonModePrefsStmt = db.prepare(`DELETE FROM toon_activity_mode_prefs WHERE toon_id = ?`);
+const removeToonByIdStmt = db.prepare(`DELETE FROM toons WHERE id = ? AND discord_id = ?`);
 const deactivateActivityStmt = db.prepare(`UPDATE activities SET active = 0 WHERE name = ?`);
 const renameActivityStmt = db.prepare(`UPDATE activities SET name = ? WHERE name = ?`);
 const setActivityMinStmt = db.prepare(`UPDATE activities SET min_ilevel = ? WHERE name = ?`);
@@ -146,9 +148,15 @@ export function addToon(discordId, name, ilevel) {
   return addToonStmt.run(discordId, name, ilevel);
 }
 
-export function removeToonByName(discordId, name) {
-  return removeToonByNameStmt.run(discordId, name);
-}
+export const removeToonByName = db.transaction((discordId, name) => {
+  const toon = getToonByNameStmt.get(discordId, name);
+  if (!toon) return { changes: 0 };
+
+  removeToonActivityChecksStmt.run(toon.id);
+  removeToonModePrefsStmt.run(toon.id);
+  const res = removeToonByIdStmt.run(toon.id, discordId);
+  return { ...res, toon };
+});
 
 export function getToons(discordId) {
   return getToonsStmt.all(discordId);

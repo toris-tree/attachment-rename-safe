@@ -792,3 +792,60 @@ Do not combine a data pipe with `python3 - <<'PY'` when the script also needs st
 - Tags: shell, heredoc, stdin
 
 ---
+
+## [ERR-20260507-001] recall_anchor_sync_overbroad_cache_artifacts
+
+**Logged**: 2026-05-07T02:20:00Z
+**Priority**: medium
+**Status**: resolved
+**Area**: docs/automation
+
+### Summary
+Recall anchor sync initially added volatile `projects/*/state/provider_cache/*` files as context anchors.
+
+### Error
+```text
+Added 106 provider-cache JSON bullets to recall/README.md even though the cron contract requires stable pointer-level anchors only.
+```
+
+### Context
+- Task: scheduled Recall anchors sync.
+- Cause: path extraction from sandbox memory accepted existing files under `state/provider_cache/` before applying the same volatile-path exclusion used for workspace scanning.
+
+### Suggested Fix
+For recurring anchor sync logic, exclude any path containing `/provider_cache/`, `/cache/`, `/reports/`, `/runtime/`, `/data/`, or generated hashes before checking file existence or extension.
+
+### Metadata
+- Source: error
+- Related Files: recall/README.md; recall/.anchors-sync.json
+- Tags: recall, anchors, generated-artifacts
+
+---
+
+## [ERR-20260506-005] skill_path_read_escape
+
+**Logged**: 2026-05-06T22:40:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+Attempting to read the injected Discord skill path failed because the read tool rejected a path outside the workspace sandbox.
+
+### Error
+```text
+Path escapes sandbox root (~/.openclaw/workspace): /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/skills/discord/SKILL.md
+```
+
+### Context
+- Task involved Discord Lost Ark bot debugging; attempted to follow skill-loading instruction for Discord ops.
+- Workaround: did not use Discord message tooling; inspected local bot code/db/systemd directly.
+
+### Suggested Fix
+If skills are injected with absolute paths outside workspace, the runtime should allow read access to those skill files or provide workspace-local mirrors.
+
+### Metadata
+- Source: error
+- Tags: skills, sandbox, read-tool
+
+---

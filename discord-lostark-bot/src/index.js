@@ -970,6 +970,10 @@ client.on(Events.InteractionCreate, async interaction => {
           flags: MessageFlags.Ephemeral,
           content: `Added toon: ${name} (${ilevel})\n\n${fmtToons(uid)}`,
         });
+        updateTrackedRaidsUsername(uid, interaction.user.username);
+        refreshTrackedRaidsMessages().catch(err => {
+          console.error('[toonadd] refresh tracked raids failed after add', err);
+        });
         return;
       }
 
@@ -982,9 +986,18 @@ client.on(Events.InteractionCreate, async interaction => {
           return;
         }
 
+        const state = getRaidUiState(uid);
+        if (state.selectedToonId && res.toon?.id === state.selectedToonId) {
+          setRaidUiState(uid, { selectedToonId: null });
+        }
+
         await interaction.reply({
           flags: MessageFlags.Ephemeral,
-          content: `Removed toon: ${name}\n\n${fmtToons(uid)}`,
+          content: `Removed toon: ${res.toon?.name || name}\n\n${fmtToons(uid)}`,
+        });
+        updateTrackedRaidsUsername(uid, interaction.user.username);
+        refreshTrackedRaidsMessages().catch(err => {
+          console.error('[toondel] refresh tracked raids failed after delete', err);
         });
         return;
       }
