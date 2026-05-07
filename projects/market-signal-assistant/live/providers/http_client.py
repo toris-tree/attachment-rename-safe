@@ -175,6 +175,32 @@ class HttpClient:
         sep = "&" if "?" in url else "?"
         return f"{url}{sep}{urlencode(params, doseq=True)}"
 
+    def _rate_limit_interval(self) -> float:
+        p = self.config.provider(self.provider_name)
+        return float(p.get("rate_limit_min_interval_seconds", 0) or 0)
+
+    def _rate_limit_path(self) -> Path:
+        return self.config.cache_dir / ".rate_limits" / f"{self.provider_name}.last"
+
+    def _respect_rate_limit(self) -> None:
+        interval = self._rate_limit_interval()
+        if interval <= 0:
+            return
+        path = self._rate_limit_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            last = float(path.read_text(encoding="utf-8").strip()) if path.exists() else 0.0
+        except (OSError, ValueError):
+            last = 0.0
+        now = time.time()
+        wait = interval - (now - last)
+        if wait > 0:
+            time.sleep(wait)
+        try:
+            path.write_text(str(time.time()), encoding="utf-8")
+        except OSError:
+            pass
+
     def _read_cache(self, url: str, params: dict[str, Any] | None = None) -> tuple[Any | None, str | None, bool, float | None]:
         path = self.cache_path(url, params)
         if not path.exists():
@@ -213,6 +239,7 @@ class HttpClient:
         final_headers = {"User-Agent": "MarketSignalAssistant/0.1 observe-only"}
         final_headers.update(headers or {})
         last_error = None
+        self._respect_rate_limit()
         for attempt in range(max(1, self.config.retries + 1)):
             try:
                 req = urllib.request.Request(source, headers=final_headers, method="GET")
