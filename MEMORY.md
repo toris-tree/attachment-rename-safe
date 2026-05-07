@@ -17,4 +17,4 @@
   - `oc1` / profile `seat1` / newadsforsam@gmail.com
   - `oc2` / profile `seat2` / hopejoycep@proton.me
   - `oc3` / profile `seat3` / viplee2012@gmail.com
-- Current observed default on 2026-05-07 was `oc2` / seat2. If provider usage is depleted, switch/launch with another seat shortcut rather than retrying the depleted profile.
+- Current observed default on 2026-05-07 was `oc2` / seat2. If provider usage is depleted, switch/launch in priority order `oc2` → `oc3` → `oc1` rather than retrying the depleted profile.

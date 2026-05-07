@@ -49,4 +49,4 @@ Use these shell shortcuts to launch OpenClaw under a specific OAuth profile if t
 
 Current default observed 2026-05-07: seat2 / `oc2` / hopejoycep@proton.me.
 
-If a model/API usage-depletion error occurs, try the same OpenClaw command/session launch under the next available shortcut rather than repeatedly retrying the depleted seat. Do not rotate seats for normal failures; only for provider quota/usage/auth-limit depletion.
+Priority order on depletion: `oc2` → `oc3` → `oc1`. If a model/API usage-depletion error occurs, try the same OpenClaw command/session launch under the next available shortcut rather than repeatedly retrying the depleted seat. Do not rotate seats for normal failures; only for provider quota/usage/auth-limit depletion.

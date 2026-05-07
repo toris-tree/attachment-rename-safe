@@ -14,6 +14,11 @@ _Learn about the person you're helping. Update this as you go._
 - OpenClaw workspace: `/home/tori/.openclaw/workspace`
 - I prefer terminal-first steps.
 
+## OpenAI OAuth seat priority
+- If OpenAI/OpenClaw usage is depleted or an API-limit/auth-quota error occurs, use seat shortcuts in this priority order: `oc2` → `oc3` → `oc1`.
+- Mapping: `oc2` = seat2 / hopejoycep@proton.me; `oc3` = seat3 / viplee2012@gmail.com; `oc1` = seat1 / newadsforsam@gmail.com.
+- Only rotate seats for actual provider usage depletion/quota/auth-limit errors, not ordinary code/tool failures. See `TOOLS.md` for shortcut details.
+
 ## My preferences
 - When troubleshooting: ONE step at a time, then pause for my output.
 - Avoid repeating steps we already tried.
