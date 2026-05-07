@@ -38,3 +38,15 @@ Skills are shared. Your setup is yours. Keeping them apart means you can update 
 ---
 
 Add whatever helps you do your job. This is your cheat sheet.
+
+## OpenAI OAuth seat shortcuts
+
+Use these shell shortcuts to launch OpenClaw under a specific OAuth profile if the active seat hits usage/depletion/API-limit errors:
+
+- `oc1` → `openclaw --profile seat1` → newadsforsam@gmail.com
+- `oc2` → `openclaw --profile seat2` → hopejoycep@proton.me
+- `oc3` → `openclaw --profile seat3` → viplee2012@gmail.com
+
+Current default observed 2026-05-07: seat2 / `oc2` / hopejoycep@proton.me.
+
+If a model/API usage-depletion error occurs, try the same OpenClaw command/session launch under the next available shortcut rather than repeatedly retrying the depleted seat. Do not rotate seats for normal failures; only for provider quota/usage/auth-limit depletion.
