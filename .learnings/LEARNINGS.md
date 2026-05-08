@@ -388,3 +388,24 @@ For MSA and similar systems, explicitly track required inputs, label missing inp
 - Tags: msa, data-quality, fail-closed, alerts
 
 ---
+
+## [LRN-20260508-001] correction
+
+**Logged**: 2026-05-08T08:23:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: automation/reports
+
+### Summary
+Sam corrected that the MSA morning report is not useful enough: after 4 days it has produced zero useful tickers.
+
+### Details
+MSA was described/evaluated as partially useful, but Sam's actual outcome measure is whether it surfaces strong actionable ticker candidates. Inspection showed current 15-minute MSA alert scans only cover `watchlist + active_holdings` (11 symbols: 3 watchlist + 8 holdings), not a broad market opportunity universe. Morning report content therefore cannot reliably produce new useful tickers.
+
+### Suggested Action
+Treat “report usefulness” as candidate discovery quality. Fix MSA by adding a broader discovery universe/screener and making morning reports rank fresh actionable candidates with evidence, not just holdings status/data gaps.
+
+### Metadata
+- Source: user_feedback
+- Related Files: projects/market-signal-assistant/live/market_signal.py, projects/market-signal-assistant/config/watchlist.json, projects/market-signal-assistant/scripts/pending_signal_alerts.py
+- Tags: msa, morning-report, market-scanner, usefulness
