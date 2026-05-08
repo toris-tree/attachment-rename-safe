@@ -379,9 +379,25 @@ def format_intraday(mark: bool = False, audience: str = "manager") -> str:
             lines.append(f"- {r['ticker']} — {r['confidence']}%: {'; '.join(r.get('reasons') or [])}")
         messages.append("\n".join(lines))
 
-    if thesis_reviews:
+    fresh_thesis_reviews = []
+    for r in thesis_reviews:
+        # Focused thesis alerts are useful when a position first degrades, but
+        # noisy if repeated every live cycle with the same state. Re-alert only
+        # when the thesis bucket changes (e.g. weakening -> broken); strong exit
+        # signals are handled separately above.
+        key = f"thesis:{r['ticker']}:{r.get('holding_thesis')}"
+        if key not in state.get("notices", {}):
+            fresh_thesis_reviews.append(r)
+            if mark:
+                state.setdefault("notices", {})[key] = {
+                    "notified_at": ts,
+                    "ticker": r["ticker"],
+                    "confidence": r["confidence"],
+                    "holding_thesis": r.get("holding_thesis"),
+                }
+    if fresh_thesis_reviews:
         lines = ["Tori → Sam escalation: focused position thesis alert"]
-        for r in thesis_reviews:
+        for r in fresh_thesis_reviews:
             reason = '; '.join((r.get('cautions') or r.get('reasons') or ['entry thesis below threshold'])[:3])
             lines.append(f"- {r['ticker']} — entry confidence now {r['confidence']}%: {reason}")
         lines.append("No holding change was made. This is being sent to Sam because it may affect an entry/exit decision; not an auto-sell instruction.")
