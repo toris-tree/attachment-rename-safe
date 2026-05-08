@@ -319,7 +319,7 @@ def format_morning() -> str:
     return "\n".join(lines)
 
 
-def format_intraday(mark: bool = False) -> str:
+def format_intraday(mark: bool = False, audience: str = "manager") -> str:
     cfg = load_json(CONFIG, {})
     threshold = n(cfg.get("escalate_entry_threshold", 75), 75)
     remove_threshold = n(cfg.get("remove_watch_threshold", 45), 45)
@@ -352,11 +352,11 @@ def format_intraday(mark: bool = False) -> str:
             fresh_adds.append(r)
             if mark:
                 state.setdefault("notices", {})[key] = {"notified_at": ts, "ticker": r["ticker"], "confidence": r["confidence"]}
-    if fresh_adds:
-        lines = ["MSA candidate review: possible watchlist adds"]
+    if fresh_adds and audience == "manager":
+        lines = ["MSA → Tori internal review: possible watchlist adds"]
         for r in fresh_adds:
             lines.append(f"- {r['ticker']} — {r['confidence']}%: {'; '.join(r.get('reasons') or [])}")
-        lines.append("Escalation only: no watchlist change was made. Suggested review: consider adding after manual confirmation; not a trade instruction.")
+        lines.append("Internal only: no alert to Sam unless Tori decides it affects entry decision quality.")
         messages.append("\n".join(lines))
 
     fresh_removes = []
@@ -366,25 +366,25 @@ def format_intraday(mark: bool = False) -> str:
             fresh_removes.append(r)
             if mark:
                 state.setdefault("notices", {})[key] = {"notified_at": ts, "ticker": r["ticker"], "confidence": r["confidence"]}
-    if fresh_removes:
-        lines = ["MSA candidate review: watchlist signals weakened"]
+    if fresh_removes and audience == "manager":
+        lines = ["MSA → Tori internal review: watchlist signals weakened"]
         for r in fresh_removes:
             lines.append(f"- {r['ticker']} — now {r['confidence']}% ({r['status']}): {'; '.join(r.get('cautions') or ['signal below keep threshold'])}")
-        lines.append("Escalation only: no watchlist change was made. Suggested review: consider removing from watchlist if the weak signal persists.")
+        lines.append("Internal only: no alert to Sam unless Tori decides it affects entry/watchlist decision quality.")
         messages.append("\n".join(lines))
 
     if exits:
-        lines = ["MSA holdings review: strong exit signal(s)"]
+        lines = ["Tori → Sam escalation: strong holding exit signal(s)"]
         for r in exits:
             lines.append(f"- {r['ticker']} — {r['confidence']}%: {'; '.join(r.get('reasons') or [])}")
         messages.append("\n".join(lines))
 
     if thesis_reviews:
-        lines = ["MSA holdings review: focused position thesis alert"]
+        lines = ["Tori → Sam escalation: focused position thesis alert"]
         for r in thesis_reviews:
             reason = '; '.join((r.get('cautions') or r.get('reasons') or ['entry thesis below threshold'])[:3])
             lines.append(f"- {r['ticker']} — entry confidence now {r['confidence']}%: {reason}")
-        lines.append("Escalation only: no holding change was made. Suggested review: check whether this test position still fits the entry thesis; not an auto-sell instruction.")
+        lines.append("No holding change was made. This is being sent to Sam because it may affect an entry/exit decision; not an auto-sell instruction.")
         messages.append("\n".join(lines))
 
     state["last_checked_at"] = ts
@@ -402,12 +402,13 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("morning")
     intraday = sub.add_parser("intraday")
     intraday.add_argument("--mark-sent", action="store_true")
+    intraday.add_argument("--audience", choices=["manager", "user"], default="manager", help="manager emits internal MSA→Tori review items; user emits only Tori→Sam decision alerts")
     sub.add_parser("json")
     args = p.parse_args(argv)
     if args.cmd == "morning":
         print(format_morning())
     elif args.cmd == "intraday":
-        out = format_intraday(mark=bool(args.mark_sent))
+        out = format_intraday(mark=bool(args.mark_sent), audience=args.audience)
         if out:
             print(out)
     elif args.cmd == "json":
