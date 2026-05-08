@@ -174,8 +174,32 @@ def entry_score(symbol: str) -> dict[str, Any]:
             score -= 20
             cautions.append("overextended; chase risk")
 
-    confidence = round(max(0, min(100, score)), 1)
-    if confidence >= 75:
+    raw_score = round(max(0, min(100, score)), 1)
+    vz_ok = isinstance(p.get("volume_zscore"), (int, float)) and p.get("volume_zscore") >= 3
+    rs_ok = rs.get("relative_strength_state") == "STRONG"
+    trend_ok = p.get("trend_state") == "BULLISH"
+    dist = p.get("distance_from_ma20_atr")
+    not_exhausted = not (isinstance(dist, (int, float)) and dist > 2.5)
+    golden_eligible = bool(trend_ok and vz_ok and rs_ok and not_exhausted)
+
+    # Confidence should mean “how close to a truly actionable/golden-quality
+    # entry this is,” not just “interesting mover.” Cap non-golden-like setups
+    # so 100% radar names do not contradict the Golden engine.
+    confidence = raw_score
+    if not golden_eligible:
+        cap = 74.0
+        if not rs_ok:
+            cap = min(cap, 69.0)
+        if not vz_ok:
+            cap = min(cap, 64.0)
+        if not not_exhausted:
+            cap = min(cap, 67.0)
+        confidence = min(confidence, cap)
+
+    confidence = round(max(0, min(100, confidence)), 1)
+    if golden_eligible and confidence >= 85:
+        status = "GOLDEN_CANDIDATE"
+    elif confidence >= 75:
         status = "STRONG_ENTRY_CANDIDATE"
     elif confidence >= 70:
         status = "ENTRY_WATCH"
@@ -187,6 +211,8 @@ def entry_score(symbol: str) -> dict[str, Any]:
     return {
         "ticker": symbol,
         "confidence": confidence,
+        "raw_score": raw_score,
+        "golden_eligible": golden_eligible,
         "status": status,
         "reasons": reasons[:4],
         "cautions": cautions[:3],
@@ -268,6 +294,8 @@ def format_morning() -> str:
         reasons = "; ".join(row.get("reasons") or ["ranking only; needs confirmation"])
         cautions = "; ".join(row.get("cautions") or [])
         line = f"{i}. {row['ticker']} — confidence {row['confidence']}% ({row['status']}): {reasons}"
+        if row.get("raw_score") != row.get("confidence"):
+            line += f". Raw momentum {row.get('raw_score')}%, capped until Golden criteria align"
         if cautions:
             line += f". Caution: {cautions}"
         lines.append(line)
