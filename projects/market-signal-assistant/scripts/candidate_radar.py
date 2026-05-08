@@ -374,7 +374,7 @@ def format_intraday(mark: bool = False, audience: str = "manager") -> str:
         messages.append("\n".join(lines))
 
     if exits:
-        lines = ["Tori → Sam escalation: strong holding exit signal(s)"]
+        lines = ["MSA Telegram alert: strong holding exit signal(s)"]
         for r in exits:
             lines.append(f"- {r['ticker']} — {r['confidence']}%: {'; '.join(r.get('reasons') or [])}")
         messages.append("\n".join(lines))
@@ -396,11 +396,11 @@ def format_intraday(mark: bool = False, audience: str = "manager") -> str:
                     "holding_thesis": r.get("holding_thesis"),
                 }
     if fresh_thesis_reviews:
-        lines = ["Tori → Sam escalation: focused position thesis alert"]
+        lines = ["MSA Telegram alert: focused position thesis watch"]
         for r in fresh_thesis_reviews:
             reason = '; '.join((r.get('cautions') or r.get('reasons') or ['entry thesis below threshold'])[:3])
             lines.append(f"- {r['ticker']} — entry confidence now {r['confidence']}%: {reason}")
-        lines.append("No holding change was made. This is being sent to Sam because it may affect an entry/exit decision; not an auto-sell instruction.")
+        lines.append("No holding change was made. Review only; not an auto-sell instruction.")
         messages.append("\n".join(lines))
 
     state["last_checked_at"] = ts
