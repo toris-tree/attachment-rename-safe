@@ -1028,3 +1028,10 @@ Write JSON to a temp file or use `python3 -c` when validating pipeline output.
 - Related Files: projects/market-signal-assistant/scripts/candidate_radar.py
 - Tags: shell, heredoc, validation
 ---
+
+## ERR-20260508-IMAGE-SHARP-MISSING
+- **When:** 2026-05-08
+- **Context:** Signal group receipt image analysis.
+- **Issue:** `image` tool failed before vision analysis: `Optional dependency sharp is required for image attachment processing | Cannot find package 'sharp'...`.
+- **Workaround used:** Copied inbound image into workspace and used local `file`, Pillow preprocessing, and `tesseract` OCR. OCR was imperfect but extracted receipt total/savings.
+- **Follow-up:** If image analysis is important, install/fix OpenClaw media dependency `sharp` for the runtime Node environment.
