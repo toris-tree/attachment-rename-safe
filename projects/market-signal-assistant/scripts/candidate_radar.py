@@ -356,7 +356,7 @@ def format_intraday(mark: bool = False) -> str:
         lines = ["MSA candidate review: possible watchlist adds"]
         for r in fresh_adds:
             lines.append(f"- {r['ticker']} — {r['confidence']}%: {'; '.join(r.get('reasons') or [])}")
-        lines.append("Action: Tori/Sam review only; not auto-added and not a trade instruction.")
+        lines.append("Escalation only: no watchlist change was made. Suggested review: consider adding after manual confirmation; not a trade instruction.")
         messages.append("\n".join(lines))
 
     fresh_removes = []
@@ -370,7 +370,7 @@ def format_intraday(mark: bool = False) -> str:
         lines = ["MSA candidate review: watchlist signals weakened"]
         for r in fresh_removes:
             lines.append(f"- {r['ticker']} — now {r['confidence']}% ({r['status']}): {'; '.join(r.get('cautions') or ['signal below keep threshold'])}")
-        lines.append("Action: Tori/Sam review removal; not auto-removed.")
+        lines.append("Escalation only: no watchlist change was made. Suggested review: consider removing from watchlist if the weak signal persists.")
         messages.append("\n".join(lines))
 
     if exits:
@@ -384,7 +384,7 @@ def format_intraday(mark: bool = False) -> str:
         for r in thesis_reviews:
             reason = '; '.join((r.get('cautions') or r.get('reasons') or ['entry thesis below threshold'])[:3])
             lines.append(f"- {r['ticker']} — entry confidence now {r['confidence']}%: {reason}")
-        lines.append("Action: review whether this test position still belongs; not an auto-sell instruction.")
+        lines.append("Escalation only: no holding change was made. Suggested review: check whether this test position still fits the entry thesis; not an auto-sell instruction.")
         messages.append("\n".join(lines))
 
     state["last_checked_at"] = ts
