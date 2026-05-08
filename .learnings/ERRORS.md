@@ -849,3 +849,182 @@ If skills are injected with absolute paths outside workspace, the runtime should
 - Tags: skills, sandbox, read-tool
 
 ---
+
+## [ERR-20260507-001] recall_anchor_sync_overbroad_reports
+
+**Logged**: 2026-05-07T08:20:00Z
+**Priority**: medium
+**Status**: pending
+**Area**: automation/docs
+
+### Summary
+Recall anchor sync briefly added the generated MSA `reports` directory as a context anchor, despite prior cleanup showing reports/cycle artifacts are not stable anchors.
+
+### Error
+```
+Added: ~/.openclaw/workspace/projects/market-signal-assistant/reports
+```
+
+### Context
+- Scheduled recall anchors sync at 2026-05-07 04:20 EDT.
+- The scanner excluded `reports/cycle-*.json` files but forgot to exclude the `reports` directory itself.
+
+### Suggested Fix
+Treat `reports` directories as volatile/generated in recall anchor scans unless a specific hand-written report index is requested.
+
+### Metadata
+- Source: error
+- Related Files: recall/README.md, recall/.anchors-sync.json
+- Tags: recall, anchors, generated-artifacts
+
+---
+
+## [ERR-20260507-001] skill_read_sandbox_escape
+
+**Logged**: 2026-05-07T06:39:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: infra
+
+### Summary
+Attempting to read the built-in healthcheck skill failed because the read tool sandbox rejected a path outside ~/.openclaw/workspace.
+
+### Error
+```text
+Path escapes sandbox root (~/.openclaw/workspace): /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/skills/healthcheck/SKILL.md
+```
+
+### Context
+- Operation attempted: read healthcheck SKILL.md before running a cron-triggered Pi Traccar healthcheck.
+- The requested healthcheck itself was run successfully afterward using the provided script.
+
+### Suggested Fix
+When a selected skill lives outside the workspace and read is sandboxed, either use an allowed mirror/copy if available or proceed with the explicit user instruction and note the tooling limitation only if relevant.
+
+### Metadata
+- Source: error
+- Related Files: /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/skills/healthcheck/SKILL.md
+- Tags: openclaw, skills, sandbox
+
+---
+
+
+## [ERR-20260507-002] recall_sync_script_staging
+
+**Logged**: 2026-05-07T20:20:00Z
+**Priority**: low
+**Status**: resolved
+**Area**: automation
+
+### Summary
+Initial recall-sync script staging failed twice: nested markdown fences broke inline shell quoting, then the `write` tool rejected `/tmp` because it escapes the workspace sandbox.
+
+### Error
+```text
+SyntaxError: unterminated triple-quoted string literal
+/bin/bash: -c: line 148: unexpected EOF while looking for matching ```
+Path escapes sandbox root (~/.openclaw/workspace): /tmp/recall_anchors_sync_20260507_2020.py
+```
+
+### Context
+- Operation: scheduled recall anchors sync maintenance.
+- Resolution: stage temporary scripts under workspace `.tmp/` and execute them from the workspace.
+
+### Suggested Fix
+For recurring maintenance scripts with markdown/code-fence content, write to `~/.openclaw/workspace/.tmp/` instead of inline shell heredocs or `/tmp` via the `write` tool.
+
+### Metadata
+- Source: error
+- Related Files: ~/.openclaw/workspace/.tmp/recall_anchors_sync_20260507_2020.py
+- Tags: shell, quoting, workspace-sandbox, cron-maintenance
+---
+
+
+## [ERR-20260507-003] daily_memory_append_quoting
+
+**Logged**: 2026-05-07T20:20:00Z
+**Priority**: low
+**Status**: resolved
+**Area**: automation
+
+### Summary
+A follow-up daily-memory verification append was malformed by nested EOF/code-fence shell quoting and had to be repaired.
+
+### Error
+- Shell reported an unexpected EOF while looking for a code fence marker.
+- The daily memory file ended with an unclosed fenced block and partial appended text.
+
+### Context
+- Operation: logging verification commands for the recall anchors sync.
+- Resolution: used a workspace-staged Python repair script to replace the malformed tail with a clean command log.
+
+### Suggested Fix
+Avoid shell heredocs for markdown that includes code fences or heredoc examples; use a small Python repair/append script staged under workspace `.tmp/`.
+
+### Metadata
+- Source: error
+- Related Files: ~/.openclaw/workspace/memory/2026-05-07.md, ~/.openclaw/workspace/.tmp/repair_recall_memory_log_20260507.py
+- Tags: shell, quoting, daily-memory
+---
+
+## [ERR-20260508-001] recall_anchors_sync_inline_quoting
+
+**Logged**: 2026-05-08T08:20:00Z
+**Priority**: medium
+**Status**: resolved
+**Area**: automation
+
+### Summary
+Inline recall anchors sync failed because nested Python triple-quoted strings and markdown code fences broke the shell heredoc.
+
+### Error
+```text
+SyntaxError: unterminated triple-quoted f-string literal
+/bin/bash: -c: line 199: unexpected EOF while looking for matching ``'
+```
+
+### Context
+- Command/operation attempted: large `python3 - <<'PY'` script containing markdown code fences in generated daily-memory text.
+- Environment: OpenClaw workspace cron-style recall anchors sync.
+
+### Suggested Fix
+For recurring maintenance scripts that write markdown code fences, write a `.tmp/*.py` script with the write tool or avoid nested heredocs/f-strings.
+
+### Metadata
+- Reproducible: yes
+- Related Files: .tmp/recall_anchors_sync_20260508_0820.py, recall/README.md, memory/2026-05-08.md
+
+### Resolution
+- **Resolved**: 2026-05-08T08:20:00Z
+- **Notes**: Reran using `.tmp/recall_anchors_sync_20260508_0820.py`; adjusted secret-like verification to detect token values rather than harmless OAuth helper filenames/commands; completed sync.
+
+---
+
+## [ERR-20260508-002] candidate_radar_test_pipe
+
+**Logged**: 2026-05-08T08:43:00-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: automation/tests
+
+### Summary
+Initial candidate radar JSON validation command failed because a here-doc consumed stdin instead of the pipeline JSON.
+
+### Error
+```text
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+BrokenPipeError: [Errno 32] Broken pipe
+```
+
+### Context
+- Command attempted: `python3 scripts/candidate_radar.py json | python3 - <<'PY' ...`
+- The heredoc supplies stdin to Python, so the piped JSON was not read.
+
+### Suggested Fix
+Write JSON to a temp file or use `python3 -c` when validating pipeline output.
+
+### Metadata
+- Source: error
+- Related Files: projects/market-signal-assistant/scripts/candidate_radar.py
+- Tags: shell, heredoc, validation
+---

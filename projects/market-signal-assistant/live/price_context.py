@@ -7,6 +7,7 @@ from dataclasses import dataclass, asdict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+import os
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
@@ -108,7 +109,7 @@ def fetch_provider_candles(symbol: str, timeframe: str = "1d", limit: int = 80) 
         return []
     try:
         cfg = ProviderConfig(ROOT / "config" / "data_providers.json")
-        if cfg.provider_enabled("massive"):
+        if cfg.provider_enabled("massive") and os.environ.get("MSA_SKIP_MASSIVE") != "1":
             massive = MassiveProvider(cfg).aggregates(symbol)
             record_provider_result(massive)
             m_rows = parse_massive_aggs(massive)

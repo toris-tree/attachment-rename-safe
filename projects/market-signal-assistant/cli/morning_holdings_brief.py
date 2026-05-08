@@ -137,19 +137,19 @@ def run_extreme_golden_block() -> str:
 
 
 def main() -> int:
-    refresh_before_brief()
-    now = datetime.now(ZoneInfo("America/New_York"))
-    body = run_monitor()
-    print(f"Good morning — premarket holdings brief for {now:%a %b %-d, %Y} at 8:30 AM ET")
-    print("Basis: latest completed trading session / previous close, not same-day intraday action.")
-    print()
-    print(body or "No active holdings tracked.")
-    print()
-    print(run_watchlist_block())
-    print()
-    print(run_extreme_golden_block())
-    print()
-    print("Observe-only. Not financial advice.")
+    # New morning contract: useful discovery first. The old holdings/watchlist
+    # dump was too noisy; Sam only wants strong opening candidates and strong
+    # holding exit signals.
+    p = subprocess.run(
+        ["python3", "scripts/candidate_radar.py", "morning"],
+        cwd=ROOT,
+        text=True,
+        capture_output=True,
+        timeout=180,
+    )
+    if p.returncode != 0:
+        raise SystemExit(p.stderr or p.stdout or "Morning candidate radar failed")
+    print((p.stdout or "").strip())
     return 0
 
 
