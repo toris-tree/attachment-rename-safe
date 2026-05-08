@@ -368,6 +368,71 @@ function thoughts(ticker) {
   ).trim();
 }
 
+function candidateMorning() {
+  return execFileSync(
+    "/usr/bin/python3",
+    ["scripts/candidate_radar.py", "morning"],
+    { cwd: ROOT, encoding: "utf8", timeout: 180000 }
+  ).trim();
+}
+
+function candidateIntraday() {
+  return execFileSync(
+    "/usr/bin/python3",
+    ["scripts/candidate_radar.py", "intraday"],
+    { cwd: ROOT, encoding: "utf8", timeout: 180000 }
+  ).trim() || "MSA has no new candidate/watchlist/exit escalation right now.";
+}
+
+function msaHelp() {
+  return [
+    "MSA Signal commands I understand:",
+    "- msa report — current opening/top-candidate report",
+    "- msa candidates — current add/remove/exit escalations",
+    "- msa status — holdings, watchlist, and last top candidates",
+    "- thoughts on TICKER — ticker-specific MSA read",
+    "- add TICKER to watchlist / remove TICKER from watchlist",
+    "- add TICKER to holdings / remove TICKER from holdings",
+    "",
+    "Note: this Signal router is deterministic. It can run MSA commands, but it is not a live relay into Tori's webchat brain yet. If you say 'tell Tori', I will say that explicitly instead of pretending it worked."
+  ].join("\n");
+}
+
+function msaStatus() {
+  let lastTop = [];
+  try {
+    const state = JSON.parse(readFileSync(`${ROOT}/data/candidate-radar/state.json`, "utf8"));
+    lastTop = Array.isArray(state.last_top5) ? state.last_top5 : [];
+  } catch {}
+  const holdings = activeHoldings();
+  const watch = loadWatchlistData().tickers.map(cleanTicker).filter(Boolean);
+  const lines = [
+    "MSA status:",
+    `Holdings: ${holdings.length ? holdings.join(", ") : "none"}`,
+    `Watchlist: ${watch.length ? watch.join(", ") : "none"}`,
+  ];
+  if (lastTop.length) {
+    lines.push("Last top candidates:");
+    for (const r of lastTop.slice(0, 5)) lines.push(`- ${r.ticker}: ${r.confidence}% (${r.status})`);
+  } else {
+    lines.push("Last top candidates: none recorded yet");
+  }
+  return lines.join("\n");
+}
+
+function msaCommand(text) {
+  const s = String(text || "").trim();
+  if (/\b(?:relay|tell|message)\s+(?:tori|you)\b/i.test(s)) {
+    return "I can run deterministic MSA commands from Signal, but I cannot reliably relay this into Tori's current webchat session yet. Use webchat for manager-level changes, or use: msa help / msa report / msa candidates / msa status.";
+  }
+  if (!/\b(?:msa|market\s+signal|market-signal)\b/i.test(s)) return null;
+  if (/\b(help|commands?|what can you do)\b/i.test(s)) return msaHelp();
+  if (/\b(status|summary|state)\b/i.test(s)) return msaStatus();
+  if (/\b(candidates?|scan|escalations?|alerts?)\b/i.test(s)) return candidateIntraday();
+  if (/\b(report|morning|opening|top\s*5|top candidates?)\b/i.test(s)) return candidateMorning();
+  return msaHelp();
+}
+
 function providerFrom(event, ctx) {
   return String(
     event?.channel ||
@@ -391,7 +456,7 @@ function tickerFrom(text) {
 
 
 function marketish(text) {
-  return /\b(thoughts\s+on|i\s+(?:just\s+|also\s+)?(?:bought|own|added|picked\s+up|sold|closed|exited)|add\s+.+\s+to\s+(?:my\s+)?holdings|remove\s+.+\s+from\s+(?:my\s+)?holdings|add\s+.+\s+to\s+(?:the\s+|my\s+)?watchlist|remove\s+.+\s+from\s+(?:the\s+|my\s+)?watchlist|watchlist\s+(?:add|remove)|holdings)\b/i.test(String(text || ""));
+  return /\b(msa|market\s+signal|market-signal|thoughts\s+on|i\s+(?:just\s+|also\s+)?(?:bought|own|added|picked\s+up|sold|closed|exited)|add\s+.+\s+to\s+(?:my\s+)?holdings|remove\s+.+\s+from\s+(?:my\s+)?holdings|add\s+.+\s+to\s+(?:the\s+|my\s+)?watchlist|remove\s+.+\s+from\s+(?:the\s+|my\s+)?watchlist|watchlist\s+(?:add|remove)|holdings|(?:relay|tell|message)\s+(?:tori|you))\b/i.test(String(text || ""));
 }
 
 function safeKeys(obj) {
@@ -434,8 +499,9 @@ export default definePluginEntry({
       }
       if (!signalish(provider, event, ctx)) return;
 
-      const ticker = tickerFrom(text);
-      const bought = ticker ? [] : boughtTickersFrom(text);
+      const msaOutput = msaCommand(text);
+      const ticker = msaOutput ? null : tickerFrom(text);
+      const bought = msaOutput || ticker ? [] : boughtTickersFrom(text);
       const sold = ticker || bought.length ? [] : soldTickersFrom(text);
       const watchAdd = ticker || bought.length || sold.length ? [] : addWatchlistTickersFrom(text);
       const watchRemove = ticker || bought.length || sold.length || watchAdd.length ? [] : removeWatchlistTickersFrom(text);
@@ -444,7 +510,10 @@ export default definePluginEntry({
 
       try {
         let output;
-        if (ticker) {
+        if (msaOutput) {
+          output = msaOutput;
+          log({ event: "MSA_COMMAND_CLAIMED", observeOnly: true, handled: true, provider, textSample: text.slice(0, 120) });
+        } else if (ticker) {
           output = thoughts(ticker);
           log({ event: "THOUGHTS_CLAIMED", ticker, observeOnly: true, handled: true, provider });
         } else if (bought.length) {
