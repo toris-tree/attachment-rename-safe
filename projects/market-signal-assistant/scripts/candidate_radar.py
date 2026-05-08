@@ -56,13 +56,28 @@ def watchlist() -> set[str]:
     return {str(t).upper() for t in data.get("tickers", []) if str(t).strip()}
 
 
+def finviz_front_funnel(limit: int = 25) -> list[str]:
+    try:
+        from scripts.finviz_discovery import discover
+        data = discover(limit=limit, pages=2, min_cache_age_seconds=1800, force=False)
+        return [str(t).upper() for t in data.get("tickers", []) if str(t).strip()]
+    except Exception:
+        return []
+
+
 def universe() -> list[str]:
     cfg = load_json(CONFIG, {})
-    syms = [str(t).upper() for t in cfg.get("tickers", []) if str(t).strip()]
-    # Always include existing watchlist so weakening/removal proposals can be reviewed.
-    syms = sorted(set(syms) | watchlist())
-    limit = int(cfg.get("max_symbols_per_scan", 45))
-    return syms[:limit]
+    base = [str(t).upper() for t in cfg.get("tickers", []) if str(t).strip()]
+    dynamic = finviz_front_funnel(int(cfg.get("finviz_front_funnel_limit", 25)))
+    # Priority order: existing watchlist for maintenance, Finviz movers for discovery,
+    # curated liquid/high-momentum names for stability.
+    ordered: list[str] = []
+    for source in (sorted(watchlist()), dynamic, base):
+        for sym in source:
+            if sym and sym not in ordered:
+                ordered.append(sym)
+    limit = int(cfg.get("max_symbols_per_scan", 55))
+    return ordered[:limit]
 
 
 def n(value: Any, default: float = 0.0) -> float:

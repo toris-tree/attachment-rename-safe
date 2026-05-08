@@ -1,6 +1,7 @@
 {
   "description": "Curated liquid/high-momentum discovery universe for MSA candidate radar. Observe-only; not an auto-trade list.",
-  "max_symbols_per_scan": 45,
+  "max_symbols_per_scan": 55,
+  "finviz_front_funnel_limit": 25,
   "strong_entry_threshold": 70,
   "escalate_entry_threshold": 75,
   "remove_watch_threshold": 45,
