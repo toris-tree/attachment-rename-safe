@@ -92,3 +92,17 @@ Escalate to Sam via Signal when:
 - an automation/provider failure blocks useful market monitoring
 
 Do not escalate routine “no change” reviews.
+
+## Deterministic usefulness checks
+
+Daily review should use these concrete signals, not vibes alone:
+
+- **Decision yield:** Did MSA produce at least one candidate or exit item that could change Sam's action/watch plan?
+- **Precision proxy:** Did yesterday's strong candidates remain above threshold or immediately collapse into removal/noise?
+- **Miss check:** Did obvious high-volume movers appear outside MSA's top list? If yes, improve the front funnel/universe.
+- **Noise ratio:** How many alerts/reports were read but did not change a decision? If high, suppress or tighten.
+- **Coverage:** Did the scan include current watchlist, holdings, Finviz movers, and curated high-momentum names without exceeding scan caps?
+- **Freshness:** Were candidates based on fresh enough data for the session?
+- **Risk clarity:** Were chase risk, overextension, SEC/news blockers, and strong exit signals clearly separated from entry signals?
+
+Weekend rule: no 15-minute market discovery or morning opening report while markets are closed. Use low-frequency SEC/news watch only.
