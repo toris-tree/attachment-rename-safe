@@ -1,0 +1,12 @@
+{
+  "description": "Positions Sam explicitly asked Tori/MSA to watch closely for exit/thesis alerts. Observe-only; no auto-trades.",
+  "tickers": [
+    "BILL",
+    "MGNI"
+  ],
+  "alert_focus": {
+    "strong_exit": true,
+    "entry_thesis_broken": true,
+    "entry_thesis_weakening": true
+  }
+}

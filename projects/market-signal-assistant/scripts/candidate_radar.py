@@ -19,6 +19,7 @@ from live.price_context import compute_price_context
 from live.sector_context import compute_sector_context
 
 CONFIG = ROOT / "config" / "smart_universe.json"
+FOCUS_POSITIONS = ROOT / "config" / "focus_positions.json"
 WATCHLIST = ROOT / "config" / "watchlist.json"
 HOLDINGS = ROOT / "holdings" / "holdings.json"
 STATE = Path(os.environ.get("MSA_RADAR_STATE", str(ROOT / "data" / "candidate-radar" / "state.json")))
@@ -54,6 +55,11 @@ def active_holdings() -> set[str]:
     return {str(h.get("symbol", "")).upper() for h in active_holding_rows()}
 
 
+def focus_positions() -> set[str]:
+    data = load_json(FOCUS_POSITIONS, {"tickers": []})
+    return {str(t).upper() for t in data.get("tickers", []) if str(t).strip()}
+
+
 def recent_test_holdings(max_age_hours: int = 72) -> set[str]:
     cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
     out: set[str] = set()
@@ -65,7 +71,7 @@ def recent_test_holdings(max_age_hours: int = 72) -> set[str]:
             continue
         if ts >= cutoff:
             out.add(str(h.get("symbol", "")).upper())
-    return out
+    return out | focus_positions()
 
 
 def watchlist() -> set[str]:
@@ -326,7 +332,14 @@ def format_intraday(mark: bool = False) -> str:
     # holdings, Sam wants only strong exits; entry-thesis monitoring is useful
     # only for newly bought/test positions from the candidate pipeline.
     recent_tests = recent_test_holdings()
-    thesis_reviews = [r for r in holding_entry_reviews() if r.get("ticker") in recent_tests and r.get("holding_thesis") == "ENTRY_THESIS_BROKEN"]
+    focus = focus_positions()
+    thesis_reviews = [
+        r for r in holding_entry_reviews()
+        if r.get("ticker") in recent_tests and (
+            r.get("holding_thesis") == "ENTRY_THESIS_BROKEN"
+            or (r.get("ticker") in focus and r.get("holding_thesis") == "ENTRY_THESIS_WEAKENING")
+        )
+    ]
 
     state = load_json(STATE, {"notices": {}})
     messages: list[str] = []
@@ -367,7 +380,7 @@ def format_intraday(mark: bool = False) -> str:
         messages.append("\n".join(lines))
 
     if thesis_reviews:
-        lines = ["MSA holdings review: entry thesis broken"]
+        lines = ["MSA holdings review: focused position thesis alert"]
         for r in thesis_reviews:
             reason = '; '.join((r.get('cautions') or r.get('reasons') or ['entry thesis below threshold'])[:3])
             lines.append(f"- {r['ticker']} — entry confidence now {r['confidence']}%: {reason}")
