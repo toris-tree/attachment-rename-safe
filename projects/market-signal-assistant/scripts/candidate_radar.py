@@ -5,7 +5,7 @@ import argparse
 import json
 import os
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -42,13 +42,30 @@ def write_json(path: Path, obj: Any) -> None:
     path.write_text(json.dumps(obj, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
-def active_holdings() -> set[str]:
+def active_holding_rows() -> list[dict[str, Any]]:
     data = load_json(HOLDINGS, {"holdings": []})
-    return {
-        str(h.get("symbol", "")).upper()
-        for h in data.get("holdings", [])
+    return [
+        h for h in data.get("holdings", [])
         if isinstance(h, dict) and h.get("active", True) and h.get("symbol")
-    }
+    ]
+
+
+def active_holdings() -> set[str]:
+    return {str(h.get("symbol", "")).upper() for h in active_holding_rows()}
+
+
+def recent_test_holdings(max_age_hours: int = 72) -> set[str]:
+    cutoff = datetime.now(timezone.utc) - timedelta(hours=max_age_hours)
+    out: set[str] = set()
+    for h in active_holding_rows():
+        raw = h.get("added_at") or h.get("updated_at")
+        try:
+            ts = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
+        except Exception:
+            continue
+        if ts >= cutoff:
+            out.add(str(h.get("symbol", "")).upper())
+    return out
 
 
 def watchlist() -> set[str]:
@@ -197,9 +214,12 @@ def exit_score(symbol: str) -> dict[str, Any]:
         score += 20
         reasons.append(f"weak 20d relative strength {rs.get('rs_20d')} vs QQQ")
     vz = p.get("volume_zscore")
-    if isinstance(vz, (int, float)) and vz >= 2:
+    # High volume is bearish only when paired with trend damage. Bullish high
+    # volume in an intact uptrend should support the entry thesis, not inflate
+    # exit risk.
+    if isinstance(vz, (int, float)) and vz >= 2 and score >= 35:
         score += 20
-        reasons.append(f"high-volume move z={vz}")
+        reasons.append(f"high-volume weakness z={vz}")
     confidence = round(max(0, min(100, score)), 1)
     return {
         "ticker": symbol,
@@ -215,6 +235,19 @@ def ranked_candidates() -> list[dict[str, Any]]:
     held = active_holdings()
     rows = [entry_score(sym) for sym in universe() if sym not in held]
     rows.sort(key=lambda r: (n(r.get("confidence")), r.get("ticker", "")), reverse=True)
+    return rows
+
+
+def holding_entry_reviews() -> list[dict[str, Any]]:
+    rows = [entry_score(sym) for sym in sorted(active_holdings())]
+    for r in rows:
+        conf = n(r.get("confidence"))
+        if conf >= 70:
+            r["holding_thesis"] = "ENTRY_THESIS_INTACT"
+        elif conf >= 55:
+            r["holding_thesis"] = "ENTRY_THESIS_WEAKENING"
+        else:
+            r["holding_thesis"] = "ENTRY_THESIS_BROKEN"
     return rows
 
 
@@ -261,6 +294,11 @@ def format_intraday(mark: bool = False) -> str:
     add = [r for r in top if r["ticker"] not in wl and n(r.get("confidence")) >= threshold][:5]
     weaken = [r for r in top if r["ticker"] in wl and n(r.get("confidence")) < remove_threshold]
     exits = holding_exits()
+    # Avoid turning old long-term holdings into noisy entry-thesis alerts. For
+    # holdings, Sam wants only strong exits; entry-thesis monitoring is useful
+    # only for newly bought/test positions from the candidate pipeline.
+    recent_tests = recent_test_holdings()
+    thesis_reviews = [r for r in holding_entry_reviews() if r.get("ticker") in recent_tests and r.get("holding_thesis") == "ENTRY_THESIS_BROKEN"]
 
     state = load_json(STATE, {"notices": {}})
     messages: list[str] = []
@@ -300,8 +338,17 @@ def format_intraday(mark: bool = False) -> str:
             lines.append(f"- {r['ticker']} — {r['confidence']}%: {'; '.join(r.get('reasons') or [])}")
         messages.append("\n".join(lines))
 
+    if thesis_reviews:
+        lines = ["MSA holdings review: entry thesis broken"]
+        for r in thesis_reviews:
+            reason = '; '.join((r.get('cautions') or r.get('reasons') or ['entry thesis below threshold'])[:3])
+            lines.append(f"- {r['ticker']} — entry confidence now {r['confidence']}%: {reason}")
+        lines.append("Action: review whether this test position still belongs; not an auto-sell instruction.")
+        messages.append("\n".join(lines))
+
     state["last_checked_at"] = ts
     state["last_top5"] = [{k: r[k] for k in ("ticker", "confidence", "status") if k in r} for r in top[:5]]
+    state["last_holding_entry_reviews"] = [{k: r[k] for k in ("ticker", "confidence", "status", "holding_thesis") if k in r} for r in holding_entry_reviews()]
     state["last_watchlist"] = sorted(wl)
     if mark:
         write_json(STATE, state)
@@ -323,7 +370,7 @@ def main(argv: list[str] | None = None) -> int:
         if out:
             print(out)
     elif args.cmd == "json":
-        print(json.dumps({"generated_at": now_iso(), "top": ranked_candidates(), "holding_exits": holding_exits()}, indent=2))
+        print(json.dumps({"generated_at": now_iso(), "top": ranked_candidates(), "holding_entry_reviews": holding_entry_reviews(), "holding_exits": holding_exits()}, indent=2))
     return 0
 
 

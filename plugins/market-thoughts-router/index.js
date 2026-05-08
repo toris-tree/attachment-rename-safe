@@ -210,7 +210,7 @@ function tickersFromSegment(segment) {
 function boughtTickersFrom(text) {
   const patterns = [
     /\bi\s+(?:just\s+|also\s+)?(?:bought|own|added|picked\s+up)\s+(?:some\s+|more\s+|shares\s+of\s+|stock\s+in\s+)?(.+?)(?:[.!?]|$)/i,
-    /\badd\s+(.+?)\s+to\s+(?:my\s+)?holdings\b/i,
+    /\badd\s+(.+?)\s+to\s+(?:the\s+|my\s+)?holdings\b/i,
   ];
   for (const re of patterns) {
     const m = String(text || "").match(re);
@@ -222,7 +222,7 @@ function boughtTickersFrom(text) {
 function soldTickersFrom(text) {
   const patterns = [
     /\bi\s+(?:just\s+|also\s+)?(?:sold|closed|exited)\s+(?:some\s+|shares\s+of\s+|stock\s+in\s+)?(.+?)(?:[.!?]|$)/i,
-    /\bremove\s+(.+?)\s+from\s+(?:my\s+)?holdings\b/i,
+    /\bremove\s+(.+?)\s+from\s+(?:the\s+|my\s+)?holdings\b/i,
   ];
   for (const re of patterns) {
     const m = String(text || "").match(re);

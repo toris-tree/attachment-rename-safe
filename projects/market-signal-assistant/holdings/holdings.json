@@ -51,9 +51,9 @@
     },
     {
       "symbol": "T",
-      "active": true,
+      "active": false,
       "added_at": "2026-05-04T22:36:06.991Z",
-      "updated_at": "2026-05-04T22:36:06.991Z",
+      "updated_at": "2026-05-08T13:25:02.591Z",
       "source": "manual"
     },
     {
@@ -61,6 +61,20 @@
       "active": true,
       "added_at": "2026-05-04T22:36:06.991Z",
       "updated_at": "2026-05-04T22:36:06.991Z",
+      "source": "manual"
+    },
+    {
+      "symbol": "BILL",
+      "active": true,
+      "added_at": "2026-05-08T16:36:39.992Z",
+      "updated_at": "2026-05-08T17:56:27.955279+00:00",
+      "source": "manual"
+    },
+    {
+      "symbol": "MGNI",
+      "active": true,
+      "added_at": "2026-05-08T17:56:27.997754+00:00",
+      "updated_at": "2026-05-08T17:56:27.997754+00:00",
       "source": "manual"
     }
   ]
