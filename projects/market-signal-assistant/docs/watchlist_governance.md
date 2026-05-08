@@ -79,3 +79,16 @@ Adjustments Tori can make internally:
 - escalate only when a decision is needed
 
 Goal: useful entry/exit decision support, not maximum alerts.
+
+## Manager / Sentinel escalation rule
+
+Tori is the decision brain for MSA logic improvements. Sentinel and scheduled reviews can surface anomalies, drift, missed candidates, noisy thresholds, and proposed changes, but Tori decides whether a logic change is actually useful.
+
+Escalate to Sam via Signal when:
+- a proposed change conflicts with the stated goal or risk posture
+- a change could materially alter alert volume or watchlist composition
+- evidence is ambiguous and human preference matters
+- MSA finds a strong candidate/exit signal that needs timely human attention
+- an automation/provider failure blocks useful market monitoring
+
+Do not escalate routine “no change” reviews.
