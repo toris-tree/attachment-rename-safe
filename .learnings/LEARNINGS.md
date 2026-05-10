@@ -409,3 +409,26 @@ Treat “report usefulness” as candidate discovery quality. Fix MSA by adding 
 - Source: user_feedback
 - Related Files: projects/market-signal-assistant/live/market_signal.py, projects/market-signal-assistant/config/watchlist.json, projects/market-signal-assistant/scripts/pending_signal_alerts.py
 - Tags: msa, morning-report, market-scanner, usefulness
+
+## [LRN-20260510-001] correction
+
+**Logged**: 2026-05-10T19:52:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: config
+
+### Summary
+OpenAI OAuth seat shortcuts are not the same as Gateway auth-profile failover.
+
+### Details
+Sam expected the `oc2 -> oc3 -> oc1` instruction to automatically switch seats before oc2 depleted. Investigation showed the instruction was recorded in USER/TOOLS/MEMORY as operational guidance, but the running Gateway uses auth profiles in `~/.openclaw/agents/main/agent/auth-profiles.json` and config `auth.profiles`/`auth.order`. The `oc3` shell shortcut (`openclaw --profile seat3`) launches isolated OpenClaw state and does not automatically add that OAuth account to the already-running main Gateway. On 2026-05-10 19:14 EDT, oc2 (`hopejoycep@proton.me`) hit a ChatGPT usage limit and the Gateway surfaced a rate-limit error. The oc3 config entry was only added later around 19:36 EDT, so pre-depletion handoff could not have happened.
+
+### Suggested Action
+If Sam wants automated seat preference inside the running Gateway, configure explicit `auth.order.openai-codex` with Gateway auth profile IDs and/or add a proactive usage monitor. Do not describe `oc1/oc2/oc3` shell shortcuts as sufficient for automatic Gateway failover.
+
+### Metadata
+- Source: user_feedback
+- Related Files: USER.md, TOOLS.md, MEMORY.md, ~/.openclaw/openclaw.json, ~/.openclaw/agents/main/agent/auth-profiles.json
+- Tags: openclaw, oauth, auth-profiles, seat-rotation, quota
+
+---
