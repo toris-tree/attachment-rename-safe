@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-05-05T01:08:06.152502+00:00",
+  "updated_at": "2026-05-11T01:13:15.269623+00:00",
   "automations": [
     {
       "id": "ingredients-worker",
@@ -821,6 +821,80 @@
       "supersedes": [],
       "notes": "Supplemental delivery layer only. Does not run scans, trade, mutate MSA config, or call broker APIs. Delivery is Telegram group MSA Alerts only, using chat id -1003746606971, and only when pending_extreme_golden_alerts.py emits text. Quiet checks send nothing. Extreme Golden candidates remain research-only and manual-review-required.",
       "approved_write_prefixes": []
+    },
+    {
+      "id": "daily-9am-no-model-report",
+      "status": "supplemental",
+      "mode": "supplemental",
+      "purpose": "One-week no-model replacement trial for the old Daily 9AM priorities + health summary agentTurn cron. Runs existing healthcheck, extracts daily-memory priorities deterministically, and sends Sam a Signal summary without consuming Codex/model usage.",
+      "owner": "tori",
+      "trigger": [
+        "systemd-user-timer:daily-9am-no-model-report.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/logs/healthcheck",
+        "/home/tori/.openclaw/workspace/memory"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/daily-9am-no-model-report"
+      ],
+      "services_used": [
+        "openclaw-message-cli",
+        "signal"
+      ],
+      "path_dependencies": [
+        "/home/tori/.config/systemd/user/daily-9am-no-model-report.service",
+        "/home/tori/.config/systemd/user/daily-9am-no-model-report.timer",
+        "/home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/openclaw.mjs",
+        "/home/tori/.openclaw/workspace/scripts/daily_9am_no_model_report.py",
+        "/home/tori/.openclaw/workspace/scripts/daily_9am_no_model_report.sh",
+        "/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh"
+      ],
+      "conflicts_with": [],
+      "supersedes": [
+        "openclaw-cron:0773e06e-d8b8-4027-a3d5-363cadd32848"
+      ],
+      "notes": "Supplemental one-week trial beginning 2026-05-10. Replaces only the model-waking delivery wrapper for the daily 9AM Signal summary; it does not mutate healthcheck logic, backup logic, protected receipt/ingredients workers, hooks, queues, or MSA state. Old OpenClaw cron 0773e06e-d8b8-4027-a3d5-363cadd32848 is disabled but preserved for rollback. Review reminder scheduled for 2026-05-17 09:15 ET.",
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/runtime/local/daily-9am-no-model-report"
+      ]
+    },
+    {
+      "id": "msa-sentinel-escalation-check",
+      "status": "supplemental",
+      "mode": "observe-only",
+      "purpose": "No-model deterministic Sentinel escalation delivery layer. Runs pending_sentinel_escalations.py every 15 minutes and sends Telegram only when Sentinel emits escalation text, replacing the old main-session wake wrapper while preserving Sentinel collection and review-first gating.",
+      "owner": "tori",
+      "trigger": [
+        "systemd-user-timer:msa-sentinel-escalation-check.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/sentinel_v2_policy.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reports",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/runtime",
+        "/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/escalations",
+        "/home/tori/.openclaw/workspace/runtime/local/msa-sentinel-escalation-check"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.config/systemd/user/msa-sentinel-escalation-check.service",
+        "/home/tori/.config/systemd/user/msa-sentinel-escalation-check.timer",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_sentinel_escalations.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/v2_review.py",
+        "/home/tori/.openclaw/workspace/scripts/msa_sentinel_escalation_check.sh"
+      ],
+      "conflicts_with": [],
+      "supersedes": [
+        "openclaw-cron:b490dc74-4c5f-40ab-87c7-1d9e29b64304"
+      ],
+      "notes": "Supplemental delivery/check wrapper only. It does not run Sentinel collection, trade, call brokers, mutate MSA configs/watchlists/holdings, auto-apply proposals, or alter market-signal-sentinel.timer. Old OpenClaw main-session cron b490dc74-4c5f-40ab-87c7-1d9e29b64304 is disabled but preserved for rollback. Quiet checks consume zero model usage and send nothing. Delivery invokes OpenClaw message CLI as an external client only; this automation does not own, configure, or reserve the shared Telegram provider/service or OpenClaw CLI binary.",
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/escalations",
+        "/home/tori/.openclaw/workspace/runtime/local/msa-sentinel-escalation-check"
+      ]
     }
   ],
   "approved_write_prefixes": [

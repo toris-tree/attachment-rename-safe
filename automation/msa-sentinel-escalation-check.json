@@ -1,0 +1,37 @@
+{
+  "id": "msa-sentinel-escalation-check",
+  "status": "supplemental",
+  "mode": "observe-only",
+  "purpose": "No-model deterministic Sentinel escalation delivery layer. Runs pending_sentinel_escalations.py every 15 minutes and sends Telegram only when Sentinel emits escalation text, replacing the old main-session wake wrapper while preserving Sentinel collection and review-first gating.",
+  "owner": "tori",
+  "trigger": [
+    "systemd-user-timer:msa-sentinel-escalation-check.timer"
+  ],
+  "reads_from": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reports",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/sentinel_v2_policy.json",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/runtime",
+    "/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts"
+  ],
+  "writes_to": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-sentinel-escalation-check",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/escalations"
+  ],
+  "services_used": [],
+  "path_dependencies": [
+    "/home/tori/.openclaw/workspace/scripts/msa_sentinel_escalation_check.sh",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_sentinel_escalations.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/v2_review.py",
+    "/home/tori/.config/systemd/user/msa-sentinel-escalation-check.service",
+    "/home/tori/.config/systemd/user/msa-sentinel-escalation-check.timer"
+  ],
+  "conflicts_with": [],
+  "supersedes": [
+    "openclaw-cron:b490dc74-4c5f-40ab-87c7-1d9e29b64304"
+  ],
+  "notes": "Supplemental delivery/check wrapper only. It does not run Sentinel collection, trade, call brokers, mutate MSA configs/watchlists/holdings, auto-apply proposals, or alter market-signal-sentinel.timer. Old OpenClaw main-session cron b490dc74-4c5f-40ab-87c7-1d9e29b64304 is disabled but preserved for rollback. Quiet checks consume zero model usage and send nothing. Delivery invokes OpenClaw message CLI as an external client only; this automation does not own, configure, or reserve the shared Telegram provider/service or OpenClaw CLI binary.",
+  "approved_write_prefixes": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-sentinel-escalation-check",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/escalations"
+  ]
+}

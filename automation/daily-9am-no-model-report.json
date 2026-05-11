@@ -1,0 +1,37 @@
+{
+  "id": "daily-9am-no-model-report",
+  "status": "supplemental",
+  "mode": "supplemental",
+  "purpose": "One-week no-model replacement trial for the old Daily 9AM priorities + health summary agentTurn cron. Runs existing healthcheck, extracts daily-memory priorities deterministically, and sends Sam a Signal summary without consuming Codex/model usage.",
+  "owner": "tori",
+  "trigger": [
+    "systemd-user-timer:daily-9am-no-model-report.timer"
+  ],
+  "reads_from": [
+    "/home/tori/.openclaw/workspace/memory",
+    "/home/tori/.openclaw/workspace/logs/healthcheck"
+  ],
+  "writes_to": [
+    "/home/tori/.openclaw/workspace/runtime/local/daily-9am-no-model-report"
+  ],
+  "services_used": [
+    "signal",
+    "openclaw-message-cli"
+  ],
+  "path_dependencies": [
+    "/home/tori/.openclaw/workspace/scripts/daily_9am_no_model_report.py",
+    "/home/tori/.openclaw/workspace/scripts/daily_9am_no_model_report.sh",
+    "/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh",
+    "/home/tori/.config/systemd/user/daily-9am-no-model-report.service",
+    "/home/tori/.config/systemd/user/daily-9am-no-model-report.timer",
+    "/home/tori/.nvm/versions/node/v22.22.0/bin/openclaw"
+  ],
+  "conflicts_with": [],
+  "supersedes": [
+    "openclaw-cron:0773e06e-d8b8-4027-a3d5-363cadd32848"
+  ],
+  "notes": "Supplemental one-week trial beginning 2026-05-10. Replaces only the model-waking delivery wrapper for the daily 9AM Signal summary; it does not mutate healthcheck logic, backup logic, protected receipt/ingredients workers, hooks, queues, or MSA state. Old OpenClaw cron 0773e06e-d8b8-4027-a3d5-363cadd32848 is disabled but preserved for rollback. Review reminder scheduled for 2026-05-17 09:15 ET.",
+  "approved_write_prefixes": [
+    "/home/tori/.openclaw/workspace/runtime/local/daily-9am-no-model-report"
+  ]
+}

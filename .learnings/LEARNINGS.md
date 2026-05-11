@@ -432,3 +432,26 @@ If Sam wants automated seat preference inside the running Gateway, configure exp
 - Tags: openclaw, oauth, auth-profiles, seat-rotation, quota
 
 ---
+
+## [LRN-20260510-001] correction
+
+**Logged**: 2026-05-10T21:16:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: automation
+
+### Summary
+When creating or converting automations, run the workspace automation candidate/preflight/register path before enabling timers/services, not after.
+
+### Details
+I converted two model-waking OpenClaw cron workflows into systemd no-model timers first, then checked the automation protocol after Sam asked. The correction was to create candidate JSON files, run `scripts/new_automation.sh check/apply`, fix preflight blockers, and register the supplemental automations in `automation/REGISTRY.json` plus `automation/CHANGELOG.jsonl`.
+
+### Suggested Action
+Before future automation changes: read `automation/BOOTSTRAP_RULES.md` / use `scripts/new_automation.sh template <id>`, fill candidate JSON, run `check`, then `apply`, and only then enable runtime schedules.
+
+### Metadata
+- Source: user_feedback
+- Related Files: automation/daily-9am-no-model-report.json, automation/msa-sentinel-escalation-check.json, scripts/new_automation.sh
+- Tags: automation-protocol, preflight, systemd, cron
+
+---
