@@ -1229,3 +1229,23 @@ For this MSA project, use `python3 scripts/run_light_tests.py` as the standard l
 ### Metadata
 - Source: error
 - Command failed: `python3 -m pytest -q ...`
+
+## [ERR-20260510-RECEIPT-DM-ROUTER] Signal receipt/ingredients DM images fell through to chat
+
+**Logged**: 2026-05-10T21:27:00-04:00
+**Priority**: high
+**Status**: fixed
+**Area**: automation/hooks
+
+### Summary
+Signal DM image routing for receipt/ingredients was documented as active but the hook code only logged `RETIRED_SKIP`, allowing image messages to fall through to the normal LLM assistant path.
+
+### Details
+Sam reported the latest receipt ingest looked like an LLM response instead of the intended function. Investigation showed `/tmp/dm-image-router-enqueue.log` had `RETIRED_SKIP` behavior and journal around 2026-05-10 21:22 showed a Signal message with `isGroup: false`. The router worker was also restart-looping because its systemd unit pointed at `/home/tori/.openclaw/workspace/openclaw-repair-governor/heartbeat-runner.mjs` instead of the actual wrapper under `tools/repair-governor/examples/wrappers/heartbeat-runner.mjs`.
+
+### Resolution
+Patched `openclaw-router-worker.service` to the correct heartbeat runner path and restored `hooks/dm-image-router-enqueue/index.js` so allowlisted Signal DM image messages enqueue to `projects/router/inbox/<messageId>.json`, suppress normal agent replies, and let `scripts/router_worker.py` classify them into receipt vs ingredients workflows.
+
+### Metadata
+- Source: user_feedback
+- Related files: hooks/dm-image-router-enqueue/index.js, scripts/router_worker.py, /home/tori/.config/systemd/user/openclaw-router-worker.service
