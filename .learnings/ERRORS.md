@@ -1035,3 +1035,197 @@ Write JSON to a temp file or use `python3 -c` when validating pipeline output.
 - **Issue:** `image` tool failed before vision analysis: `Optional dependency sharp is required for image attachment processing | Cannot find package 'sharp'...`.
 - **Workaround used:** Copied inbound image into workspace and used local `file`, Pillow preprocessing, and `tesseract` OCR. OCR was imperfect but extracted receipt total/savings.
 - **Follow-up:** If image analysis is important, install/fix OpenClaw media dependency `sharp` for the runtime Node environment.
+
+
+## [ERR-20260508-RECALL-ANCHOR-SCAN] recall_anchors_sync_overbroad_generated_data
+
+**Logged**: 2026-05-08T14:20:00Z
+**Priority**: medium
+**Status**: resolved
+**Area**: docs
+
+### Summary
+Recall anchor sync briefly added generated data/receipt failure JSON paths as stable anchors; repaired immediately.
+
+### Error
+```
+Overbroad workspace scan added non-stable generated artifacts under projects/market-signal-assistant/data/* and projects/receipts/*.
+```
+
+### Context
+- Command/operation attempted: scheduled recall anchors sync.
+- The scanner excluded reports/cache/runtime but did not exclude project data artifacts or failed receipt queues.
+
+### Suggested Fix
+Exclude project `data/`, `failed/`, `commit_failed/`, and similar generated queues from future anchor sync scans unless explicitly allowlisted.
+
+### Metadata
+- Reproducible: yes
+- Related Files: recall/README.md, .tmp/recall_anchors_sync_20260508_1420.py
+- See Also: ERR-20260507-001
+
+### Resolution
+- **Resolved**: 2026-05-08T14:20:00Z
+- **Notes**: Removed the generated artifact anchors, verified duplicate-free auto section, and logged the scanner exclusion gotcha.
+
+---
+
+## [ERR-20260508-001] nested_heredoc_command_log_append
+
+**Logged**: 2026-05-08T20:20:00Z
+**Priority**: medium
+**Status**: resolved
+**Area**: automation/docs
+
+### Summary
+A daily-memory command-log addendum failed because the outer inline Python heredoc was accidentally terminated by an inner `PY` marker embedded in the markdown content.
+
+### Error
+```text
+SyntaxError: unterminated triple-quoted string literal
+/bin/bash: -c: line 18: unexpected EOF while looking for matching ``'
+```
+
+### Context
+- Occurred during the 2026-05-08 16:20 EDT recall anchors sync after the README/state update had already succeeded.
+- The failed command attempted to append markdown containing nested heredoc examples and code fences through `python3 - <<'PY'`.
+
+### Suggested Fix
+For daily-memory append operations that need to quote commands/heredocs, prefer `cat <<'UNIQUE_EOF'` with no nested copy of the same marker, or write a temporary append script/file instead of embedding markdown inside inline Python.
+
+### Metadata
+- Source: error
+- Related Files: memory/2026-05-08.md, recall/README.md, recall/.anchors-sync.json
+- Tags: heredoc, markdown, command-logging
+
+---
+
+## [ERR-20260509-001] recall_anchor_sync_script_heredoc_collision
+
+**Logged**: 2026-05-09T08:20:00Z
+**Priority**: medium
+**Status**: pending
+**Area**: docs
+
+### Summary
+Recall anchor sync script creation failed twice because the outer shell heredoc delimiter collided with literal delimiter lines embedded in the Python daily-memory logging string.
+
+### Error
+```text
+SyntaxError: unterminated triple-quoted f-string literal
+/bin/bash: unexpected EOF while looking for matching backtick
+```
+
+### Context
+- Command attempted: create `.tmp/recall_anchors_sync_20260509_0820.py` with an outer heredoc whose delimiter also appeared inside the script body.
+- Recurring maintenance workflow: recall anchors sync.
+
+### Additional Context
+A later verification pass also failed because the temporary scanner was stricter than the existing README contract and rejected already-present historical anchors such as `plugins/`, project root files, workflows, and runtime-state pointers. For recurring sync jobs, distinguish "do not add new generated artifacts" from "existing historical anchors may remain valid until a separate cleanup is requested."
+
+### Suggested Fix
+Use a unique outer heredoc delimiter that cannot appear in embedded markdown/log examples, or write generated scripts via OpenClaw `write` to avoid shell heredoc delimiter collisions.
+
+### Metadata
+- Reproducible: yes
+- Related Files: `.tmp/recall_anchors_sync_20260509_0820.py`, `recall/README.md`
+- See Also: ERR-20260508-001, ERR-20260508-002
+
+---
+
+## [ERR-20260509-002] skill_read_sandbox_escape
+
+**Logged**: 2026-05-09T09:01:33-04:00
+**Priority**: low
+**Status**: pending
+**Area**: config
+
+### Summary
+Attempting to load the packaged `healthcheck` skill with the OpenClaw `read` tool failed because the skill path is outside the workspace sandbox root.
+
+### Error
+```text
+Path escapes sandbox root (~/.openclaw/workspace): /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/skills/healthcheck/SKILL.md
+```
+
+### Context
+- Operation attempted: `read` tool on the packaged healthcheck skill path from the injected skill registry.
+- Environment: main OpenClaw workspace session with file reads sandboxed to `/home/tori/.openclaw/workspace`.
+- Task continued by running the requested workspace healthcheck script directly.
+
+### Suggested Fix
+When a selected skill path is outside the workspace sandbox, use available in-workspace instructions if present or continue with the explicit user task; consider exposing packaged skill files through an allowed read path if skill-loading is expected.
+
+### Metadata
+- Reproducible: yes
+- Related Files: AGENTS.md, scripts/daily_healthcheck.sh
+
+---
+
+## [ERR-20260509-003] daily_memory_append_heredoc_collision
+
+**Logged**: 2026-05-09T09:01:33-04:00
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+Inline shell/Python daily-memory append attempts failed because the shell heredoc delimiter also appeared inside the markdown text being written.
+
+### Error
+```text
+SyntaxError: unterminated triple-quoted string literal
+/bin/bash: -c: line 60: unexpected EOF while looking for matching ``'
+```
+
+### Context
+- Command attempted: inline `python3 - <<...` and `cat > ... <<...` patterns to append a markdown code block that itself included the same heredoc delimiter text.
+- This repeated the known nested-heredoc collision pattern from recall sync logging.
+
+### Suggested Fix
+Use the OpenClaw write/edit tool for generated scripts containing markdown code blocks, or choose an outer delimiter that is guaranteed not to appear in the payload.
+
+### Metadata
+- Reproducible: yes
+- Related Files: memory/2026-05-09.md, .learnings/ERRORS.md
+- See Also: ERR-20260509-001
+
+---
+
+## 2026-05-09 - Skill path read blocked by workspace sandbox
+- Context: Tried to read bundled healthcheck skill from /home/tori/.nvm/... as required by skill-selection instructions.
+- Failure: read tool rejected the path as escaping sandbox root (~/.openclaw/workspace).
+- Lesson: If a selected skill lives outside the workspace and read is sandbox-blocked, proceed with the user task when safe and note the tooling limitation rather than stalling.
+- Status: Logged from cron healthcheck run; no user action needed.
+
+## ERR-20260509-2220 - Recall anchors sync over-collected provider cache files
+- Date: 2026-05-09 22:20 EDT
+- Context: Scheduled recall anchors sync.
+- Failure: First script wrote many `state/provider_cache/.../*.json` bullets to `recall/README.md` before validation failed, because the generated-artifact filter matched `/cache/` but not `/provider_cache/`.
+- Fix: Removed 149 provider-cache bullets, hardened the filter with `/provider_cache/`, reran successfully, and verified state/README.
+- Prevention: For pointer-only anchor syncs, validate candidate paths before writing and explicitly exclude runtime cache directories like `state/provider_cache/`.
+
+## [ERR-20260510-001] pytest unavailable in MSA project shell
+
+**Logged**: 2026-05-10T20:55:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tests
+
+### Summary
+Running `python3 -m pytest` in `projects/market-signal-assistant` failed because pytest is not installed for the active Python environment.
+
+### Details
+Command attempted during MSA automation parity verification:
+`python3 -m pytest -q tests/test_sentinel_v2_review.py tests/test_sentinel_hardened.py tests/test_pending_signal_alerts.py tests/test_provider_context_fail_closed.py`
+
+Error: `/usr/bin/python3: No module named pytest`.
+
+The project's own `python3 scripts/run_light_tests.py` succeeded and ran the relevant tests without needing pytest.
+
+### Suggested Action
+For this MSA project, use `python3 scripts/run_light_tests.py` as the standard lightweight verification gate unless/until a project venv with pytest is documented.
+
+### Metadata
+- Source: error
+- Command failed: `python3 -m pytest -q ...`
