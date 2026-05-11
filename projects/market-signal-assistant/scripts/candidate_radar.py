@@ -290,12 +290,14 @@ def holding_exits() -> list[dict[str, Any]]:
 
 def format_morning() -> str:
     cfg = load_json(CONFIG, {})
-    top = ranked_candidates()[:5]
+    ranked = ranked_candidates()
+    threshold = n(cfg.get("strong_entry_threshold", 70))
+    top = [r for r in ranked if n(r.get("confidence")) >= threshold][:5]
     exits = holding_exits()
     lines = [f"MSA Opening Watch — {datetime.now().strftime('%a %b %-d, %Y')}"]
-    lines.append("Top 5 entry candidates to watch at/after the open:")
+    lines.append("Strong entry candidates to watch at/after the open:")
     if not top:
-        lines.append("- No candidate data available.")
+        lines.append("- No strong entry candidates right now.")
     for i, row in enumerate(top, 1):
         reasons = "; ".join(row.get("reasons") or ["ranking only; needs confirmation"])
         cautions = "; ".join(row.get("cautions") or [])
@@ -305,8 +307,9 @@ def format_morning() -> str:
         if cautions:
             line += f". Caution: {cautions}"
         lines.append(line)
-    strong_count = sum(1 for r in top if n(r.get("confidence")) >= n(cfg.get("strong_entry_threshold", 70)))
-    lines.append(f"Strong candidates in top 5: {strong_count}/5.")
+    lines.append(f"Strong candidates meeting >= {int(threshold)}% confidence: {len(top)}.")
+    if len(top) < 5:
+        lines.append("Below-threshold movers omitted to keep the list decision-useful.")
     lines.append("")
     lines.append("Current holdings:")
     if exits:
