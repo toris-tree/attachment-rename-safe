@@ -455,3 +455,30 @@ Before future automation changes: read `automation/BOOTSTRAP_RULES.md` / use `sc
 - Tags: automation-protocol, preflight, systemd, cron
 
 ---
+
+## [LRN-20260511-001] best_practice
+
+**Logged**: 2026-05-11T14:45:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: automation
+
+### Summary
+Expiring third-party OAuth used by deterministic automations should write a local status file and surface one cooldowned reminder instead of silently degrading data quality.
+
+### Details
+MSA's E*TRADE quote token expired a few days after auth, but the quote helper just returned HTTP 401/token_expired and the normal scan path degraded into missing bid/ask without a clear proactive reminder. That made the problem visible only after signal quality had already suffered. For low-token automations, the right pattern is deterministic status persistence (`runtime/local/.../status.json`) plus a single cooldowned alert or morning-report note, not an agent/model review loop.
+
+### Suggested Action
+When a provider auth or integration can expire, persist machine-readable status on success/failure/expiry and let existing no-model alert/report jobs surface it once per cooldown window.
+
+### Metadata
+- Source: simplify-and-harden
+- Related Files: projects/market-signal-assistant/live/providers/etrade.py, projects/market-signal-assistant/scripts/pending_signal_alerts.py, scripts/daily_9am_no_model_report.py
+- Tags: oauth, msa, deterministic-alerts, low-token
+- Pattern-Key: harden.expiring_oauth_status_reminder
+- Recurrence-Count: 1
+- First-Seen: 2026-05-11
+- Last-Seen: 2026-05-11
+
+---

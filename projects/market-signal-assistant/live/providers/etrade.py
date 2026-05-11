@@ -18,10 +18,22 @@ DEFAULT_ENV = WORKSPACE / ".secrets" / "etrade.env"
 RUNTIME_DIR = WORKSPACE / "runtime" / "local" / "market-signal-assistant" / "etrade"
 REQUEST_TOKEN_PATH = RUNTIME_DIR / "request_token.json"
 ACCESS_TOKEN_PATH = RUNTIME_DIR / "access_token.json"
+STATUS_PATH = RUNTIME_DIR / "status.json"
 
 PROD_BASE = "https://api.etrade.com"
 SANDBOX_BASE = "https://apisb.etrade.com"
 AUTHORIZE_URL = "https://us.etrade.com/e/t/etws/authorize"
+
+
+def now_iso() -> str:
+    return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
+def write_status(status: str, **extra: Any) -> None:
+    RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
+    payload = {"status": status, "updated_at": now_iso()}
+    payload.update(extra)
+    STATUS_PATH.write_text(json.dumps(payload, indent=2, sort_keys=True), encoding="utf-8")
 
 
 def load_env(path: Path = DEFAULT_ENV) -> dict[str, str]:
@@ -122,6 +134,7 @@ def start_oauth(env: str = "prod") -> dict[str, str]:
         raise RuntimeError("request_token response missing token")
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     REQUEST_TOKEN_PATH.write_text(json.dumps({"env": env, "oauth_token": token, "oauth_token_secret": token_secret, "created_at": int(time.time())}, indent=2), encoding="utf-8")
+    write_status("reauth_required", reason="request_token_created", env=env, request_token_created_at=now_iso())
     return {"env": env, "authorize_url": f"{AUTHORIZE_URL}?key={urllib.parse.quote(consumer_key)}&token={urllib.parse.quote(token)}"}
 
 
@@ -142,17 +155,39 @@ def finish_oauth(verifier: str) -> dict[str, str]:
         raise RuntimeError("access_token response missing token")
     RUNTIME_DIR.mkdir(parents=True, exist_ok=True)
     ACCESS_TOKEN_PATH.write_text(json.dumps({"env": env, "oauth_token": access, "oauth_token_secret": access_secret, "created_at": int(time.time())}, indent=2), encoding="utf-8")
+    write_status("ok", env=env, authorized_at=now_iso(), last_ok_at=now_iso())
     return {"env": env, "status": "authorized"}
 
 
 def quote(symbols: list[str], env: str = "prod") -> tuple[int, str]:
     if not ACCESS_TOKEN_PATH.exists():
+        write_status("missing", reason="access_token_missing", env=env)
         raise RuntimeError("E*TRADE access token missing; run OAuth start/finish first")
     state = json.loads(ACCESS_TOKEN_PATH.read_text(encoding="utf-8"))
     env = state.get("env", env)
     consumer_key, consumer_secret, base = credentials(env)
     url = f"{base}/v1/market/quote/{','.join(s.upper() for s in symbols)}.json"
     status, body, _ = request("GET", url, consumer_key=consumer_key, consumer_secret=consumer_secret, token=state["oauth_token"], token_secret=state["oauth_token_secret"], query={"detailFlag": "ALL"})
+    if status == 401 and "token_expired" in body:
+        write_status(
+            "expired",
+            env=env,
+            reason="token_expired",
+            detected_at=now_iso(),
+            symbols=[s.upper() for s in symbols],
+            error=body[:300],
+        )
+    elif status >= 400:
+        write_status(
+            "error",
+            env=env,
+            reason=f"http_{status}",
+            detected_at=now_iso(),
+            symbols=[s.upper() for s in symbols],
+            error=body[:300],
+        )
+    else:
+        write_status("ok", env=env, last_ok_at=now_iso(), symbols=[s.upper() for s in symbols])
     return status, body
 
 

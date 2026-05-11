@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME = Path('/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts')
 STATE_PATH = RUNTIME / 'state.json'
+ETRADE_STATUS_PATH = ROOT.parents[1] / 'runtime' / 'local' / 'market-signal-assistant' / 'etrade' / 'status.json'
 
 import sys
 sys.path.insert(0, str(ROOT))
@@ -72,6 +73,39 @@ def write_json(path: Path, obj: Any) -> None:
     tmp = path.with_suffix(path.suffix + '.tmp')
     tmp.write_text(json.dumps(obj, indent=2, sort_keys=True) + '\n', encoding='utf-8')
     tmp.replace(path)
+
+
+def etrade_auth_review(state: dict[str, Any], mark: bool = False) -> str:
+    status = load_json(ETRADE_STATUS_PATH, {})
+    if not isinstance(status, dict):
+        return ''
+    auth_state = str(status.get('status') or '').strip().lower()
+    if auth_state not in {'expired', 'missing', 'error', 'reauth_required'}:
+        return ''
+    reason = str(status.get('reason') or auth_state).strip() or auth_state
+    observed_at = str(status.get('detected_at') or status.get('updated_at') or '')
+    key = f"etrade-auth:{auth_state}:{reason}"
+    if not should_notify(state, key, observed_at, 240):
+        return ''
+    if mark:
+        mark_notified(state, key, observed_at)
+    if auth_state == 'expired':
+        detail = 'E*TRADE quote auth expired; reauth is needed to restore live bid/ask coverage.'
+    elif auth_state == 'missing':
+        detail = 'E*TRADE quote auth is missing; live bid/ask coverage is unavailable until OAuth is completed.'
+    elif auth_state == 'reauth_required':
+        detail = 'E*TRADE reauth is pending; complete OAuth to restore live bid/ask coverage.'
+    else:
+        detail = f'E*TRADE quote auth problem ({reason}); live bid/ask coverage may be degraded.'
+    return '\n'.join([
+        'Market Signal Assistant — Provider attention',
+        '',
+        detail,
+        'Effect: holdings/watchlist may fall back to data-incomplete execution checks.',
+        'Action: re-run E*TRADE OAuth when convenient.',
+        '',
+        '→ Observe-only; no trades suggested.',
+    ])
 
 
 def load_watchlist() -> list[str]:
@@ -475,6 +509,9 @@ def build_alerts(mark: bool = False) -> str:
     market_open = is_regular_market_hours()
     holding_snapshots = latest_snapshots(holdings, fallback_max_age) if market_open else latest_by_symbol
     messages: list[str] = []
+    etrade_msg = etrade_auth_review(state, mark=mark)
+    if etrade_msg:
+        messages.append(etrade_msg)
     sentinel_msg = latest_sentinel_review(state, mark=mark)
     if sentinel_msg:
         messages.append(sentinel_msg)

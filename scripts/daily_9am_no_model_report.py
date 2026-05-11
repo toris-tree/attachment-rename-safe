@@ -9,6 +9,7 @@ OpenClaw message CLI.
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import subprocess
@@ -20,6 +21,7 @@ SIGNAL_TARGET = os.environ.get("DAILY_9AM_SIGNAL_TARGET", "+17577530396")
 LOG_DIR = WORKSPACE / "runtime" / "local" / "daily-9am-no-model-report"
 LOG_PATH = LOG_DIR / "run.log"
 STATE_PATH = LOG_DIR / "latest_message.txt"
+ETRADE_STATUS_PATH = WORKSPACE / "runtime" / "local" / "market-signal-assistant" / "etrade" / "status.json"
 
 PRIORITY_RE = re.compile(
     r"\b(priority|priorities|todo|to-do|next|follow[- ]?up|urgent|blocked|blocker|fix|verify|review|investigate|recommend|need|needs|should|continue|convert|disable|enabled|error|warning|failed|failure)\b",
@@ -71,6 +73,19 @@ def read_today_memory() -> str:
         return ""
 
 
+def etrade_note() -> str | None:
+    if not ETRADE_STATUS_PATH.exists():
+        return None
+    try:
+        status = json.loads(ETRADE_STATUS_PATH.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+    state = str(status.get("status") or "").lower()
+    if state in {"expired", "missing", "error", "reauth_required"}:
+        return f"E*TRADE auth {state}; MSA live bid/ask coverage may need reauth."
+    return None
+
+
 def clean_bullet(line: str) -> str:
     line = re.sub(r"^\s*[-*]\s*", "", line).strip()
     line = re.sub(r"`([^`]{1,120})`", r"\1", line)
@@ -118,14 +133,19 @@ def build_message() -> str:
     health = health_summary()
     memory = read_today_memory()
     priorities = extract_priorities(memory)
+    etrade = etrade_note()
     today = datetime.now().strftime("%a %b %-d") if os.name != "nt" else datetime.now().strftime("%a %b %#d")
     lines = [
         f"Morning summary — {today}",
         "",
         f"Status: {health}",
+    ]
+    if etrade:
+        lines.extend(["", f"MSA note: {etrade}"])
+    lines.extend([
         "",
         "Top priorities detected:",
-    ]
+    ])
     if priorities:
         for idx, item in enumerate(priorities, 1):
             lines.append(f"{idx}. {item}")
