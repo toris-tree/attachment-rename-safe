@@ -18,8 +18,8 @@ sys.path.insert(0, str(ROOT))
 from common import ENGINE_DB, connect  # noqa: E402
 
 BUY_ALERT_STATES = {'ACTIONABLE'}
-HOLDING_ALERT_STATES = {'MATERIAL_EVENT', 'BLOCKED', 'SUPPRESSED', 'DATA_BLOCKED', 'DATA_INCOMPLETE'}
-HOLDING_ALERT_STATUSES = {'MATERIAL_EVENT', 'REVIEW', 'EXIT_BIAS', 'DATA_UNAVAILABLE', 'DATA_INCOMPLETE'}
+HOLDING_ALERT_STATES = {'MATERIAL_EVENT'}
+HOLDING_ALERT_STATUSES = {'MATERIAL_EVENT', 'EXIT_BIAS'}
 SENTINEL_REPORTS = ROOT / 'reports'
 MARKET_TZ = ZoneInfo('America/New_York')
 REGULAR_MARKET_OPEN = time(9, 30)
@@ -139,12 +139,17 @@ def latest_snapshots(symbols: list[str], fallback_max_age_minutes: int | None = 
 
 
 def refresh_scan() -> tuple[bool, str]:
-    proc = subprocess.run(
-        [sys.executable, 'live/cli.py', 'scan'],
-        cwd=ROOT,
-        text=True,
-        capture_output=True,
-    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, 'live/cli.py', 'scan'],
+            cwd=ROOT,
+            text=True,
+            capture_output=True,
+            timeout=60,
+        )
+    except subprocess.TimeoutExpired:
+        return False, 'scan refresh timed out after 60s'
+
     if proc.returncode != 0:
         return False, (proc.stderr or proc.stdout or 'scan refresh failed').strip()
     try:
@@ -465,9 +470,10 @@ def build_alerts(mark: bool = False) -> str:
     holdings = load_active_holdings()
     universe = sorted(set(watchlist) | set(holdings))
     latest_by_symbol = latest_snapshots(universe)
+    state = load_json(STATE_PATH, {'notices': {}})
+    state.pop('last_refresh_error', None)
     market_open = is_regular_market_hours()
     holding_snapshots = latest_snapshots(holdings, fallback_max_age) if market_open else latest_by_symbol
-    state = load_json(STATE_PATH, {'notices': {}})
     messages: list[str] = []
     sentinel_msg = latest_sentinel_review(state, mark=mark)
     if sentinel_msg:
