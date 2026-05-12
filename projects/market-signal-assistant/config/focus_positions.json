@@ -7,6 +7,6 @@
   "alert_focus": {
     "strong_exit": true,
     "entry_thesis_broken": true,
-    "entry_thesis_weakening": true
+    "entry_thesis_weakening": false
   }
 }

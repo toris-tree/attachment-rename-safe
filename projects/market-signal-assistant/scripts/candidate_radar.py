@@ -55,9 +55,22 @@ def active_holdings() -> set[str]:
     return {str(h.get("symbol", "")).upper() for h in active_holding_rows()}
 
 
+def focus_positions_config() -> dict[str, Any]:
+    return load_json(FOCUS_POSITIONS, {"tickers": [], "alert_focus": {}})
+
+
 def focus_positions() -> set[str]:
-    data = load_json(FOCUS_POSITIONS, {"tickers": []})
+    data = focus_positions_config()
     return {str(t).upper() for t in data.get("tickers", []) if str(t).strip()}
+
+
+def focus_alert_enabled(key: str, default: bool = False) -> bool:
+    data = focus_positions_config()
+    alert_focus = data.get("alert_focus") if isinstance(data, dict) else {}
+    if not isinstance(alert_focus, dict):
+        return default
+    value = alert_focus.get(key, default)
+    return bool(value)
 
 
 def recent_test_holdings(max_age_hours: int = 72) -> set[str]:
@@ -336,11 +349,17 @@ def format_intraday(mark: bool = False, audience: str = "manager") -> str:
     # only for newly bought/test positions from the candidate pipeline.
     recent_tests = recent_test_holdings()
     focus = focus_positions()
+    allow_broken = focus_alert_enabled("entry_thesis_broken", default=True)
+    allow_weakening = focus_alert_enabled("entry_thesis_weakening", default=False)
     thesis_reviews = [
         r for r in holding_entry_reviews()
         if r.get("ticker") in recent_tests and (
-            r.get("holding_thesis") == "ENTRY_THESIS_BROKEN"
-            or (r.get("ticker") in focus and r.get("holding_thesis") == "ENTRY_THESIS_WEAKENING")
+            (allow_broken and r.get("holding_thesis") == "ENTRY_THESIS_BROKEN")
+            or (
+                allow_weakening
+                and r.get("ticker") in focus
+                and r.get("holding_thesis") == "ENTRY_THESIS_WEAKENING"
+            )
         )
     ]
 
