@@ -3,6 +3,28 @@
 Captured learnings, corrections, and discoveries. Review before major tasks.
 
 ---
+## [LRN-20260512-003] best_practice
+
+**Logged**: 2026-05-12T17:05:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: config
+
+### Summary
+For low-cost OpenClaw memory, use a local embedding backend for semantic recall and keep durable memory quality high by narrowing indexed content to curated summaries instead of raw logs.
+
+### Details
+Zephyrus Ollama with `qwen3-embedding:0.6b` works as a no-hosted-token embedding backend for OpenClaw memory search, and OpenClaw now reports embeddings ready with 1024-dimension vectors. However, config-only narrowing may not fully override the built-in memory source scope; legacy markdown under `memory/` can still be swept into the index. The clean long-term pattern is: tiny root `MEMORY.md`, curated `memory/daily/*.md`, raw JSONL excluded, and migration of old flat memory markdown out of the indexed path when strict scope matters.
+
+### Suggested Action
+Keep local embeddings on Ollama with `fallback=none`, maintain strong executive summaries, and later migrate legacy `memory/*.md` files out of the indexed path so semantic recall stays high-signal and low-token.
+
+### Metadata
+- Source: conversation | config_validation
+- Related Files: TOOLS.md, AGENTS.md, memory/README.md
+- Tags: memory, ollama, embeddings, token-efficiency, retrieval
+
+---
 ## [LRN-20260512-002] best_practice
 
 **Logged**: 2026-05-12T13:20:00-04:00

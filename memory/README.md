@@ -9,6 +9,16 @@
 - `memory/raw/YYYY-MM-DD.jsonl` — append-only raw event log (commands, execs, notable chats, checkpoints)
 - `memory/archive/` — older migrated or compressed memory artifacts
 
+## Semantic index scope
+Current intended semantic index scope:
+- root `MEMORY.md`
+- root `TOOLS.md`
+- `memory/daily/`
+
+Not indexed:
+- `memory/raw/`
+- legacy markdown elsewhere under `memory/` unless explicitly migrated into `memory/daily/`
+
 ## Daily file shape
 Each daily file should look like:
 
