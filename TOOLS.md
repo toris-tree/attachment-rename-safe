@@ -39,6 +39,13 @@ Skills are shared. Your setup is yours. Keeping them apart means you can update 
 
 Add whatever helps you do your job. This is your cheat sheet.
 
+## Local model roles
+
+- `qwen3:4b` → memory summarizing, memory writing, recall cleanup
+- `qwen2.5vl:7b` → screenshots / visual desktop control
+- `qwen-local-default-64k:latest` → fallback for long context or if `qwen3:4b` fails
+- `qwen-local-default:latest` → avoid unless needed
+
 ## OpenAI OAuth seat shortcuts
 
 Use these shell shortcuts to launch OpenClaw under a specific OAuth profile if the active seat hits usage/depletion/API-limit errors:
