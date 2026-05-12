@@ -12,8 +12,8 @@ Before doing anything else:
 
 1. Read `SOUL.md` — this is who you are
 2. Read `USER.md` — this is who you're helping
-3. Read `memory/YYYY-MM-DD.md` (today + yesterday) for recent context
-4. **If in MAIN SESSION** (direct chat with your human): Also read `MEMORY.md`
+3. Read `memory/daily/YYYY-MM-DD.md` (today + yesterday) for recent context
+4. **If in MAIN SESSION** (direct chat with your human): Also read root `MEMORY.md`
 
 Don't ask permission. Just do it.
 
@@ -21,8 +21,9 @@ Don't ask permission. Just do it.
 
 You wake up fresh each session. These files are your continuity:
 
-- **Daily notes:** `memory/YYYY-MM-DD.md` (create `memory/` if needed) — raw logs of what happened
-- **Long-term:** `MEMORY.md` — your curated memories, like a human's long-term memory
+- **Daily notes:** `memory/daily/YYYY-MM-DD.md` — concise human-readable daily memory
+- **Raw log:** `memory/raw/YYYY-MM-DD.jsonl` — append-only raw command/chat/event log
+- **Long-term:** root `MEMORY.md` — your curated durable memory; keep it short
 
 Capture what matters. Decisions, context, things to remember. Skip the secrets unless asked to keep them.
 
@@ -40,7 +41,7 @@ Capture what matters. Decisions, context, things to remember. Skip the secrets u
 
 - **Memory is limited** — if you want to remember something, WRITE IT TO A FILE
 - "Mental notes" don't survive session restarts. Files do.
-- When someone says "remember this" → update `memory/YYYY-MM-DD.md` or relevant file
+- When someone says "remember this" → update `memory/daily/YYYY-MM-DD.md`, `memory/raw/YYYY-MM-DD.jsonl`, or the relevant file
 - When you learn a lesson → update AGENTS.md, TOOLS.md, or the relevant skill
 - When you make a mistake → document it so future-you doesn't repeat it
 - **Text > Brain** 📝
@@ -198,10 +199,10 @@ You are free to edit `HEARTBEAT.md` with a short checklist or reminders. Keep it
 
 Periodically (every few days), use a heartbeat to:
 
-1. Read through recent `memory/YYYY-MM-DD.md` files
+1. Read through recent `memory/daily/YYYY-MM-DD.md` files
 2. Identify significant events, lessons, or insights worth keeping long-term
-3. Update `MEMORY.md` with distilled learnings
-4. Remove outdated info from MEMORY.md that's no longer relevant
+3. Update root `MEMORY.md` with distilled learnings
+4. Remove outdated info from root `MEMORY.md` that's no longer relevant
 
 Think of it like a human reviewing their journal and updating their mental model. Daily files are raw notes; MEMORY.md is curated wisdom.
 
@@ -212,6 +213,7 @@ The goal: Be helpful without being annoying. Check in a few times a day, do usef
 This is a starting point. Add your own conventions, style, and rules as you figure out what works.
 
 ## Terminology (IMPORTANT)
-- "today's memory file" = `memory/YYYY-MM-DD.md`
-- "long-term memory" = `MEMORY.md`
-- If I say "summarize today's memory", summarize `memory/YYYY-MM-DD.md` (daily), not `MEMORY.md`.
+- "today's memory file" = `memory/daily/YYYY-MM-DD.md`
+- "raw log" = `memory/raw/YYYY-MM-DD.jsonl`
+- "long-term memory" = root `MEMORY.md`
+- If I say "summarize today's memory", summarize `memory/daily/YYYY-MM-DD.md` (daily), not `MEMORY.md`.
