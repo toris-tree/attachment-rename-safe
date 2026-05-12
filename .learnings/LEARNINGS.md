@@ -3,6 +3,28 @@
 Captured learnings, corrections, and discoveries. Review before major tasks.
 
 ---
+## [LRN-20260512-002] best_practice
+
+**Logged**: 2026-05-12T13:20:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: backend
+
+### Summary
+When MSA classification semantics change, record both the rule change and the audit reason in a dedicated project note so future recalibration does not silently drift back.
+
+### Details
+The MSA golden category drifted away from Sam's intended meaning because the system had rule changes, report wording, and internal state behavior without one durable calibration note tying them together. Future reviews need a stable place that explains why specific bars were tightened and what regressions must not be reintroduced.
+
+### Suggested Action
+Keep a dated calibration note for major MSA policy changes and update it whenever the actionable-golden bar, discovery scope, or delivery semantics are changed.
+
+### Metadata
+- Source: conversation | user_feedback
+- Related Files: projects/market-signal-assistant/docs/golden-calibration-2026-05-12.md
+- Tags: msa, calibration, documentation, regression-prevention
+
+---
 ## [LRN-20260512-001] correction
 
 **Logged**: 2026-05-12T12:58:00-04:00

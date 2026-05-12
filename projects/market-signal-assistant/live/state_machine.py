@@ -112,13 +112,16 @@ def build_state_vector(symbol: str, contexts: dict[str, Any], previous_final_sta
     # not a signal-quality penalty.
 
     # Conservative setup classification.
+    # True GOLDEN should be rare: no hard blockers, strong trend/volume/RS,
+    # clean execution, and not meaningfully extended from the 20d anchor.
     if blockers:
         setup_state = "WATCH"
     elif (
         trend_state == "BULLISH"
         and volume_zscore >= 3.0
         and rs_state == "STRONG"
-        and execution_state in {"CLEAN", "ACCEPTABLE"}
+        and execution_state == "CLEAN"
+        and distance_from_ma20_atr <= 1.5
     ):
         setup_state = "GOLDEN"
     elif (

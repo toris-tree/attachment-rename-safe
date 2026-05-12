@@ -165,25 +165,9 @@
       "category": "opportunity",
       "if": {
         "setup_state": "GOLDEN",
-        "regime_state": {
-          "in": [
-            "RISK_ON",
-            "TRANSITION",
-            "CHOP"
-          ]
-        },
-        "risk_state": {
-          "in": [
-            "NORMAL",
-            "ELEVATED"
-          ]
-        },
-        "execution_state": {
-          "in": [
-            "CLEAN",
-            "ACCEPTABLE"
-          ]
-        }
+        "regime_state": "RISK_ON",
+        "risk_state": "NORMAL",
+        "execution_state": "CLEAN"
       },
       "final_state": "ACTIONABLE_GOLDEN",
       "actionable": true,
