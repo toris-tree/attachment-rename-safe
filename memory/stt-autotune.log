@@ -396,3 +396,48 @@
 [2026-05-02 04:28:19 EDT] no valid STT result; keeping existing profile
 [2026-05-02 08:28:09 EDT] no valid STT result; keeping existing profile
 [2026-05-02 09:05:37 EDT] updated best=fast_tiny ms=2227 sample=3ff933cf-6b05-4b0c-ad91-f64fe4eeb41c.aac results=fast_tiny|2227|27 fast_small|4687|29 quality_small|4796|29
+[2026-05-02 12:28:27 EDT] updated best=quality_small ms=4547 sample=3ff933cf-6b05-4b0c-ad91-f64fe4eeb41c.aac results=fast_tiny|5646|29 fast_small|4984|29 quality_small|4547|29
+[2026-05-02 16:28:22 EDT] unchanged best=quality_small ms=4606 sample=3ff933cf-6b05-4b0c-ad91-f64fe4eeb41c.aac results=fast_tiny|5041|27 fast_small|5235|29 quality_small|4606|29
+[2026-05-02 20:28:22 EDT] unchanged best=quality_small ms=4559 sample=3ff933cf-6b05-4b0c-ad91-f64fe4eeb41c.aac results=fast_tiny|5111|27 fast_small|5172|29 quality_small|4559|29
+[2026-05-03 00:28:31 EDT] unchanged best=quality_small ms=4580 sample=3ff933cf-6b05-4b0c-ad91-f64fe4eeb41c.aac results=fast_tiny|5050|27 fast_small|5223|29 quality_small|4580|29
+[2026-05-03 04:28:26 EDT] unchanged best=quality_small ms=4558 sample=3ff933cf-6b05-4b0c-ad91-f64fe4eeb41c.aac results=fast_tiny|4868|27 fast_small|5126|29 quality_small|4558|29
+[2026-05-03 08:28:30 EDT] unchanged best=quality_small ms=4564 sample=3ff933cf-6b05-4b0c-ad91-f64fe4eeb41c.aac results=fast_tiny|5043|27 fast_small|5219|29 quality_small|4564|29
+[2026-05-03 12:28:25 EDT] updated best=fast_tiny ms=5027 sample=8712a049-dd97-427e-9fbc-611c7326c377.aac results=fast_tiny|5027|75 fast_small|5665|75 quality_small|5446|75
+[2026-05-03 16:28:23 EDT] updated best=quality_small ms=4551 sample=8712a049-dd97-427e-9fbc-611c7326c377.aac results=fast_tiny|4876|75 fast_small|5058|75 quality_small|4551|75
+[2026-05-03 20:28:22 EDT] unchanged best=quality_small ms=4760 sample=8712a049-dd97-427e-9fbc-611c7326c377.aac results=fast_tiny|6009|75 fast_small|5444|75 quality_small|4760|75
+[2026-05-04 00:28:31 EDT] unchanged best=quality_small ms=4848 sample=8712a049-dd97-427e-9fbc-611c7326c377.aac results=fast_tiny|5419|75 fast_small|5357|75 quality_small|4848|75
+[2026-05-04 04:28:28 EDT] updated best=fast_tiny ms=5078 sample=8712a049-dd97-427e-9fbc-611c7326c377.aac results=fast_tiny|5078|75 fast_small|5526|75 quality_small|5165|75
+[2026-05-04 08:28:26 EDT] updated best=quality_small ms=4626 sample=8712a049-dd97-427e-9fbc-611c7326c377.aac results=fast_tiny|4958|75 fast_small|5160|75 quality_small|4626|75
+[2026-05-04 12:28:23 EDT] updated best=fast_tiny ms=5054 sample=8712a049-dd97-427e-9fbc-611c7326c377.aac results=fast_tiny|5054|75 fast_small|5617|75 quality_small|5184|75
+[2026-05-04 16:28:18 EDT] updated best=quality_small ms=4597 sample=8712a049-dd97-427e-9fbc-611c7326c377.aac results=fast_tiny|5498|75 fast_small|5198|75 quality_small|4597|75
+[2026-05-05 00:28:12 EDT] no audio sample found
+[2026-05-05 04:28:16 EDT] no audio sample found
+[2026-05-05 08:28:20 EDT] no audio sample found
+[2026-05-05 12:28:07 EDT] no audio sample found
+[2026-05-05 16:27:57 EDT] no audio sample found
+[2026-05-05 20:27:58 EDT] no audio sample found
+[2026-05-06 00:27:58 EDT] no audio sample found
+[2026-05-06 04:28:02 EDT] no audio sample found
+[2026-05-06 08:28:08 EDT] no audio sample found
+[2026-05-06 12:27:55 EDT] no audio sample found
+[2026-05-06 16:27:59 EDT] no audio sample found
+[2026-05-06 20:28:05 EDT] no audio sample found
+[2026-05-07 00:27:55 EDT] no audio sample found
+[2026-05-07 04:27:57 EDT] no audio sample found
+[2026-05-07 08:28:08 EDT] no audio sample found
+[2026-05-07 12:27:53 EDT] no audio sample found
+[2026-05-07 16:27:56 EDT] no audio sample found
+[2026-05-07 20:27:52 EDT] no audio sample found
+[2026-05-08 00:27:55 EDT] no audio sample found
+[2026-05-08 04:28:20 EDT] no audio sample found
+[2026-05-08 08:27:59 EDT] no audio sample found
+[2026-05-08 12:28:07 EDT] no audio sample found
+[2026-05-08 16:27:51 EDT] no audio sample found
+[2026-05-08 20:27:57 EDT] no audio sample found
+[2026-05-09 00:28:07 EDT] no audio sample found
+[2026-05-09 04:28:05 EDT] no audio sample found
+[2026-05-09 08:28:02 EDT] no audio sample found
+[2026-05-09 12:28:08 EDT] no audio sample found
+[2026-05-09 16:28:00 EDT] no audio sample found
+[2026-05-09 20:28:00 EDT] no audio sample found
+[2026-05-10 20:27:55 EDT] no audio sample found

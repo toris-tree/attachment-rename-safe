@@ -44,9 +44,9 @@
     },
     {
       "symbol": "PG",
-      "active": true,
+      "active": false,
       "added_at": "2026-05-04T22:36:06.991Z",
-      "updated_at": "2026-05-04T22:36:06.991Z",
+      "updated_at": "2026-05-12T11:34:06.740Z",
       "source": "manual"
     },
     {

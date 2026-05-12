@@ -48,25 +48,25 @@
         "active": true,
         "added_at": "2026-05-04T22:36:06.991Z",
         "source": "manual",
-        "symbol": "PG",
-        "ticker": "PG",
-        "updated_at": "2026-05-04T22:36:06.991Z"
-      },
-      {
-        "active": true,
-        "added_at": "2026-05-04T22:36:06.991Z",
-        "source": "manual",
-        "symbol": "T",
-        "ticker": "T",
-        "updated_at": "2026-05-04T22:36:06.991Z"
-      },
-      {
-        "active": true,
-        "added_at": "2026-05-04T22:36:06.991Z",
-        "source": "manual",
         "symbol": "TSLA",
         "ticker": "TSLA",
         "updated_at": "2026-05-04T22:36:06.991Z"
+      },
+      {
+        "active": true,
+        "added_at": "2026-05-08T16:36:39.992Z",
+        "source": "manual",
+        "symbol": "BILL",
+        "ticker": "BILL",
+        "updated_at": "2026-05-08T17:56:27.955279+00:00"
+      },
+      {
+        "active": true,
+        "added_at": "2026-05-08T17:56:27.997754+00:00",
+        "source": "manual",
+        "symbol": "MGNI",
+        "ticker": "MGNI",
+        "updated_at": "2026-05-08T17:56:27.997754+00:00"
       }
     ],
     "extreme_golden_candidates_not_owned": [],
@@ -77,5 +77,5 @@
     ]
   },
   "title": "Extreme Golden / Holdings Morning Brief Block",
-  "ts": "2026-05-05T00:02:42Z"
+  "ts": "2026-05-12T16:54:12Z"
 }

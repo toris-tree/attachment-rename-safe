@@ -1,40 +1,363 @@
 {
-  "last_checked_at": "2026-05-04T23:07:16Z",
+  "last_checked_at": "2026-05-12T20:46:31Z",
   "last_holdings": [
     "AMZN",
     "C",
     "GOOGL",
     "KO",
     "NVDA",
-    "PG",
-    "T",
-    "TSLA"
+    "TSLA",
+    "BILL",
+    "MGNI"
   ],
   "last_universe": [
     "AMZN",
+    "BILL",
     "C",
     "FLY",
     "GOOGL",
     "KO",
+    "MGNI",
     "NVDA",
-    "PG",
     "PL",
     "RKLB",
-    "T",
     "TSLA"
   ],
   "last_watchlist": [
     "PL",
     "FLY",
-    "RKLB",
-    "AMZN",
-    "C",
-    "GOOGL",
-    "KO",
-    "NVDA",
-    "PG",
-    "T",
-    "TSLA"
+    "RKLB"
   ],
-  "notices": {}
+  "notices": {
+    "buy:RKLB:ACTIONABLE_GOLDEN": {
+      "notified_at": "2026-05-04T23:16:00Z",
+      "observed_at": "2026-05-04T23:05:59Z",
+      "state_key": "buy:RKLB:ACTIONABLE_GOLDEN"
+    },
+    "etrade-auth:expired:token_expired": {
+      "notified_at": "2026-05-12T16:16:31Z",
+      "observed_at": "2026-05-12T16:13:05Z",
+      "state_key": "etrade-auth:expired:token_expired"
+    },
+    "holding-data-gap:AMZN:missing_bid_ask": {
+      "notified_at": "2026-05-08T20:04:31Z",
+      "observed_at": "2026-05-08T20:01:50Z",
+      "state_key": "holding-data-gap:AMZN:missing_bid_ask"
+    },
+    "holding-data-gap:AMZN:missing_bid_ask,missing_tradability_metadata": {
+      "notified_at": "2026-05-07T12:16:15Z",
+      "observed_at": "2026-05-07T12:16:01Z",
+      "state_key": "holding-data-gap:AMZN:missing_bid_ask,missing_tradability_metadata"
+    },
+    "holding-data-gap:BILL:missing_bid_ask": {
+      "notified_at": "2026-05-08T20:04:31Z",
+      "observed_at": "2026-05-08T20:02:23Z",
+      "state_key": "holding-data-gap:BILL:missing_bid_ask"
+    },
+    "holding-data-gap:C:missing_bid_ask": {
+      "notified_at": "2026-05-08T20:04:31Z",
+      "observed_at": "2026-05-08T20:02:37Z",
+      "state_key": "holding-data-gap:C:missing_bid_ask"
+    },
+    "holding-data-gap:C:missing_bid_ask,missing_tradability_metadata": {
+      "notified_at": "2026-05-07T12:16:15Z",
+      "observed_at": "2026-05-07T12:16:01Z",
+      "state_key": "holding-data-gap:C:missing_bid_ask,missing_tradability_metadata"
+    },
+    "holding-data-gap:GOOGL:missing_bid_ask": {
+      "notified_at": "2026-05-08T20:04:31Z",
+      "observed_at": "2026-05-08T20:03:13Z",
+      "state_key": "holding-data-gap:GOOGL:missing_bid_ask"
+    },
+    "holding-data-gap:GOOGL:missing_bid_ask,missing_tradability_metadata": {
+      "notified_at": "2026-05-07T12:16:15Z",
+      "observed_at": "2026-05-07T12:16:02Z",
+      "state_key": "holding-data-gap:GOOGL:missing_bid_ask,missing_tradability_metadata"
+    },
+    "holding-data-gap:KO:missing_bid_ask": {
+      "notified_at": "2026-05-08T20:04:31Z",
+      "observed_at": "2026-05-08T20:03:13Z",
+      "state_key": "holding-data-gap:KO:missing_bid_ask"
+    },
+    "holding-data-gap:KO:missing_bid_ask,missing_tradability_metadata": {
+      "notified_at": "2026-05-07T12:16:15Z",
+      "observed_at": "2026-05-07T12:16:14Z",
+      "state_key": "holding-data-gap:KO:missing_bid_ask,missing_tradability_metadata"
+    },
+    "holding-data-gap:MGNI:missing_bid_ask": {
+      "notified_at": "2026-05-08T20:04:31Z",
+      "observed_at": "2026-05-08T20:03:40Z",
+      "state_key": "holding-data-gap:MGNI:missing_bid_ask"
+    },
+    "holding-data-gap:NVDA:missing_bid_ask": {
+      "notified_at": "2026-05-08T20:04:31Z",
+      "observed_at": "2026-05-08T20:03:41Z",
+      "state_key": "holding-data-gap:NVDA:missing_bid_ask"
+    },
+    "holding-data-gap:NVDA:missing_bid_ask,missing_tradability_metadata": {
+      "notified_at": "2026-05-07T12:16:15Z",
+      "observed_at": "2026-05-07T12:16:14Z",
+      "state_key": "holding-data-gap:NVDA:missing_bid_ask,missing_tradability_metadata"
+    },
+    "holding-data-gap:PG:missing_bid_ask": {
+      "notified_at": "2026-05-08T20:04:31Z",
+      "observed_at": "2026-05-08T20:03:41Z",
+      "state_key": "holding-data-gap:PG:missing_bid_ask"
+    },
+    "holding-data-gap:PG:missing_bid_ask,missing_tradability_metadata": {
+      "notified_at": "2026-05-07T12:16:15Z",
+      "observed_at": "2026-05-07T12:16:14Z",
+      "state_key": "holding-data-gap:PG:missing_bid_ask,missing_tradability_metadata"
+    },
+    "holding-data-gap:T:missing_bid_ask": {
+      "notified_at": "2026-05-08T12:52:32Z",
+      "observed_at": "2026-05-08T12:52:00Z",
+      "state_key": "holding-data-gap:T:missing_bid_ask"
+    },
+    "holding-data-gap:T:missing_bid_ask,missing_tradability_metadata": {
+      "notified_at": "2026-05-07T12:16:15Z",
+      "observed_at": "2026-05-07T12:16:15Z",
+      "state_key": "holding-data-gap:T:missing_bid_ask,missing_tradability_metadata"
+    },
+    "holding-data-gap:TSLA:missing_bid_ask": {
+      "notified_at": "2026-05-08T20:04:31Z",
+      "observed_at": "2026-05-08T20:04:31Z",
+      "state_key": "holding-data-gap:TSLA:missing_bid_ask"
+    },
+    "holding-data-gap:TSLA:missing_bid_ask,missing_tradability_metadata": {
+      "notified_at": "2026-05-07T12:16:15Z",
+      "observed_at": "2026-05-07T12:16:15Z",
+      "state_key": "holding-data-gap:TSLA:missing_bid_ask,missing_tradability_metadata"
+    },
+    "holding-risk:AMZN:DATA_BLOCKED": {
+      "notified_at": "2026-05-05T15:18:01Z",
+      "observed_at": "2026-05-05T15:16:02Z",
+      "state_key": "holding-risk:AMZN:DATA_BLOCKED"
+    },
+    "holding-risk:AMZN:DATA_INCOMPLETE": {
+      "notified_at": "2026-05-08T17:32:37Z",
+      "observed_at": "2026-05-08T17:31:04Z",
+      "state_key": "holding-risk:AMZN:DATA_INCOMPLETE"
+    },
+    "holding-risk:AMZN:WATCHLIST": {
+      "notified_at": "2026-05-05T19:01:01Z",
+      "observed_at": "2026-05-05T19:01:00Z",
+      "state_key": "holding-risk:AMZN:WATCHLIST"
+    },
+    "holding-risk:BILL:DATA_INCOMPLETE": {
+      "notified_at": "2026-05-08T16:52:55Z",
+      "observed_at": "2026-05-08T16:51:13Z",
+      "state_key": "holding-risk:BILL:DATA_INCOMPLETE"
+    },
+    "holding-risk:C:DATA_BLOCKED": {
+      "notified_at": "2026-05-05T15:18:01Z",
+      "observed_at": "2026-05-05T15:16:03Z",
+      "state_key": "holding-risk:C:DATA_BLOCKED"
+    },
+    "holding-risk:C:DATA_INCOMPLETE": {
+      "notified_at": "2026-05-08T17:32:37Z",
+      "observed_at": "2026-05-08T17:31:05Z",
+      "state_key": "holding-risk:C:DATA_INCOMPLETE"
+    },
+    "holding-risk:C:WATCHLIST": {
+      "notified_at": "2026-05-05T19:01:01Z",
+      "observed_at": "2026-05-05T19:01:00Z",
+      "state_key": "holding-risk:C:WATCHLIST"
+    },
+    "holding-risk:GOOGL:DATA_BLOCKED": {
+      "notified_at": "2026-05-05T15:18:01Z",
+      "observed_at": "2026-05-05T15:16:35Z",
+      "state_key": "holding-risk:GOOGL:DATA_BLOCKED"
+    },
+    "holding-risk:GOOGL:DATA_INCOMPLETE": {
+      "notified_at": "2026-05-08T17:32:37Z",
+      "observed_at": "2026-05-08T17:31:40Z",
+      "state_key": "holding-risk:GOOGL:DATA_INCOMPLETE"
+    },
+    "holding-risk:GOOGL:WATCHLIST": {
+      "notified_at": "2026-05-05T19:01:01Z",
+      "observed_at": "2026-05-05T19:01:00Z",
+      "state_key": "holding-risk:GOOGL:WATCHLIST"
+    },
+    "holding-risk:KO:DATA_BLOCKED": {
+      "notified_at": "2026-05-05T15:18:01Z",
+      "observed_at": "2026-05-05T15:16:46Z",
+      "state_key": "holding-risk:KO:DATA_BLOCKED"
+    },
+    "holding-risk:KO:DATA_INCOMPLETE": {
+      "notified_at": "2026-05-08T17:32:37Z",
+      "observed_at": "2026-05-08T17:32:06Z",
+      "state_key": "holding-risk:KO:DATA_INCOMPLETE"
+    },
+    "holding-risk:KO:WATCHLIST": {
+      "notified_at": "2026-05-05T19:01:01Z",
+      "observed_at": "2026-05-05T19:01:00Z",
+      "state_key": "holding-risk:KO:WATCHLIST"
+    },
+    "holding-risk:MGNI:DATA_INCOMPLETE": {
+      "notified_at": "2026-05-08T18:04:08Z",
+      "observed_at": "2026-05-08T18:02:01Z",
+      "state_key": "holding-risk:MGNI:DATA_INCOMPLETE"
+    },
+    "holding-risk:NVDA:BLOCKED": {
+      "notified_at": "2026-05-05T12:02:39Z",
+      "observed_at": "2026-05-05T10:21:20Z",
+      "state_key": "holding-risk:NVDA:BLOCKED"
+    },
+    "holding-risk:NVDA:DATA_BLOCKED": {
+      "notified_at": "2026-05-05T15:18:01Z",
+      "observed_at": "2026-05-05T15:16:46Z",
+      "state_key": "holding-risk:NVDA:DATA_BLOCKED"
+    },
+    "holding-risk:NVDA:DATA_INCOMPLETE": {
+      "notified_at": "2026-05-08T17:32:37Z",
+      "observed_at": "2026-05-08T17:32:07Z",
+      "state_key": "holding-risk:NVDA:DATA_INCOMPLETE"
+    },
+    "holding-risk:NVDA:WATCHLIST": {
+      "notified_at": "2026-05-05T19:01:01Z",
+      "observed_at": "2026-05-05T19:01:00Z",
+      "state_key": "holding-risk:NVDA:WATCHLIST"
+    },
+    "holding-risk:PG:DATA_BLOCKED": {
+      "notified_at": "2026-05-05T15:18:01Z",
+      "observed_at": "2026-05-05T15:17:16Z",
+      "state_key": "holding-risk:PG:DATA_BLOCKED"
+    },
+    "holding-risk:PG:DATA_INCOMPLETE": {
+      "notified_at": "2026-05-08T17:32:37Z",
+      "observed_at": "2026-05-08T17:32:07Z",
+      "state_key": "holding-risk:PG:DATA_INCOMPLETE"
+    },
+    "holding-risk:PG:WATCHLIST": {
+      "notified_at": "2026-05-05T19:01:01Z",
+      "observed_at": "2026-05-05T19:01:00Z",
+      "state_key": "holding-risk:PG:WATCHLIST"
+    },
+    "holding-risk:T:DATA_BLOCKED": {
+      "notified_at": "2026-05-05T18:16:23Z",
+      "observed_at": "2026-05-05T18:16:22Z",
+      "state_key": "holding-risk:T:DATA_BLOCKED"
+    },
+    "holding-risk:T:DATA_INCOMPLETE": {
+      "notified_at": "2026-05-07T18:16:33Z",
+      "observed_at": "2026-05-07T18:16:03Z",
+      "state_key": "holding-risk:T:DATA_INCOMPLETE"
+    },
+    "holding-risk:T:WATCHLIST": {
+      "notified_at": "2026-05-05T19:01:01Z",
+      "observed_at": "2026-05-05T19:01:01Z",
+      "state_key": "holding-risk:T:WATCHLIST"
+    },
+    "holding-risk:TSLA:BLOCKED": {
+      "notified_at": "2026-05-05T19:01:01Z",
+      "observed_at": "2026-05-05T19:01:01Z",
+      "state_key": "holding-risk:TSLA:BLOCKED"
+    },
+    "holding-risk:TSLA:DATA_BLOCKED": {
+      "notified_at": "2026-05-05T18:16:23Z",
+      "observed_at": "2026-05-05T18:16:22Z",
+      "state_key": "holding-risk:TSLA:DATA_BLOCKED"
+    },
+    "holding-risk:TSLA:DATA_INCOMPLETE": {
+      "notified_at": "2026-05-08T17:32:37Z",
+      "observed_at": "2026-05-08T17:32:37Z",
+      "state_key": "holding-risk:TSLA:DATA_INCOMPLETE"
+    },
+    "holding-risk:TSLA:WATCHLIST": {
+      "notified_at": "2026-05-05T19:16:04Z",
+      "observed_at": "2026-05-05T19:16:04Z",
+      "state_key": "holding-risk:TSLA:WATCHLIST"
+    },
+    "material-event:GOOGL:SEC/material filing risk: offering": {
+      "notified_at": "2026-05-12T20:01:31Z",
+      "observed_at": "2026-05-12T19:51:36Z",
+      "state_key": "material-event:GOOGL:SEC/material filing risk: offering"
+    },
+    "material-event:NVDA:material news/event risk detected: earnings": {
+      "notified_at": "2026-05-06T00:17:16Z",
+      "observed_at": "2026-05-06T00:16:45Z",
+      "state_key": "material-event:NVDA:material news/event risk detected: earnings"
+    },
+    "material-event:TSLA:material news/event risk detected: merger": {
+      "notified_at": "2026-05-06T00:17:16Z",
+      "observed_at": "2026-05-06T00:17:16Z",
+      "state_key": "material-event:TSLA:material news/event risk detected: merger"
+    },
+    "sell:AMZN:REVIEW:WATCH": {
+      "notified_at": "2026-05-05T02:01:12Z",
+      "observed_at": "2026-05-05T01:51:37Z",
+      "state_key": "sell:AMZN:REVIEW:WATCH"
+    },
+    "sell:C:REVIEW:TRADABILITY_BLOCKED": {
+      "notified_at": "2026-05-05T02:46:02Z",
+      "observed_at": "2026-05-05T02:36:03Z",
+      "state_key": "sell:C:REVIEW:TRADABILITY_BLOCKED"
+    },
+    "sell:C:REVIEW:WATCH": {
+      "notified_at": "2026-05-05T02:01:12Z",
+      "observed_at": "2026-05-05T01:52:15Z",
+      "state_key": "sell:C:REVIEW:WATCH"
+    },
+    "sell:GOOGL:REVIEW:WATCH": {
+      "notified_at": "2026-05-05T02:01:12Z",
+      "observed_at": "2026-05-05T01:53:12Z",
+      "state_key": "sell:GOOGL:REVIEW:WATCH"
+    },
+    "sell:PG:REVIEW:TRADABILITY_BLOCKED": {
+      "notified_at": "2026-05-05T02:46:02Z",
+      "observed_at": "2026-05-05T02:36:04Z",
+      "state_key": "sell:PG:REVIEW:TRADABILITY_BLOCKED"
+    },
+    "sell:PG:REVIEW:WATCH": {
+      "notified_at": "2026-05-05T02:01:12Z",
+      "observed_at": "2026-05-05T01:53:42Z",
+      "state_key": "sell:PG:REVIEW:WATCH"
+    },
+    "sell:T:REVIEW:TRADABILITY_BLOCKED": {
+      "notified_at": "2026-05-05T02:46:02Z",
+      "observed_at": "2026-05-05T02:36:04Z",
+      "state_key": "sell:T:REVIEW:TRADABILITY_BLOCKED"
+    },
+    "sell:T:REVIEW:WATCH": {
+      "notified_at": "2026-05-05T02:01:12Z",
+      "observed_at": "2026-05-05T01:54:02Z",
+      "state_key": "sell:T:REVIEW:WATCH"
+    },
+    "sentinel-v2:cycle-1778524844.json:pending_confirmation": {
+      "notified_at": "2026-05-11T18:55:44Z",
+      "observed_at": "sentinel-v2:cycle-1778524844.json:pending_confirmation",
+      "state_key": "sentinel-v2:cycle-1778524844.json:pending_confirmation"
+    },
+    "sentinel-v2:cycle-1778544224.json:pending_confirmation": {
+      "notified_at": "2026-05-12T00:19:14Z",
+      "observed_at": "sentinel-v2:cycle-1778544224.json:pending_confirmation",
+      "state_key": "sentinel-v2:cycle-1778544224.json:pending_confirmation"
+    },
+    "sentinel:cycle-1778042190.json:tests_failed": {
+      "notified_at": "2026-05-06T04:46:51Z",
+      "observed_at": "1778042190",
+      "state_key": "sentinel:cycle-1778042190.json:tests_failed"
+    },
+    "sentinel:cycle-1778063664.json:drift: blocker_spike blockers_total 0->2": {
+      "notified_at": "2026-05-06T10:46:47Z",
+      "observed_at": "1778063664",
+      "state_key": "sentinel:cycle-1778063664.json:drift: blocker_spike blockers_total 0->2"
+    },
+    "sentinel:cycle-1778079869.json:drift: blocker_spike blockers_total 1->2": {
+      "notified_at": "2026-05-06T15:15:08Z",
+      "observed_at": "1778079869",
+      "state_key": "sentinel:cycle-1778079869.json:drift: blocker_spike blockers_total 1->2"
+    },
+    "sentinel:cycle-1778083470.json:drift: blocker_spike blockers_total 1->2": {
+      "notified_at": "2026-05-06T16:16:16Z",
+      "observed_at": "1778083470",
+      "state_key": "sentinel:cycle-1778083470.json:drift: blocker_spike blockers_total 1->2"
+    },
+    "sentinel:cycle-1778530394.json:drift: golden_disappeared actionable_golden_count 1->0": {
+      "notified_at": "2026-05-11T20:30:01Z",
+      "observed_at": "1778530394",
+      "state_key": "sentinel:cycle-1778530394.json:drift: golden_disappeared actionable_golden_count 1->0"
+    }
+  }
 }

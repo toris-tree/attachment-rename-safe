@@ -27,45 +27,131 @@ Purpose: pointer-only index for context recovery. Keep this file short.
 - Add pointers only. No long dumps, logs, or secrets.
 
 ## Context anchors (auto)
-- `~/.openclaw/workspace/projects/shorts-controller/audit.ndjson` — project context pointer
-- `~/.openclaw/workspace/projects/shorts-controller/IDS_AND_CONTRACT.md` — project context pointer
-- `~/.openclaw/workspace/projects/shorts-controller/scripts/lobster_generate_payload.py` — project context pointer
-- `~/.openclaw/workspace/projects/shorts-controller/scripts/lobster_render_windows.py` — project context pointer
-- `~/.openclaw/workspace/projects/shorts-controller/scripts/verify_short.py` — project context pointer
-- `~/.openclaw/workspace/projects/shorts-controller/workflows/shorts-direct-v1.lobster` — project context pointer
-- `~/.openclaw/workspace/projects/shorts-controller/workflows/shorts-lobster-v1.lobster` — project context pointer
-- `~/.openclaw/workspace/scripts/autotune_stt.sh` — stable script/automation pointer
-- `~/.openclaw/workspace/recall/.anchors-sync.json` — recall context pointer
-- `~/.openclaw/workspace/recall/README.md` — recall context pointer
-- `~/.openclaw/workspace/TODOS.md` — stable workspace pointer
+- `~/.openclaw/workspace/automation/bill-email-detector.json` — stable script/automation pointer
+- `~/.openclaw/workspace/automation/CHANGELOG.jsonl` — stable script/automation pointer
+- `~/.openclaw/workspace/automation/market-signal-assistant.json` — stable script/automation pointer
+- `~/.openclaw/workspace/automation/market-signal-signal-router.json` — stable script/automation pointer
+- `~/.openclaw/workspace/automation/msa-extreme-golden-telegram-alerts.json` — stable script/automation pointer
+- `~/.openclaw/workspace/automation/msa-live-signal-alerts.json` — stable script/automation pointer
+- `~/.openclaw/workspace/guardrails/check_gateways.sh` — stable script/automation pointer
+- `~/.openclaw/workspace/hooks/_disabled/voice-only-telegram/HOOK.md` — hook/config pointer
+- `~/.openclaw/workspace/hooks/shorts-workflow-controller/HOOK.md` — hook/config pointer
+- `~/.openclaw/workspace/hooks/shorts-workflow-controller/index.js` — hook/config pointer
+- `~/.openclaw/workspace/hooks/shorts-workflow-controller/worker.mjs` — hook/config pointer
 - `~/.openclaw/workspace/hooks/signal-dm-voice-reply/HOOK.md` — hook/config pointer
 - `~/.openclaw/workspace/hooks/signal-dm-voice-reply/index.js` — hook/config pointer
 - `~/.openclaw/workspace/hooks/signal-dm-voice-reply/voice_unified_runner.js` — hook/config pointer
-- `~/.openclaw/workspace/hooks/_disabled/voice-only-telegram/HOOK.md` — hook/config pointer
-- `~/.openclaw/workspace/guardrails/check_gateways.sh` — stable script/automation pointer
+- `~/.openclaw/workspace/plugins/market-thoughts-router/index.js` — hook/config pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/cli/morning_holdings_brief.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/alert_policy.json` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/data_providers.json` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/extreme_golden_policy.json` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/state_priority_matrix.json` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/discovery/tradability_filter.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/docs/data_providers.md` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/docs/EXTREME_GOLDEN_SYSTEM.md` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/docs/golden-calibration-2026-05-12.md` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/install_to_openclaw.sh` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/brief_formatter.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/cli.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/data_health.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/data_provider_consensus.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/providers/http_client.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/signal_policy.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/state_machine.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/PHASE_FULL_REPORT.md` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/README.md` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/hourly_scan.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_extreme_golden_alerts.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_signal_alerts.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/sentinel/cli.py` — project context pointer
+- `~/.openclaw/workspace/projects/shorts-controller/audit.ndjson` — project context pointer
+- `~/.openclaw/workspace/projects/shorts-controller/IDS_AND_CONTRACT.md` — project context pointer
+- `~/.openclaw/workspace/projects/shorts-controller/scripts/lobster_generate_payload.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/shorts-controller/scripts/lobster_render_windows.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/shorts-controller/scripts/verify_short.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/shorts-controller/workflows/shorts-direct-v1.lobster` — project context pointer
+- `~/.openclaw/workspace/projects/shorts-controller/workflows/shorts-lobster-v1.lobster` — project context pointer
+- `~/.openclaw/workspace/recall/LocalModel.md` — recall context pointer
+- `~/.openclaw/workspace/recall/music_downloader_queue.md` — recall context pointer
+- `~/.openclaw/workspace/recall/README.md` — recall context pointer
+- `~/.openclaw/workspace/recall/tech-trend-tool-tracker.json` — recall context pointer
+- `~/.openclaw/workspace/scripts/autotune_stt.sh` — stable script/automation pointer
+- `~/.openclaw/workspace/scripts/bill_email_detector.py` — stable script/automation pointer
+- `~/.openclaw/workspace/scripts/crossref_ingredients.py` — stable script/automation pointer
 - `~/.openclaw/workspace/scripts/daily_briefing.sh` — stable script/automation pointer
+- `~/.openclaw/workspace/scripts/daily_healthcheck.sh` — stable script/automation pointer
 - `~/.openclaw/workspace/scripts/gcal_spike_check.sh` — stable script/automation pointer
 - `~/.openclaw/workspace/scripts/market_briefing.py` — stable script/automation pointer
 - `~/.openclaw/workspace/scripts/market_link.py` — stable script/automation pointer
 - `~/.openclaw/workspace/scripts/openclaw_backup_to_d.sh` — stable script/automation pointer
 - `~/.openclaw/workspace/scripts/task_compact_log.py` — stable script/automation pointer
 - `~/.openclaw/workspace/scripts/update_ingredients_cache.py` — stable script/automation pointer
-- `~/.openclaw/workspace/hooks/shorts-workflow-controller/HOOK.md` — hook/config pointer
-- `~/.openclaw/workspace/hooks/shorts-workflow-controller/index.js` — hook/config pointer
-- `~/.openclaw/workspace/hooks/shorts-workflow-controller/worker.mjs` — hook/config pointer
-- `~/.openclaw/workspace/scripts/daily_healthcheck.sh` — stable script/automation pointer
-- `~/.openclaw/workspace/recall/music_downloader_queue.md` — recall context pointer
-- `~/.openclaw/workspace/recall/tech-trend-tool-tracker.json` — recall context pointer
-- `~/.openclaw/workspace/scripts/voice_roundtrip.sh` — stable script/automation pointer
-- `~/.openclaw/workspace/recall/LocalModel.md` — recall context pointer
-- `~/.openclaw/workspace/automation/bill-email-detector.json` — stable script/automation pointer
-- `~/.openclaw/workspace/scripts/bill_email_detector.py` — stable script/automation pointer
 - `~/.openclaw/workspace/scripts/verify_backups.sh` — stable script/automation pointer
-- `~/.openclaw/workspace/scripts/crossref_ingredients.py` — stable script/automation pointer
-- `~/.openclaw/workspace/projects/market-signal-assistant/` — project context pointer
-- `~/.openclaw/workspace/projects/market-signal-assistant/README.md` — project context pointer
-- `~/.openclaw/workspace/projects/market-signal-assistant/PHASE_FULL_REPORT.md` — project context pointer
-- `~/.openclaw/workspace/projects/market-signal-assistant/install_to_openclaw.sh` — project context pointer
-- `~/.openclaw/workspace/projects/market-signal-assistant/live/cli.py` — project context pointer
-- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/hourly_scan.py` — project context pointer
-- `~/.openclaw/workspace/projects/market-signal-assistant/sentinel/cli.py` — project context pointer
+- `~/.openclaw/workspace/scripts/voice_roundtrip.sh` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/event_context.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/sec_filings_context.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite` — project runtime state pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/market_data.sqlite` — project runtime state pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/provider_health.json` — project runtime state pointer
+- `~/.openclaw/workspace/projects/zephyrus-control/review_listener.py` — project context pointer
+- `~/.openclaw/workspace/projects/zephyrus-control` — project context pointer
+- `~/.openclaw/workspace/projects/zephyrus-control/reviews.jsonl` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/run_light_tests.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/sentinel/run_cycle.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_pending_signal_alerts.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_provider_context_fail_closed.py` — project context pointer
+- `~/.openclaw/workspace/hooks/market-thoughts-hook/index.js` — hook/config pointer
+- `~/.openclaw/workspace/hooks/openclaw-market-assistant/index.js` — hook/config pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_sentinel_hardened.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/validate_sentinel_artifacts.py` — stable script/automation pointer
+- `~/.openclaw/workspace/scripts/automation_preflight.py` — stable script/automation pointer
+- `~/.openclaw/workspace/scripts/new_automation.sh` — stable script/automation pointer
+- `~/.openclaw/workspace/.learnings/ERRORS.md` — learning log pointer
+- `~/.openclaw/workspace/.learnings/FEATURE_REQUESTS.md` — learning log pointer
+- `~/.openclaw/workspace/.learnings/LEARNINGS.md` — learning log pointer
+- `~/.openclaw/workspace/recall/market-signal-system.md` — recall context pointer
+- `~/.openclaw/workspace/recall/` — recall context pointer
+- `cd ~/.openclaw/workspace/projects/market-signal-assistant && python3 scripts/pending_sentinel_escalations.py` — Sentinel review-first escalation command
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_sentinel_escalations.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/sentinel_v2_policy.json` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/docs/SENTINEL_2_0.md` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/sentinel/v2_review.py` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_sentinel_v2_review.py` — project context pointer
+- `~/.openclaw/workspace/recall/.anchors-sync.json` — recall context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/sentinel` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/price_context.py`
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/etrade_oauth.py`
+- `~/.openclaw/workspace/projects/market-signal-assistant/discovery/universe_manager.py`
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/providers/massive.py`
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/providers/etrade.py`
+- `cd ~/.openclaw/workspace/projects/market-signal-assistant && python3 scripts/etrade_oauth.py start --env prod`
+- `cd ~/.openclaw/workspace/projects/market-signal-assistant && python3 scripts/etrade_oauth.py finish --env prod --verifier <code>`
+- `cd ~/.openclaw/workspace/projects/market-signal-assistant && python3 scripts/pending_signal_alerts.py --no-sentinel`
+- `~/.openclaw/workspace/discord-lostark-bot/src/db.js` — Lost Ark bot DB command logic pointer
+- `~/.openclaw/workspace/discord-lostark-bot/src/index.js` — Lost Ark bot Discord command handler pointer
+- `~/.config/systemd/user/lostark-bot.service` — Lost Ark bot user service pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/smart_universe.json` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/docs/watchlist_governance.md` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/candidate_radar.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/finviz_discovery.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/weekend_event_scan.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/focus_positions.json` — project context pointer
+- `~/.openclaw/workspace/automation/daily-9am-no-model-report.json` — automation candidate pointer
+- `~/.openclaw/workspace/automation/msa-sentinel-escalation-check.json` — automation candidate pointer
+- `~/.openclaw/workspace/automation/REGISTRY.json` — automation registry pointer
+- `~/.openclaw/workspace/hooks/dm-image-router-enqueue/index.js` — Signal DM image routing hook pointer
+- `~/.openclaw/workspace/scripts/daily_9am_no_model_report.py` — no-model 9AM report generator
+- `~/.openclaw/workspace/scripts/daily_9am_no_model_report.sh` — no-model 9AM report launcher
+- `~/.openclaw/workspace/scripts/msa_sentinel_escalation_check.sh` — no-model Sentinel escalation checker
+- `~/.openclaw/workspace/projects/market-signal-assistant/reports` — market cycle report directory pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/data/candidate-radar` — candidate radar data directory pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/sentinel/escalations` — Sentinel escalation packet directory pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/engine.db` — market signal engine DB pointer
