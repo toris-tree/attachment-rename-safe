@@ -3,6 +3,35 @@
 Command failures, exceptions, and unexpected behaviors.
 
 ---
+## [ERR-20260512-001] gateway_config_remove_gemini
+
+**Logged**: 2026-05-12T16:30:00-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: config
+
+### Summary
+OpenClaw gateway refused to remove the explicit `skills.entries.gemini` config stanza because that path is protected from config writes via the gateway tool.
+
+### Error
+```text
+gateway config.apply cannot change protected config paths: ... skills.entries.gemini.enabled
+```
+
+### Context
+- Operation attempted: remove `gemini` from OpenClaw config after inspecting `skills.entries.gemini`
+- The only explicit `gemini` stanza in the current config is `skills.entries.gemini` and it is already disabled.
+- A full `config.apply` without that stanza was rejected because gateway treats `skills.entries.gemini.enabled` as a protected config path.
+- Broader `google:default` auth remains separate and was intentionally not removed to avoid breaking non-Gemini Google integrations.
+
+### Suggested Fix
+Use the supported config surface for protected Gemini skill removal if one exists, or adjust gateway protected-path policy/tooling so removing disabled skill stanzas is allowed without editing unrelated protected secrets.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/openclaw.json
+
+---
 ## [ERR-20260314-001] backup_verification_contract
 
 **Logged**: 2026-03-14T10:15:49-04:00
