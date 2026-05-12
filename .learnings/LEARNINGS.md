@@ -3,6 +3,28 @@
 Captured learnings, corrections, and discoveries. Review before major tasks.
 
 ---
+## [LRN-20260512-001] correction
+
+**Logged**: 2026-05-12T12:58:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: backend
+
+### Summary
+MSA morning radar must never use a golden label unless the setup is truly actionable-golden under the stricter engine.
+
+### Details
+The morning report labeled non-actionable momentum names as `GOLDEN_CANDIDATE`, which overstated conviction and violated Sam's intended meaning of the golden category. Sam's rule is that golden is reserved for actual high-conviction actionable setups, not merely strong watchlist names. The morning radar should use neutral watchlist wording and defer all golden labeling to the stricter actionable-golden path.
+
+### Suggested Action
+Remove golden labels from `candidate_radar.py`, keep the morning report in watchlist language only, and later review the scoring matrix against stricter institutional-style criteria before trusting high-conviction labels.
+
+### Metadata
+- Source: conversation | user_feedback
+- Related Files: projects/market-signal-assistant/scripts/candidate_radar.py, projects/market-signal-assistant/scripts/pending_signal_alerts.py, projects/market-signal-assistant/config/extreme_golden_policy.json
+- Tags: msa, morning-report, classification, golden, correction
+
+---
 ## [LRN-20260314-001] best_practice
 
 **Logged**: 2026-03-14T10:15:49-04:00
