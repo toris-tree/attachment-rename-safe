@@ -39,12 +39,27 @@ Skills are shared. Your setup is yours. Keeping them apart means you can update 
 
 Add whatever helps you do your job. This is your cheat sheet.
 
-## Local model roles
+## OpenClaw local memory models on Zephyrus
 
-- `qwen3:4b` → memory summarizing, memory writing, recall cleanup
-- `qwen2.5vl:7b` → screenshots / visual desktop control
-- `qwen-local-default-64k:latest` → fallback for long context or if `qwen3:4b` fails
-- `qwen-local-default:latest` → avoid unless needed
+```bash
+MEMORY_SUMMARIZER_MODEL=qwen3:4b
+MEMORY_EMBEDDING_MODEL=qwen3-embedding:0.6b
+VISION_MODEL=qwen2.5vl:7b
+LONG_CONTEXT_FALLBACK_MODEL=qwen-local-default-64k:latest
+```
+
+Rules:
+- Read `MEMORY.md` first.
+- Read daily executive summaries second.
+- Use `qwen3-embedding:0.6b` only when semantic search is needed.
+- Use raw JSONL logs only via explicit pointers or retrieval hits.
+- Keep `qwen-local-default-64k:latest` for long-context fallback only.
+
+Routing intent:
+- `qwen3:4b` → memory writing, memory summarizing, executive summaries, durable rule extraction
+- `qwen3-embedding:0.6b` → local semantic memory indexing/search and retrieval over `MEMORY.md`, daily summaries, and selected raw-log chunks
+- `qwen2.5vl:7b` → screenshots / vision
+- `qwen-local-default-64k:latest` → long-context fallback
 
 ## OpenAI OAuth seat shortcuts
 
