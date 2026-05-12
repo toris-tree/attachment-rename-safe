@@ -3,6 +3,40 @@
 Command failures, exceptions, and unexpected behaviors.
 
 ---
+## [ERR-20260512-002] local_memory_embeddings_unavailable
+
+**Logged**: 2026-05-12T16:38:00-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: config
+
+### Summary
+OpenClaw local memory embeddings could not be enabled because the optional `node-llama-cpp` dependency is not installed, and the existing Ollama-hosted chat models do not implement the embedding endpoint.
+
+### Error
+```text
+Local embeddings unavailable.
+Reason: optional dependency node-llama-cpp is missing (or failed to install).
+...
+MODEL qwen-local-default-64k:latest ERR <HTTPError 501: 'Not Implemented'>
+MODEL qwen3.5:9b ERR <HTTPError 501: 'Not Implemented'>
+MODEL qwen3-coder-next:latest ERR <HTTPError 501: 'Not Implemented'>
+```
+
+### Context
+- Goal: move memory search/indexing off Gemini and onto local infrastructure to eliminate hosted embedding quota usage.
+- Tried `agents.defaults.memorySearch.provider = "local"`; OpenClaw rejected it at runtime because `node-llama-cpp` is not installed.
+- Tested the existing local Ollama host at `10.0.0.69:11434`; current installed models are chat/completion models and `/api/embed` returns HTTP 501.
+- To avoid new log noise, memorySearch was disabled again after the failed probes.
+
+### Suggested Fix
+Either install `node-llama-cpp` for the built-in local provider or add a real embedding model to the Ollama host (for example `qwen3-embedding:0.6b` or `mxbai-embed-large`) and then point memorySearch at the Ollama embedding provider.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/openclaw.json
+
+---
 ## [ERR-20260512-001] gateway_config_remove_gemini
 
 **Logged**: 2026-05-12T16:30:00-04:00
