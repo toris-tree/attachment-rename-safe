@@ -1,0 +1,469 @@
+## Summary of tasks today
+- Investigated Sam's report that oc2 depleted before automatic switch to oc3. Found that workspace instructions documented `oc2 -> oc3 -> oc1` as operational guidance, but the running Gateway did not have a proactive pre-depletion switcher. Logs showed oc2/hopejoycep hit ChatGPT team-plan usage limit at 2026-05-10 19:14 EDT and oc3/viplee was only added to config around 19:36 EDT. Current session is now running on oc3/viplee with usage remaining.
+- Logged learning: OpenClaw shell shortcuts (`oc2`, `oc3`) isolate state via `--profile` and are not equivalent to Gateway auth-profile ordering/failover in the main running Gateway.
+
+## Codes ran today
+- Usage-seat investigation: checked session/OpenClaw status, seat instructions, redacted config/auth profiles, docs/source auth-profile failover behavior, recent Gateway logs, and profile-hash mapping.
+```bash
+cd /home/tori/.openclaw/workspace
+openclaw status
+rg -n 'oc2|oc3|seat2|seat3|usage.*deplet|quota|OAuth seat' AGENTS.md SOUL.md USER.md TOOLS.md MEMORY.md memory .learnings
+python3 - <<'PY'
+# Redacted ~/.openclaw/openclaw.json and ~/.openclaw/agents/main/agent/auth-profiles.json for auth profile/config state.
+PY
+type oc1; type oc2; type oc3
+openclaw --help | grep -i -E 'profile|auth|oauth|usage|quota'
+rg -n 'profile|oauth|quota|usage limit|fallback|deplet' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/docs /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist
+sed -n '342,390p;452,466p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/docs/pi.md
+sed -n '1,230p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/order-wRCFAhg6.js
+journalctl --user -u openclaw-gateway.service --since '2026-05-10 00:00:00' --no-pager | rg -i 'auth profile|profile|usage|quota|rate.limit|rate limit|deplet|cooldown|hopejoy|viplee|oauth|failover|fallback'
+python3 - <<'PY'
+import hashlib
+for s in ['openai-codex:default','openai-codex:hopejoycep@proton.me','openai-codex:viplee2012@gmail.com']:
+    print(s, hashlib.sha256(s.encode()).hexdigest()[:12])
+PY
+```
+
+## Summary of tasks today
+- Configured real OpenAI Codex auth-profile failover in the main Gateway using `auth.order.openai-codex` with OC2 then OC3. Backed up config/auth JSONs to Windows D: at `/mnt/d/openclaw-backups/auth-failover-20260510-194531` and verified with `ls -lh`.
+- Verified config validates, Gateway restarted, runtime is running, and the configured ordered Codex profiles are present in the main agent auth store. No GPT/agent proactive quota monitoring was created.
+- Note: `openclaw config set` also created `/home/tori/.openclaw/openclaw.json.bak` automatically. First two `gateway config.patch` attempts failed because protected auth paths require CLI config set/apply rather than patch.
+
+## Codes ran today
+- OpenAI Codex auth-profile failover backup/config/restart verification.
+```bash
+cd /home/tori/.openclaw/workspace
+# inspected redacted config/auth stores across ~/.openclaw/openclaw.json and ~/.openclaw/agents/*/agent/auth-profiles.json
+# confirmed auth.order schema with gateway config.schema.lookup auth.order
+stamp=$(date +%Y%m%d-%H%M%S)
+backup_dir="/mnt/d/openclaw-backups/auth-failover-$stamp"
+mkdir -p "$backup_dir"
+cp -a /home/tori/.openclaw/openclaw.json "$backup_dir/openclaw.json"
+for f in /home/tori/.openclaw/agents/*/agent/auth-profiles.json; do
+  agent=$(basename "$(dirname "$(dirname "$f")")")
+  mkdir -p "$backup_dir/agents/$agent/agent"
+  cp -a "$f" "$backup_dir/agents/$agent/agent/auth-profiles.json"
+done
+ls -lh "$backup_dir" "$backup_dir/agents/main/agent"
+openclaw config set 'auth.order.openai-codex' '["openai-codex:hopejoycep@proton.me","openai-codex:viplee2012@gmail.com"]' --strict-json --dry-run --replace
+openclaw config set 'auth.order.openai-codex' '["openai-codex:hopejoycep@proton.me","openai-codex:viplee2012@gmail.com"]' --strict-json --replace
+openclaw config validate
+openclaw gateway restart
+openclaw gateway status
+# Verified /home/tori/.openclaw/openclaw.json auth.order and main auth-profiles presence without printing secrets.
+```
+
+## Summary of tasks today
+- Ran the scheduled STT auto-tune maintenance script. It found no inbound audio sample, so the STT profile was left unchanged.
+
+## Codes ran today
+- STT auto-tune maintenance and status verification.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+tail -n 5 /home/tori/.openclaw/workspace/memory/stt-autotune.log && printf '\nDATE=%s\n' "$(date +%F)"
+```
+
+## Summary of tasks today
+- Audited workspace automations for token/usage burn. Found the main token users are OpenClaw `agentTurn` cron jobs, especially recurring isolated jobs that only run deterministic shell/Python commands. Deterministic systemd/crontab scripts mostly do not burn model usage unless they invoke an OpenClaw agent/model; message sends alone are not GPT token usage.
+- Identified highest-impact efficiency path: replace command-wrapper `agentTurn` crons with direct systemd/cron scripts plus alert-on-change/failure, keep LLM only for true summarization/review tasks.
+
+## Codes ran today
+- Automation/token-usage audit.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant && python3 scripts/pending_sentinel_escalations.py
+# Listed OpenClaw cron jobs including disabled ones via cron tool.
+cd /home/tori/.openclaw/workspace && find . -maxdepth 4 -type f \( -name '*cron*' -o -name '*watch*' -o -name '*monitor*' -o -name '*heartbeat*' -o -name '*scheduler*' -o -name '*.json' \) -print
+journalctl --user -u openclaw-gateway.service --since '2026-05-10 00:00:00' --no-pager | rg -i 'agent model|embedded run|model-fallback|auth profile|usage limit|rate.limit|gpt-|openai-codex|tokens|cron|heartbeat|task'
+systemctl --user list-timers --all
+crontab -l
+systemctl --user cat openclaw-service-watchdog.timer market-signal-sentinel.timer gcal-spike-check.timer traccarpi-healthcheck.timer openclaw-maint-daily-check.timer openclaw-backup-d.timer lostark-na-online.timer daily-briefing.timer market-briefing-am.timer market-briefing-pm.timer openclaw-gateway-watchdog.timer
+jq -r '.jobs[] | {id,name,enabled,sessionTarget,payloadKind:.payload.kind,schedule,delivery,message:(.payload.message // .payload.text // "")} ' /home/tori/.openclaw/cron/jobs.json
+jq -s -r '.[0].jobs as $jobs | .[1].jobs as $st | $jobs[] | . as $j | ($st[$j.id].state // {}) as $s | [($j.name//""), ($j.enabled|tostring), ($j.sessionTarget//""), ($j.payload.kind//""), (($j.schedule|tostring)), (($s.lastRunStatus//$s.lastStatus//"")), (($s.lastErrorReason//"")), (($s.consecutiveErrors//0)|tostring), (($s.lastDurationMs//"")|tostring)] | @tsv' /home/tori/.openclaw/cron/jobs.json /home/tori/.openclaw/cron/jobs-state.json
+rg -n -i 'openai|gpt|anthropic|claude|gemini|model|openclaw (agent|run|chat|message)|message send|curl|requests|api|web_search|subprocess|exec' scripts hooks projects runtime automation self_improving_agent tools
+```
+
+## Summary of tasks today
+- Disabled two token-burning OpenClaw `agentTurn` cron jobs at Sam's request: `STT auto-tune monitor` (`f88fdeb1-a5c0-43a1-aa60-bd5490c78666`) and `healthcheck:traccarpi` (`3e8a2d1e-ce02-4533-81cf-9fec8b1d8b4a`).
+- Converted the Sentinel escalation checker away from an OpenClaw main-session/model wake. Disabled `MSA Sentinel review-first escalation` (`b490dc74-4c5f-40ab-87c7-1d9e29b64304`) and replaced it with a deterministic systemd user timer: `msa-sentinel-escalation-check.timer` every 15 minutes.
+- Added `scripts/msa_sentinel_escalation_check.sh`, which runs `python3 scripts/pending_sentinel_escalations.py`; quiet checks consume no model usage and only send Telegram `-5180476946` if Sentinel emits escalation text. No trades, broker actions, config mutations, or model calls.
+- Verified the timer is enabled/active and a manual run produced `ok: no sentinel escalation`.
+
+## Codes ran today
+- Disable token-heavy OpenClaw crons and convert Sentinel checker to deterministic systemd timer.
+```bash
+# Used OpenClaw cron tool to disable:
+# - f88fdeb1-a5c0-43a1-aa60-bd5490c78666 (STT auto-tune monitor)
+# - 3e8a2d1e-ce02-4533-81cf-9fec8b1d8b4a (healthcheck:traccarpi)
+# - b490dc74-4c5f-40ab-87c7-1d9e29b64304 (MSA Sentinel review-first escalation)
+
+cat > /home/tori/.openclaw/workspace/scripts/msa_sentinel_escalation_check.sh <<'SCRIPT'
+#!/usr/bin/env bash
+set -euo pipefail
+ROOT="/home/tori/.openclaw/workspace/projects/market-signal-assistant"
+STATE_DIR="/home/tori/.openclaw/workspace/runtime/local/msa-sentinel-escalation-check"
+LOG="$STATE_DIR/check.log"
+LOCK="$STATE_DIR/lock"
+TELEGRAM_TARGET="-5180476946"
+OPENCLAW_BIN="${OPENCLAW_BIN:-openclaw}"
+mkdir -p "$STATE_DIR"
+{
+  flock -n 9 || { printf '%s skip: previous run still active\n' "$(date -Is)" >> "$LOG"; exit 0; }
+  cd "$ROOT"
+  tmp="$(mktemp "$STATE_DIR/output.XXXXXX")"
+  trap 'rm -f "$tmp"' EXIT
+  python3 scripts/pending_sentinel_escalations.py >"$tmp" 2>>"$LOG"
+  if [[ ! -s "$tmp" ]]; then printf '%s ok: no sentinel escalation\n' "$(date -Is)" >> "$LOG"; exit 0; fi
+  msg="$(cat "$tmp")"
+  printf '%s escalation: sending Telegram notification (%s bytes)\n' "$(date -Is)" "${#msg}" >> "$LOG"
+  "$OPENCLAW_BIN" message send --channel telegram --target "$TELEGRAM_TARGET" --message "$msg" --silent >>"$LOG" 2>&1
+} 9>"$LOCK"
+SCRIPT
+chmod +x /home/tori/.openclaw/workspace/scripts/msa_sentinel_escalation_check.sh
+
+cat > /home/tori/.config/systemd/user/msa-sentinel-escalation-check.service <<'EOF_SERVICE'
+[Unit]
+Description=MSA Sentinel escalation check (no model)
+After=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/home/tori/.openclaw/workspace
+ExecStart=/home/tori/.openclaw/workspace/scripts/msa_sentinel_escalation_check.sh
+EOF_SERVICE
+
+cat > /home/tori/.config/systemd/user/msa-sentinel-escalation-check.timer <<'EOF_TIMER'
+[Unit]
+Description=Run MSA Sentinel escalation check every 15 minutes without waking agent
+
+[Timer]
+OnBootSec=4min
+OnUnitActiveSec=15min
+AccuracySec=30s
+Persistent=true
+Unit=msa-sentinel-escalation-check.service
+
+[Install]
+WantedBy=timers.target
+EOF_TIMER
+
+systemctl --user daemon-reload
+systemctl --user enable --now msa-sentinel-escalation-check.timer
+systemctl --user start msa-sentinel-escalation-check.service
+systemctl --user list-timers --all msa-sentinel-escalation-check.timer --no-pager
+python3 -m py_compile projects/market-signal-assistant/scripts/pending_sentinel_escalations.py projects/market-signal-assistant/sentinel/v2_review.py
+bash -n scripts/msa_sentinel_escalation_check.sh
+scripts/msa_sentinel_escalation_check.sh
+tail -n 20 runtime/local/msa-sentinel-escalation-check/check.log
+```
+
+## Summary of tasks today
+- Verified MSA functionality after token-saving changes. Sentinel collection still runs via `market-signal-sentinel.timer` every 15 minutes; the new `msa-sentinel-escalation-check.timer` only handles deterministic escalation delivery without waking the agent/model.
+- Confirmed MSA OpenClaw jobs still enabled for: Daily 7:30AM premarket holdings brief, MSA live Telegram decision alerts, MSA Extreme Golden Telegram alerts, MSA usefulness review, and MSA weekend SEC/news watch. Only the old model-waking Sentinel escalation wrapper was disabled and replaced.
+- Ran deterministic MSA smoke checks: `pending_sentinel_escalations.py` quiet, `pending_extreme_golden_alerts.py` quiet, and `scripts/run_light_tests.py` passed 51 lightweight tests plus 9 full phase tests. `pytest` itself is not installed in the active shell, so logged that as a local testing gotcha and used the project's built-in test runner.
+- Lower-tier model note: per-job model selection is possible for OpenClaw `agentTurn` cron payloads, but for ChatGPT Business/Codex OAuth limits, lower model choice should not be treated as guaranteed proportional usage savings. Direct scripts/timers are the reliable way to make quiet monitoring consume zero model usage.
+
+## Codes ran today
+- MSA functionality/parity verification after Sentinel conversion.
+```bash
+python3 - <<'PY'
+# listed MSA-related OpenClaw cron jobs from /home/tori/.openclaw/cron/jobs.json
+PY
+systemctl --user list-timers --all | rg -i 'market|msa|sentinel'
+systemctl --user cat market-signal-sentinel.timer market-signal-sentinel.service msa-sentinel-escalation-check.timer msa-sentinel-escalation-check.service market-briefing-am.timer market-briefing-pm.timer
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+python3 -m pytest -q tests/test_sentinel_v2_review.py tests/test_sentinel_hardened.py tests/test_pending_signal_alerts.py tests/test_provider_context_fail_closed.py  # failed: pytest not installed
+python3 scripts/pending_sentinel_escalations.py | sed -n '1,120p'
+python3 scripts/pending_extreme_golden_alerts.py | sed -n '1,80p'
+python3 scripts/run_light_tests.py
+cd /home/tori/.openclaw/workspace
+tail -n 20 runtime/local/msa-sentinel-escalation-check/check.log
+systemctl --user status market-signal-sentinel.service --no-pager
+```
+
+## Summary of tasks today
+- Reviewed `Daily 9AM priorities + health summary` (`0773e06e-d8b8-4027-a3d5-363cadd32848`). It is still enabled as an isolated `agentTurn` delivered to Signal `+17577530396`, runs `scripts/daily_healthcheck.sh`, reads today's memory, and asks the model to summarize top priorities.
+- Found it is useful but no longer optimally set up for token conservation: recent successful runs on `gpt-5.5` used roughly 23k-38k total tokens/day, compared with older `gpt-5.4`/`gpt-5.3-codex` runs commonly around 6k-14k/day. The higher burn appears mostly from growing context/memory and the full agent wrapper, not just the model name.
+- Recommendation: keep the functionality, but convert the 9AM job to a deterministic script that sends only changed health status and a small extracted priority block; optionally run an LLM summary only weekly or only when the healthcheck/memory indicates a real issue.
+
+## Codes ran today
+- Daily 9AM report review.
+```bash
+python3 - <<'PY'
+# Inspected /home/tori/.openclaw/cron/jobs.json and /home/tori/.openclaw/cron/jobs-state.json for job 0773e06e-d8b8-4027-a3d5-363cadd32848
+PY
+sed -n '1,240p' scripts/daily_healthcheck.sh
+bash scripts/daily_healthcheck.sh | sed -n '1,240p'
+rg -n '^##|^- ' memory/2026-05-10.md | tail -n 80
+# Used OpenClaw cron runs tool for job 0773e06e-d8b8-4027-a3d5-363cadd32848 to review historical summaries, durations, and token usage.
+```
+
+## Summary of tasks today
+- Changed the `Daily 9AM priorities + health summary` job to a one-week no-model trial. Disabled OpenClaw cron job `0773e06e-d8b8-4027-a3d5-363cadd32848` and replaced it with `daily-9am-no-model-report.timer` at 9:00 AM ET.
+- Added `scripts/daily_9am_no_model_report.py` and `scripts/daily_9am_no_model_report.sh`. The script runs `scripts/daily_healthcheck.sh`, deterministically extracts up to 3 priorities from today's daily memory summary sections, and sends Signal to `+17577530396` using OpenClaw CLI without starting an agent/model turn.
+- Tested Signal delivery successfully. First direct send succeeded with Signal message ID `1778461604693`. The initial systemd service test failed because `openclaw` was not on systemd PATH, then fixed by using `/home/tori/.nvm/versions/node/v22.22.0/bin/openclaw` and explicit service `PATH`. Retest through systemd succeeded with Signal message ID `1778461672096`.
+- Scheduled a one-week review reminder for 2026-05-17 09:15 EDT (`bd2b5145-d43f-4c9f-b4ad-f5fbeda17645`) to decide keep/tune/revert.
+
+## Codes ran today
+- Converted Daily 9AM report to no-model Signal systemd timer.
+```bash
+# Used OpenClaw cron tool to disable 0773e06e-d8b8-4027-a3d5-363cadd32848.
+cat > scripts/daily_9am_no_model_report.py
+cat > scripts/daily_9am_no_model_report.sh
+chmod +x scripts/daily_9am_no_model_report.py scripts/daily_9am_no_model_report.sh
+python3 -m py_compile scripts/daily_9am_no_model_report.py
+bash -n scripts/daily_9am_no_model_report.sh
+python3 scripts/daily_9am_no_model_report.py --dry-run
+cat > ~/.config/systemd/user/daily-9am-no-model-report.service
+cat > ~/.config/systemd/user/daily-9am-no-model-report.timer
+systemctl --user daemon-reload
+systemctl --user enable --now daily-9am-no-model-report.timer
+python3 scripts/daily_9am_no_model_report.py --send
+systemctl --user start daily-9am-no-model-report.service
+systemctl --user list-timers --all daily-9am-no-model-report.timer --no-pager
+tail -n 30 runtime/local/daily-9am-no-model-report/run.log
+# Used OpenClaw cron tool to add one-week review reminder bd2b5145-d43f-4c9f-b4ad-f5fbeda17645.
+```
+
+## Summary of tasks today
+- Corrected missed automation protocol steps for the new no-model 9AM report and MSA Sentinel escalation timers.
+- Added candidate JSON files, ran preflight/apply, registered both in `automation/REGISTRY.json`, and recorded changelog entries.
+- Found and fixed a Sentinel candidate preflight blocker by removing shared service ownership claims; documented it as an OpenClaw message CLI client only.
+- Verified receipt ingest and ingredients workflows in readonly/smoke-test mode: services active, protected registry entries present, scripts syntax-check, queues/artifacts inspected, ingredients deterministic check passed, receipt parser dry-run passed.
+- Logged self-improvement learning: future automation work must follow candidate → preflight → registry/changelog before enabling timers/services.
+
+## Codes ran today
+
+### Automation protocol correction and registration
+```bash
+cd /home/tori/.openclaw/workspace
+sed -n '1,260p' scripts/new_automation.sh
+python3 scripts/automation_preflight.py --help
+cat automation/service-watchdog.json automation/immich-tcp-watchdog.json automation/safe-test-automation.json
+cat > automation/daily-9am-no-model-report.json
+cat > automation/msa-sentinel-escalation-check.json
+./scripts/new_automation.sh check automation/daily-9am-no-model-report.json
+./scripts/new_automation.sh check automation/msa-sentinel-escalation-check.json
+./scripts/new_automation.sh apply automation/daily-9am-no-model-report.json
+# Edited Sentinel candidate to avoid claiming shared Telegram/OpenClaw CLI service ownership.
+./scripts/new_automation.sh apply automation/msa-sentinel-escalation-check.json
+./scripts/new_automation.sh status daily-9am-no-model-report
+./scripts/new_automation.sh status msa-sentinel-escalation-check
+tail -n 12 automation/CHANGELOG.jsonl
+systemctl --user list-timers daily-9am-no-model-report.timer msa-sentinel-escalation-check.timer --no-pager
+systemctl --user is-active daily-9am-no-model-report.timer msa-sentinel-escalation-check.timer
+systemctl --user is-enabled daily-9am-no-model-report.timer msa-sentinel-escalation-check.timer
+```
+
+### Receipt ingest and ingredients verification
+```bash
+cd /home/tori/.openclaw/workspace
+systemctl --user status openclaw-receipt-worker.service --no-pager
+systemctl --user cat openclaw-receipt-worker.service
+systemctl --user status openclaw-ingredients-worker.service --no-pager
+systemctl --user cat openclaw-ingredients-worker.service
+journalctl --user -u openclaw-receipt-worker.service -u openclaw-ingredients-worker.service --since '7 days ago' --no-pager
+python3 scripts/service_watchdog.py || true
+find /home/tori/.openclaw/repair-governor -maxdepth 3 -type f | sort
+ps -eo pid,ppid,etime,stat,cmd | rg 'receipt_ingest_worker|ingredients_worker|heartbeat-runner' | rg -v rg
+node --check scripts/receipt_ingest_worker.mjs
+node --check scripts/ingredients_worker.mjs
+python3 -m py_compile scripts/ingest_receipt.py scripts/receipt_preprocess.py scripts/ingredients_check.py scripts/vision_ocr_gcv.py scripts/update_ingredients_cache.py scripts/crossref_ingredients.py
+python3 scripts/ingredients_check.py --text 'water, sugar, wheat flour, peanuts, milk, soy lecithin'
+python3 scripts/ingest_receipt.py --text-file "$tmp" --dry-run --source-id protocol-smoke --receipts-tab Receipts --lineitems-tab Line_Items --via-gog
+```
+
+## Summary of tasks today
+- Checked Sam's report that the latest receipt ingest looked like a normal LLM response instead of the intended receipt workflow.
+- Found the last logged receipt image workflow artifact was `projects/receipts/failed/1778247514194.json` from 2026-05-08; no new receipt/ingredient artifacts were created around 2026-05-10 21:22.
+- Found journal evidence at 2026-05-10 21:22 that the relevant Signal hook event was `isGroup: false`, which points to a Signal DM path rather than the receipt group path.
+- Fixed two issues: `openclaw-router-worker.service` had a bad heartbeat-runner path and was restart-looping; `hooks/dm-image-router-enqueue/index.js` was still retired (`RETIRED_SKIP`) despite docs saying DM images should route to `projects/router/inbox`.
+- Restored DM image routing so allowlisted Signal DM images enqueue to the router, suppress normal LLM replies, then classify into receipt vs ingredients. Verified hook syntax/import and router worker service is active.
+
+## Codes ran today
+- Receipt/ingredients routing diagnosis and fix.
+```bash
+cd /home/tori/.openclaw/workspace
+# Inspected hook order/enabled state from /home/tori/.openclaw/openclaw.json.
+# Listed latest receipt/ingredients inbox/pending/done/failed artifacts and logs.
+# Checked /tmp/receipt-ingest.log, /tmp/receipt-worker.log, /tmp/receipt-approve.log, /tmp/ingredients-worker.log, /tmp/dm-image-router-enqueue.log, /tmp/zz-signal-group-automation-only.log.
+# Tried message poll for Signal; tool reported Signal poll is unsupported.
+# Inspected recent journal entries for Signal/receipt/media hooks.
+systemctl --user --no-pager --full status openclaw-router-worker.service openclaw-receipt-worker.service openclaw-ingredients-worker.service
+journalctl --user -u openclaw-router-worker.service --since '2026-05-10 21:20:00' --no-pager -n 80 -o cat
+# Patched /home/tori/.config/systemd/user/openclaw-router-worker.service from missing workspace/openclaw-repair-governor/heartbeat-runner.mjs to tools/repair-governor/examples/wrappers/heartbeat-runner.mjs.
+systemctl --user daemon-reload
+systemctl --user restart openclaw-router-worker.service
+# Rewrote hooks/dm-image-router-enqueue/index.js to enqueue allowlisted Signal DM image jobs to projects/router/inbox and suppress agent replies.
+node --check hooks/dm-image-router-enqueue/index.js
+node -e "import('./hooks/dm-image-router-enqueue/index.js').then(m=>console.log(typeof m.default==='function'?'dm hook import ok':'bad export'))"
+python3 -m py_compile scripts/router_worker.py scripts/vision_ocr_gcv.py
+systemctl --user is-active openclaw-router-worker.service
+```
+
+## Summary of tasks today
+- Restarted OpenClaw Gateway after the DM router hook patch so the hook module is reloaded. Verified Gateway is reachable, Signal is OK, and router/receipt/ingredients worker services are all active.
+- Committed the restored Signal DM image routing fix as `Restore Signal DM image routing`.
+
+## Codes ran today
+- Post-fix restart and verification.
+```bash
+# Restarted Gateway via OpenClaw gateway restart tool with reason: load restored Signal DM image router hook.
+cd /home/tori/.openclaw/workspace
+openclaw status
+systemctl --user is-active openclaw-router-worker.service openclaw-receipt-worker.service openclaw-ingredients-worker.service
+tail -n 10 /tmp/router-worker.log
+tail -n 10 /tmp/dm-image-router-enqueue.log
+git log --oneline -2
+git status --short -- hooks/dm-image-router-enqueue .learnings/ERRORS.md memory/2026-05-10.md automation/REGISTRY.json automation/CHANGELOG.jsonl automation/daily-9am-no-model-report.json automation/msa-sentinel-escalation-check.json
+```
+
+## Summary of tasks today
+- Cleaned up the receipt-routing fix commit metadata after amend changed the hash; final routing-fix commit is shown by `git log --oneline -2`.
+
+## Codes ran today
+- Final memory/commit cleanup for receipt-routing fix.
+```bash
+cd /home/tori/.openclaw/workspace
+# Replaced stale amended commit hash mentions in memory/2026-05-10.md with the stable commit subject.
+git add memory/2026-05-10.md
+git commit --amend --no-edit
+git log --oneline -2
+git status --short -- hooks/dm-image-router-enqueue .learnings/ERRORS.md memory/2026-05-10.md automation/REGISTRY.json automation/CHANGELOG.jsonl automation/daily-9am-no-model-report.json automation/msa-sentinel-escalation-check.json
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-10 22:20 EDT / 2026-05-11 02:20 UTC.
+- Read `recall/.anchors-sync.json` and `recall/README.md`, scanned recent workspace stable-pointer candidates after the prior `lastRunIso`, and added new pointer-only anchors for the no-model 9AM report automation, no-model Sentinel escalation automation, Signal DM image routing hook, and their key scripts.
+- Verified the updated auto-anchor section is duplicate-free, then advanced `recall/.anchors-sync.json` to `2026-05-11T02:20:00Z`.
+
+## Codes ran today
+- Recall anchors sync: state read, recent stable-pointer scan, duplicate verification, and final sync-state write.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY'
+from pathlib import Path
+from datetime import datetime, timezone
+last = datetime.fromisoformat('2026-05-10T02:20:00+00:00')
+memdir = Path('/home/tori/.openclaw/sandboxes/agent-main-f331f052/memory')
+print('SANDBOX_MEMORY')
+if memdir.exists():
+    for p in sorted(memdir.glob('*.md')):
+        mt = datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc)
+        if mt > last:
+            print(f"{mt.isoformat()}\t{p}")
+print('WORKSPACE_CANDIDATES')
+root = Path('/home/tori/.openclaw/workspace')
+patterns = ['recall','hooks','projects']
+interesting_names = {'TODOS.md'}
+interesting_suffixes = {'.sh','.py','.js','.mjs','.md','.json','.jsonl','.service','.timer','.sqlite'}
+for p in sorted(root.rglob('*')):
+    if not p.is_file() and not p.is_dir():
+        continue
+    rel = p.relative_to(root)
+    s = str(rel)
+    if any(part.startswith('.') for part in rel.parts if part not in ('.learnings',)):
+        if not s.startswith('.learnings/'):
+            continue
+    keep = False
+    if rel.parts and rel.parts[0] in patterns:
+        keep = True
+    if p.name in interesting_names:
+        keep = True
+    if p.is_file() and p.suffix in interesting_suffixes and ('script' in s.lower() or 'automation' in s.lower()):
+        keep = True
+    if not keep:
+        continue
+    mt = datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc)
+    if mt > last:
+        print(f"{mt.isoformat()}\t{p}")
+PY
+python3 - <<'PY'
+from pathlib import Path
+readme = Path('/home/tori/.openclaw/workspace/recall/README.md').read_text()
+candidates = [
+'~/.openclaw/workspace/automation/daily-9am-no-model-report.json',
+'~/.openclaw/workspace/automation/msa-sentinel-escalation-check.json',
+'~/.openclaw/workspace/hooks/dm-image-router-enqueue/index.js',
+'~/.openclaw/workspace/scripts/daily_9am_no_model_report.py',
+'~/.openclaw/workspace/scripts/daily_9am_no_model_report.sh',
+'~/.openclaw/workspace/scripts/msa_sentinel_escalation_check.sh',
+'~/.openclaw/workspace/projects/receipts/raw_text',
+'~/.openclaw/workspace/automation/REGISTRY.json',
+'~/.openclaw/workspace/automation/RISKS.jsonl'
+]
+for c in candidates:
+    print(('EXISTS' if c in readme else 'MISSING'), c)
+PY
+python3 - <<'PY'
+from pathlib import Path
+import json
+readme = Path('/home/tori/.openclaw/workspace/recall/README.md').read_text().splitlines()
+state = json.loads(Path('/home/tori/.openclaw/workspace/recall/.anchors-sync.json').read_text())
+seen = set(); dups=[]
+for line in readme:
+    if line.startswith('- `'):
+        path = line.split('`',2)[1]
+        if path in seen:
+            dups.append(path)
+        seen.add(path)
+print('lastRunIso', state['lastRunIso'])
+print('duplicates', len(dups))
+for needle in [
+'~/.openclaw/workspace/automation/daily-9am-no-model-report.json',
+'~/.openclaw/workspace/automation/msa-sentinel-escalation-check.json',
+'~/.openclaw/workspace/automation/REGISTRY.json',
+'~/.openclaw/workspace/hooks/dm-image-router-enqueue/index.js',
+'~/.openclaw/workspace/scripts/daily_9am_no_model_report.py',
+'~/.openclaw/workspace/scripts/daily_9am_no_model_report.sh',
+'~/.openclaw/workspace/scripts/msa_sentinel_escalation_check.sh',
+]:
+    print(('present' if any(needle in line for line in readme) else 'missing'), needle)
+PY
+```
+
+## Summary of tasks today
+- Completed session bootstrap/context load. Read workspace identity/persona/user memory files plus automation guardrails and maintenance handoff state.
+- Checked the authoritative maintenance resume outside the workspace. It still marks router-worker as approval-ready/non-executed, so future maintenance changes in that area should be treated cautiously and verified before any mutation.
+
+## Codes ran today
+- Bootstrap maintenance resume read outside workspace root.
+```bash
+cat /home/tori/.openclaw-maint/blueprint/docs/next_session_resume.v1.json
+```
+
+## Summary of tasks today
+- Patched the installed OpenClaw gateway runtime to enforce single active model-call behavior for internal interactive session keys, including dashboard/webchat sessions, instead of queueing stale same-session work behind an active run.
+- Added same-session queue/lane cleanup before interrupt handling so a newer interactive message clears stale queued follow-ups for that session key.
+- Guarded context-overflow/compaction reset-retry paths so they do not restart/retry a run after that run has already been user-aborted by a newer same-session interactive message.
+- Verified both patched dist files still parse with `node --check`.
+
+## Codes ran today
+- OpenClaw same-session interactive run-lock patch and verification.
+```bash
+cd /home/tori/.openclaw/workspace
+sed -n '1,260p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/queue-Hu4RqkB4.js
+sed -n '1,340p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/run-state-COZ3YHhO.js
+sed -n '3440,3625p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/agent-runner.runtime-DQsCsHUA.js
+sed -n '1,180p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/session-reset-cleanup-CnJXfyCs.js
+rg -n "function resolveActiveRunQueueAction|resolveActiveRunQueueAction\(|queueMode === \"interrupt\"|queueMode" /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/agent-runner.runtime-DQsCsHUA.js /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/*.js
+sed -n '1,140p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/typing-mode-5CJKu7kb.js
+sed -n '2360,2465p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/get-reply-462JLlw-.js
+rg -n "clearSessionResetRuntimeState|abortForRestart|clearSessionQueues\(|resetTriggered|softResetTriggered" /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist
+rg -n "queueReplyRunMessage|forceClearReplyRunBySessionId|waitForReplyRunEndBySessionId|abortActiveReplyRuns" /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/run-state-COZ3YHhO.js
+sed -n '3450,3635p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/agent-runner.runtime-DQsCsHUA.js
+rg -n "resetSessionAfterCompactionFailure|isContextOverflowError|isLikelyContextOverflowError|duringCompaction" /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/agent-runner.runtime-DQsCsHUA.js
+sed -n '1235,1375p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/agent-runner.runtime-DQsCsHUA.js
+python3 - <<'PY'
+from pathlib import Path
+# Patched get-reply-462JLlw-.js and agent-runner.runtime-DQsCsHUA.js in-place to:
+# - force interrupt mode for internal interactive same-session runs
+# - clear stale same-session queues before interrupting
+# - skip compaction reset/retry after user abort of the older run
+PY
+sed -n '2368,2455p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/get-reply-462JLlw-.js
+sed -n '3457,3525p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/agent-runner.runtime-DQsCsHUA.js
+sed -n '1276,1293p;1356,1373p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/agent-runner.runtime-DQsCsHUA.js
+node --check /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/get-reply-462JLlw-.js
+node --check /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/dist/agent-runner.runtime-DQsCsHUA.js
+```

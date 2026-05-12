@@ -1,0 +1,56 @@
+# 2026-03-21
+
+## Day summary
+- Main focus:
+- Important outcomes:
+- Current risks:
+- Next priority:
+
+## Incidents
+
+### backup-maintenance
+- Problem: Needed reliable config/workspace backups.
+- Cause: Routine validation required a verified Windows D: target.
+- Change made: Created archives, copied them to the backup target, and verified latest archive.
+- Result: PASS
+- Current state: Backup workflow is operational when /mnt/d is mounted.
+- Next step: No immediate action unless verify starts failing.
+- Files/paths: /home/tori/.openclaw, /home/tori/.openclaw/workspace, /mnt/d/openclaw-backups
+
+## Service watchdog v1 (log-only) established
+- Built and applied supplemental automation `service-watchdog` after automation preflight.
+- Final safe scope: user-systemd-backed `openclaw-receipt-worker.service` and `openclaw-ingredients-worker.service` only.
+- Signal explicitly deferred from v1 due to lack of a confirmed safe/stable health primitive.
+- Preflight initially blocked on `write_overlap` because `workspace/logs` was too broad; fixed by isolating all writes under `runtime/local/service-watchdog`.
+- Implemented:
+  - `scripts/service_watchdog.py`
+  - `systemd/openclaw-service-watchdog.service`
+  - `systemd/openclaw-service-watchdog.timer`
+- Active runtime units had to be placed in `~/.config/systemd/user/` because user systemd is authoritative on this machine; workspace `systemd/` dir alone was not enough for enabling the timer.
+- Timer now runs in log-only mode every ~3 minutes and writes only:
+  - `runtime/local/service-watchdog/status.json`
+  - `runtime/local/service-watchdog/state.json`
+  - `runtime/local/service-watchdog/events.jsonl`
+  - `runtime/local/service-watchdog/last_run.json`
+- Behavior verified: stable idle runs do not flap; `events.jsonl` stays quiet after initial transitions; `last_run.json` updates on schedule.
+- Registry was updated to reflect reality: `service-watchdog` is now `status: supplemental` / `mode: supplemental`.
+
+## Runtime authority reminder
+- For this machine, `systemctl --user` is authoritative for OpenClaw worker services (receipt, ingredients, router, signal-cli daemon).
+- Earlier confusion came from checking system scope instead of user scope.
+
+## Signal DM voice reply regression diagnosis
+- User reported Signal used to automatically reply in voice when they sent voice notes in any language; current behavior is regressed.
+- Current config shows TTS is not globally off:
+  - `messages.tts.auto = inbound`
+  - Signal audio scope enabled
+  - Signal daemon + TTS bridges active
+- Workspace scan suggests the regression is in hook/policy behavior, not core TTS/STT infrastructure.
+- Found orphaned/moved hook material under `toggles/_hooks_disabled/voice-only-telegram/`, while config/install metadata still references `hooks/voice-only-telegram` as enabled.
+- The found hook is Telegram-only and phrase-triggered (`respond in voice`), so it is NOT the old Signal auto-voice behavior.
+- Best conclusion: do not simply restore the old Telegram hook; build a new Signal-specific DM voice reply hook instead.
+- Recommended repair scope for later:
+  - Signal direct messages only
+  - inbound audio/voice note marks `voiceNext`
+  - next outbound reply sent as voice
+  - avoid delete/suppress tricks until safe on Signal is confirmed

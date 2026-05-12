@@ -1,0 +1,68 @@
+# Executive summary
+- STT auto-tune cron ran; profile updated to faster preset based on latest sample.
+
+# Detailed summary
+- Ran STT auto-tune maintenance script.
+- Latest run changed `.stt_profile.env` from quality_small to fast_tiny (lower latency winner in benchmark).
+
+# Codes ran today
+## STT auto-tune monitor
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+- Why: Cron maintenance run to keep voice latency optimized automatically.
+- Result: Profile changed (`status=updated` in `memory/stt-autotune.log` at 02:06:28 EST).
+
+## STT auto-tune monitor (06:06 EST)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+- Why: Profile changed on benchmark (`updated`), so logging command + reason per maintenance rule.
+- Result: `.stt_profile.env` updated back to `quality_small` (best latency this run: 4405ms).
+
+## Healthcheck snapshots
+- 2026-03-04 09:00:29 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 36ms · auth token · AsusA17 (172.17. │ | Summary: 0 critical · 1 warn · 2 info | │ Update │ pnpm · npm latest 2026.3.2 │ | │ Signal │ ON │ OK │ configured │
+
+## Daily 9AM priorities + health summary (cron 0773e06e-d8b8-4027-a3d5-363cadd32848)
+
+### Executive summary
+- Ran `scripts/daily_healthcheck.sh`; OpenClaw status is healthy overall with 0 critical, 1 warning, 2 info.
+- Primary warning remains update availability (`npm latest 2026.3.2`).
+- Extracted top priorities from today's context for morning briefing.
+
+### Detailed summary
+- Health snapshot at 09:00 EST confirms Gateway reachable on local loopback and Signal integration configured/OK.
+- Warning appears non-blocking (update status visibility) with no active service degradation.
+- Today's memory focus remains STT profile churn/latency optimization and verification stability.
+
+### Codes ran today
+#### 9AM maintenance health + context read
+```bash
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+sed -n '1,220p' SOUL.md
+sed -n '1,220p' USER.md
+sed -n '1,220p' MEMORY.md
+sed -n '1,220p' memory/2026-03-04.md
+sed -n '1,220p' memory/2026-03-03.md
+```
+- Purpose: run scheduled health snapshot and derive actionable priorities from current memory context.
+
+### Trigger snippet
+- "[cron:0773e06e-d8b8-4027-a3d5-363cadd32848 Daily 9AM priorities + health summary] Run daily assistant maintenance... Send Sam a concise morning summary..."
+
+## Recall anchors sync (cron)
+- Executive summary: Updated `recall/README.md` auto anchors section with newly detected stable pointers since last sync; updated sync state timestamp.
+- Detailed summary: Read `recall/.anchors-sync.json` for `lastRunIso` (fallback 7d if missing), scanned recent sandbox memory files and changed stable workspace paths, appended only non-duplicate bullets under `## Context anchors (auto)`, then wrote new `lastRunIso`.
+- Codes ran today:
+  - Group: recall anchor detection + write
+    - `python3` script executed from shell to parse state, detect changed anchors, dedupe against existing bullets, update README section, and write state JSON.
+  - Group: memory logging
+    - shell append into daily memory file for audit trail.
+- Trigger snippet: "[cron ... Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+
+## STT auto-tune monitor (14:06 EST)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+- Why: Profile changed on benchmark (`updated`), so logging command + reason per maintenance rule.
+- Result: `.stt_profile.env` updated; best profile this run was `quality_small` (4553ms).

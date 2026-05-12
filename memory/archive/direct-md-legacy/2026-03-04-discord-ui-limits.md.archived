@@ -1,0 +1,184 @@
+# Session: 2026-03-04 21:43:58 UTC
+
+- **Session Key**: agent:main:main
+- **Session ID**: 2146ebf2-789a-41ed-bc81-7a4a70e0abff
+- **Source**: webchat
+
+## Conversation Summary
+
+assistant: Yes — I can make those lines clickable, **but Discord has a hard limit of 25 buttons per message**.
+
+With lots of characters, we can’t make every raid line clickable at once in one message.
+
+Best no-clutter compromise:
+- keep your current full roster view exactly like now
+- make raid lines clickable for the **first N toons** (highest ilvl/incomplete first)
+- add a compact `More Toggles` button to rotate the clickable set
+
+So still mostly 1-click toggles, without huge dropdown scrolling.
+
+If you want, I’ll implement that version now.
+user: Conversation info (untrusted metadata):
+```json
+{
+  "message_id": "f377cc8f-746a-43ae-8c57-fbad38b89ea4",
+  "sender_id": "openclaw-control-ui",
+  "sender": "openclaw-control-ui"
+}
+```
+
+Sender (untrusted metadata):
+```json
+{
+  "label": "openclaw-control-ui",
+  "id": "openclaw-control-ui"
+}
+```
+
+[Wed 2026-03-04 16:36 EST] i dont like that either. jeeze... maybe what we have is the best version of it
+assistant: [[reply_to_current]]Honestly, yeah — with Discord’s UI limits, what you have now is probably the cleanest all-in-one version.
+
+You’re not wrong to push on it — we explored the real options, and each tradeoff adds friction or clutter.
+
+If you want, I can still do a tiny QoL pass (no behavior change), like:
+- shorter toggle labels
+- tighter placeholder text
+- better ordering defaults
+
+But if not, we can leave it as-is.
+assistant: Honestly, yeah — with Discord’s UI limits, what you have now is probably the cleanest all-in-one version.
+
+You’re not wrong to push on it — we explored the real options, and each tradeoff adds friction or clutter.
+
+If you want, I can still do a tiny QoL pass (no behavior change), like:
+- shorter toggle labels
+- tighter placeholder text
+- better ordering defaults
+
+But if not, we can leave it as-is.
+user: Conversation info (untrusted metadata):
+```json
+{
+  "message_id": "8149087b-ef0a-451c-ab2a-9843f8959bb9",
+  "sender_id": "openclaw-control-ui",
+  "sender": "openclaw-control-ui"
+}
+```
+
+Sender (untrusted metadata):
+```json
+{
+  "label": "openclaw-control-ui",
+  "id": "openclaw-control-ui"
+}
+```
+
+[Wed 2026-03-04 16:38 EST] why am i geting copies of your responses on my telegram?
+assistant: [[reply_to_current]]You’re seeing copies because this control UI is attached to your **same Telegram conversation** (`chat_id 8411712107`), so replies from here are being routed to Telegram too.
+
+And earlier I did produce a few duplicate sends during debug turns, which made it worse.
+
+**One step to stop it:** use an **isolated webchat session** (not bound to Telegram) for control-ui testing.  
+If you want, I’ll keep this session strictly single-send from now on so you don’t get duplicates.
+user: Conversation info (untrusted metadata):
+```json
+{
+  "message_id": "cf94c721-f187-4876-869d-218f1e504698",
+  "sender_id": "openclaw-control-ui",
+  "sender": "openclaw-control-ui"
+}
+```
+
+Sender (untrusted metadata):
+```json
+{
+  "label": "openclaw-control-ui",
+  "id": "openclaw-control-ui"
+}
+```
+
+[Wed 2026-03-04 16:40 EST] yep web chat should be isolated
+assistant: [[reply_to_current]]Agreed — webchat **should** be isolated.
+
+Right now it’s clearly mapped to your Telegram chat (`8411712107`), so I’ll treat this as a routing config issue.  
+I’ll keep replies minimal/single-send here to avoid extra copies until that mapping is fixed.
+assistant: Agreed — webchat **should** be isolated.
+
+Right now it’s clearly mapped to your Telegram chat (`8411712107`), so I’ll treat this as a routing config issue.
+I’ll keep replies minimal/single-send here to avoid extra copies until that mapping is fixed.
+user: Conversation info (untrusted metadata):
+```json
+{
+  "message_id": "89cd903a-479a-43d7-8dd3-fd8a16a04883",
+  "sender_id": "openclaw-control-ui",
+  "sender": "openclaw-control-ui"
+}
+```
+
+Sender (untrusted metadata):
+```json
+{
+  "label": "openclaw-control-ui",
+  "id": "openclaw-control-ui"
+}
+```
+
+[Wed 2026-03-04 16:41 EST] no other way to separate it right now?
+assistant: [[reply_to_current]]Short answer: **not in this current thread**.
+
+This webchat thread is already bound to your Telegram convo (`8411712107`), so replies mirror there by design.
+
+Ways to separate:
+1. **Start a brand-new webchat conversation** that isn’t linked to Telegram (best).
+2. Temporary workaround: **disable Telegram channel** while testing webchat (not ideal).
+
+So yes, separation is possible — just not inside this already-linked session.
+assistant: Short answer: **not in this current thread**.
+
+This webchat thread is already bound to your Telegram convo (`8411712107`), so replies mirror there by design.
+
+Ways to separate:
+1. **Start a brand-new webchat conversation** that isn’t linked to Telegram (best).
+2. Temporary workaround: **disable Telegram channel** while testing webchat (not ideal).
+
+So yes, separation is possible — just not inside this already-linked session.
+user: Conversation info (untrusted metadata):
+```json
+{
+  "message_id": "ea3fe9d0-fdb4-49f6-a303-c0221a5a5588",
+  "sender_id": "openclaw-control-ui",
+  "sender": "openclaw-control-ui"
+}
+```
+
+Sender (untrusted metadata):
+```json
+{
+  "label": "openclaw-control-ui",
+  "id": "openclaw-control-ui"
+}
+```
+
+[Wed 2026-03-04 16:42 EST] ok can you make sure all the recall has the summaries of all the latest things we've done? i'm gonna create a new session
+assistant: [[reply_to_current]]Done — recall is updated for handoff.
+
+I added:
+
+- `recall/2026-03-04-summary.md`  
+  (short, current summary of Shorts, LostArk, STT/TTS work, reliability issues, routing note, trigger note)
+
+- A pointer to it in `recall/README.md` under **Quick pointers**.
+
+You can start a new session now and just open:
+`recall/2026-03-04-summary.md`
+assistant: Done — recall is updated for handoff.
+
+I added:
+
+- `recall/2026-03-04-summary.md`
+(short, current summary of Shorts, LostArk, STT/TTS work, reliability issues, routing note, trigger note)
+
+- A pointer to it in `recall/README.md` under **Quick pointers**.
+
+You can start a new session now and just open:
+`recall/2026-03-04-summary.md`

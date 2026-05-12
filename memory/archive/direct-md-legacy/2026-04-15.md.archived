@@ -1,0 +1,3 @@
+## Codes ran today
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tune updated the STT profile after benchmarking current modes; `quality_small` narrowly beat `fast_tiny` on the latest sample (4396 ms vs 4397 ms, with `fast_small` at 5589 ms), so the active profile was switched to accuracy-first small/beam-5.
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tune updated the STT profile after benchmarking current modes; `fast_tiny` became the fastest valid profile on the latest sample (5351 ms vs `quality_small` at 5673 ms and `fast_small` at 6226 ms), so the active profile was refreshed.

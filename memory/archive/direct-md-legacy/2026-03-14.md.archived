@@ -1,0 +1,204 @@
+# 2026-03-14
+
+## Executive summary
+- Ran scheduled STT auto-tune maintenance (`scripts/autotune_stt.sh`).
+- Profile remained unchanged (`fast_tiny` stayed best); no corrective action needed.
+
+## Detailed summary
+- Cron maintenance task executed at ~04:28 EDT.
+- Latest auto-tune log entry: `unchanged best=fast_tiny ms=4472`.
+- No repeated failures detected.
+
+## Codes ran today
+
+### STT auto-tune maintenance (cron)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+Purpose: run periodic STT profile benchmark/selection and persist best profile.
+Result: profile unchanged; no memory append required for profile change.
+
+### Verification / diagnostics
+```bash
+date +%F && ls -1 memory | tail -n 5
+set -e
+ls -l --time-style=long-iso stt-autotune.log 2>/dev/null || true
+find . -maxdepth 3 -type f -mmin -5 | sed 's#^./##' | sort
+sed -n '1,220p' scripts/autotune_stt.sh
+tail -n 5 memory/stt-autotune.log
+ls memory/2026-03-14.md && sed -n '1,200p' memory/2026-03-14.md
+```
+Purpose: confirm run status, detect profile change criteria, and validate logging state.
+
+## Trigger snippets
+- "[cron:f88fdeb1-a5c0-43a1-aa60-bd5490c78666 STT auto-tune monitor] Run continuous STT optimization..."
+
+## Healthcheck snapshots
+- 2026-03-14 09:00:14 EDT | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 38ms · auth token · AsusA17 (172.17.249. │ | Summary: 1 critical · 2 warn · 1 info | │ Update │ available · pnpm · npm update 2026.3.13 │ | │ Signal │ ON │ OK │ configured · accounts 2/2 │
+- 2026-03-14 09:00:29 EDT | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 21ms · auth token · AsusA17 (172.17.249. │ | Summary: 1 critical · 2 warn · 1 info | │ Update │ available · pnpm · npm update 2026.3.13 │ | │ Signal │ ON │ OK │ configured · accounts 2/2 │
+
+## Self-improvement skill activation — 2026-03-14 09:55 EDT
+- User asked to use the local `self-improvement` skill during this session and log learnings, failures, and feature requests as work progresses.
+- Confirmed the repo already has `.learnings/LEARNINGS.md`, `.learnings/ERRORS.md`, `.learnings/FEATURE_REQUESTS.md`, and the local skill under `.agents/skills/self-improvement/`.
+
+### Codes ran today
+```bash
+rg --files -g 'BOOTSTRAP.md' -g 'SOUL.md' -g 'USER.md' -g 'MEMORY.md' -g 'memory/2026-03-14.md' -g 'memory/2026-03-13.md'
+date '+%F %T %Z'
+sed -n '1,220p' recall/BOOTSTRAP.md
+sed -n '1,220p' SOUL.md
+sed -n '1,220p' USER.md
+sed -n '1,220p' MEMORY.md
+sed -n '1,220p' memory/2026-03-14.md
+sed -n '1,220p' memory/2026-03-13.md
+rg --files .learnings .agents/skills/self-improvement
+sed -n '1,220p' .agents/skills/self-improvement/SKILL.md
+for f in .learnings/LEARNINGS.md .learnings/ERRORS.md .learnings/FEATURE_REQUESTS.md; do [ -f "$f" ] && sed -n '1,120p' "$f"; done
+tail -n 40 memory/2026-03-14.md
+```
+Purpose: load workspace/session context, confirm available skill files, inspect current `.learnings` state, and prepare a repo-specific self-improvement workflow summary.
+
+## Trigger snippets
+- "what skills are available in this project?"
+- "Use the self-improvement skill during this session. As you work, log:
+  - reusable learnings to .learnings/LEARNINGS.md
+  - recurring failures to .learnings/ERRORS.md
+  - future enhancements to .learnings/FEATURE_REQUESTS.md
+
+If you notice a repeated workflow that should become reusable, promote it into the local self-improvement skill.
+First, summarize how you will apply that workflow in this repo."
+
+## Backup maintenance workflow inspection — 2026-03-14 10:10 EDT
+- Reviewed recurring backup-related scripts and memory notes to identify one maintenance workflow that should be standardized before any code changes.
+- Found a concrete contract mismatch: auto-backup writes `.tar.gz`, while weekly verification only searches for `*.tgz`, and neither script owns the required daily-memory append contract from `USER.md`.
+
+### Codes ran today
+```bash
+rg -n "autotune|healthcheck|backup|memory append|Executive summary|Codes ran today|Healthcheck snapshots|cron" memory scripts hooks projects -g '!node_modules'
+rg --files scripts | sort
+ls -R .learnings .agents/skills/self-improvement | sed -n '1,220p'
+sed -n '1,220p' scripts/autotune_stt.sh
+sed -n '1,220p' scripts/daily_healthcheck.sh
+sed -n '1,220p' scripts/verify_backups.sh
+sed -n '1,220p' scripts/nightly_improvement_directive.sh
+sed -n '1,220p' scripts/openclaw_backup_to_d.sh
+rg -n "verify_backups|openclaw_backup_to_d|backup.*memory|/mnt/d/openclaw-backups|Weekly backup verification|auto-backup" memory USER.md scripts -g '!node_modules'
+sed -n '150,240p' memory/2026-02-24.md
+sed -n '90,170p' memory/2026-03-13.md
+sed -n '20,50p' memory/2026-03-06.md
+nl -ba USER.md | sed -n '20,36p'
+nl -ba scripts/openclaw_backup_to_d.sh | sed -n '1,80p'
+nl -ba scripts/verify_backups.sh | sed -n '1,80p'
+nl -ba memory/2026-02-24.md | sed -n '156,205p'
+nl -ba memory/2026-03-13.md | sed -n '89,102p'
+date -Iseconds
+```
+Purpose: inspect recurring maintenance workflows, compare backup creation/verification/logging behavior, and gather exact references for a standardization proposal.
+
+## Trigger snippets
+- "Inspect this workspace and identify one repeated maintenance workflow that should be standardized. Propose the exact entries you would add to the .learnings files before making any code changes."
+
+## Backup workflow standardization — 2026-03-14 10:20 EDT
+- Executive summary: Standardized the recurring backup workflow behind one shared script, kept the old script entrypoints as wrappers, and promoted the contract into the local self-improvement skill.
+- Detailed summary: Added `scripts/backup_maintenance.sh` to unify backup create/copy/verify/log behavior, fixed verification to detect both `.tgz` and `.tar.gz`, documented the workflow in `.agents/skills/self-improvement/references/backup-maintenance.md`, and resolved the related `.learnings` entries after validation.
+
+### Codes ran today
+```bash
+rg -n "backup|maintenance.backup_contract|standardized_backup_maintenance_workflow|backup_verification_contract" .learnings
+date -Iseconds
+bash -n scripts/backup_maintenance.sh
+bash -n scripts/openclaw_backup_to_d.sh
+bash -n scripts/verify_backups.sh
+chmod +x scripts/backup_maintenance.sh scripts/openclaw_backup_to_d.sh scripts/verify_backups.sh
+
+tmpdir=$(mktemp -d /tmp/backup-maint.XXXXXX)
+mkdir -p "$tmpdir/config/sub" "$tmpdir/workspace/proj"
+printf 'config\n' > "$tmpdir/config/sub/settings.txt"
+printf 'workspace\n' > "$tmpdir/workspace/proj/readme.txt"
+BACKUP_DIR="$tmpdir/dst" TMP_BASE="$tmpdir/tmp" CONFIG_SOURCE="$tmpdir/config" WORKSPACE_SOURCE="$tmpdir/workspace" LOG_TO_MEMORY=0 ./scripts/backup_maintenance.sh create
+BACKUP_DIR="$tmpdir/dst" LOG_TO_MEMORY=0 ./scripts/backup_maintenance.sh verify
+find "$tmpdir/dst" -maxdepth 1 -type f -printf '%f\n' | sort
+
+LOG_TO_MEMORY=0 ./scripts/verify_backups.sh
+date -Iseconds
+```
+Purpose: append the proposed self-improvement entries, implement the shared backup-maintenance workflow, validate it with a sandbox-safe dry run, and confirm the live verifier sees the current `.tar.gz` archives in `/mnt/d/openclaw-backups`.
+
+## Trigger snippets
+- "yes sounds great, do it"
+
+## OpenClaw usage snapshot lookup — 2026-03-14 10:40 EDT
+- Executive summary: Queried the live OpenClaw usage snapshot for the `openai-codex` provider after a sandboxed fetch failed; current status shows `5h` window at `1%` used and `Week` window at `98%` used.
+- Detailed summary: Loaded required workspace/session context, confirmed `openclaw status --usage` is the correct command, retried the query with elevated network access, and translated the returned reset timestamps into local EDT.
+
+### Codes ran today
+```bash
+pwd
+rg --files -g 'BOOTSTRAP.md' -g 'SOUL.md' -g 'USER.md' -g 'MEMORY.md' -g 'memory/2026-03-14.md' -g 'memory/2026-03-13.md'
+date '+%Y-%m-%d %H:%M:%S %Z'
+sed -n '1,220p' recall/BOOTSTRAP.md
+sed -n '1,220p' SOUL.md
+sed -n '1,220p' USER.md
+sed -n '1,220p' memory/2026-03-14.md
+sed -n '1,220p' memory/2026-03-13.md
+sed -n '1,260p' MEMORY.md
+sed -n '1,220p' recall/README.md
+sed -n '1,220p' TODOS.md
+rg -n "usage limit|usage|quota|rate limit|limits|cap" . -g '!node_modules' -g '!dist' -g '!build'
+rg -n "OpenClaw usage screen|openclaw usage|usage screen|openai-codex provider|provider.*usage|usage.*provider" memory recall . -g '!node_modules'
+openclaw --help
+openclaw status --help
+sed -n '1,120p' memory/2026-02-23.md
+openclaw status --usage
+openclaw status --usage --json
+date -d @1773515810 '+%Y-%m-%d %H:%M:%S %Z'
+date -d @1773731183 '+%Y-%m-%d %H:%M:%S %Z'
+date -d @1773499206 '+%Y-%m-%d %H:%M:%S %Z'
+tail -n 80 memory/2026-03-14.md
+date '+%Y-%m-%d %H:%M %Z'
+```
+Purpose: locate the correct local usage command, capture the live provider snapshot, and convert the quota reset times into readable local timestamps.
+
+## Trigger snippets
+- "what's my usage limit at right now"
+
+## Recall anchors sync
+
+Executive summary: Synced stable recall anchors and advanced the anchors sync state.
+
+Detailed summary: Added new backup-script pointer anchors to `recall/README.md` without duplicating existing bullets, and updated `recall/.anchors-sync.json` to `2026-03-14T20:16:00Z`.
+
+Codes ran today:
+
+### Recall anchor scan + update
+```bash
+python3 - <<'PY'
+# inspected recall state/README, scanned recent sandbox memory + workspace stable pointers,
+# appended new non-duplicate bullets under '## Context anchors (auto)',
+# updated recall/.anchors-sync.json, and logged this run.
+PY
+```
+
+Trigger snippet: "[cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5 Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+
+## Recall anchors sync — follow-up
+
+Executive summary: Re-ran recall anchor sync, confirmed no new stable anchors beyond the backup-script pointers already present, and advanced the sync state.
+
+Detailed summary: Read `recall/.anchors-sync.json`, scanned recent sandbox memory plus stable workspace pointer paths, left `recall/README.md` unchanged because no new non-duplicate bullets were found since the prior run, and updated `recall/.anchors-sync.json` to `2026-03-15T02:16:00Z`.
+
+Codes ran today:
+
+### Recall anchor scan + state update
+```bash
+python3 - <<'PY'
+# loaded recall/.anchors-sync.json
+# scanned ~/.openclaw/sandboxes/agent-main-f331f052/memory/*.md after lastRunIso
+# scanned stable workspace pointers under recall/, hooks/, projects/, scripts/, TODOS.md
+# skipped duplicate bullets already present under '## Context anchors (auto)'
+# wrote recall/.anchors-sync.json with lastRunIso=2026-03-15T02:16:00Z
+PY
+```
+Purpose: keep recall pointer anchors current without duplicating existing entries or leaking secrets.
+
+Trigger snippet: "[cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5 Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."

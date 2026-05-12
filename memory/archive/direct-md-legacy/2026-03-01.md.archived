@@ -1,0 +1,35 @@
+# 2026-03-01 Daily Notes
+
+## Executive Summary
+- Troubleshot LostArk bot not responding after overnight rename script partial failure.
+- Manually redeployed commands, restarted service, and set done flag to resolve.
+- Bot now running with updated code (new command names like /raids).
+
+## Detailed Summary
+- User reported bot not working (likely /raids not responding).
+- Diagnosed: Rename script updated files but failed to deploy/restart due to transient \"Failed to connect to bus\" error.
+- Manually ran deploy-commands.js (succeeded), restarted lostark-bot.service, confirmed new uptime and login.
+- Set one-time done flag to prevent future cron runs.
+
+## Codes Ran Today
+### LostArk Bot Fix
+- Command: cd /home/tori/.openclaw/workspace/discord-lostark-bot && node src/deploy-commands.js
+  - Purpose: Redeploy updated slash commands.
+  - Outcome: Success (Deployed 9 commands to guild 742214653404250132).
+- Command: systemctl --user restart lostark-bot.service
+  - Purpose: Reload bot with new code.
+  - Outcome: Success (new PID 19084, logged in as mark#7898).
+- Command: systemctl --user status lostark-bot.service --no-pager
+  - Purpose: Verify status post-restart.
+  - Outcome: Active since 09:05:43 EST.
+- Command: date > /home/tori/.openclaw/workspace/.state/lostark_raid_rename_done.flag
+  - Purpose: Mark one-time rename as complete.
+  - Outcome: Flag created.
+
+## Healthcheck snapshots
+- 2026-03-01 09:01:00 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 22ms · auth token · AsusA17 (172.17. │ | Summary: 1 critical · 1 warn · 1 info | │ Update │ pnpm · npm latest 2026.2.26 │ | │ Signal │ ON │ OK │ configured │
+
+### STT Auto-tune Monitor
+- Command: /home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+  - Purpose: Benchmark recent inbound audio sample and update .stt_profile.env to the fastest valid STT settings.
+  - Outcome: Profile updated (quality_small ~4770ms → fast_tiny ~2927ms on sample afaf9955-7c40-4649-885e-8b8ed545c845.m4a).

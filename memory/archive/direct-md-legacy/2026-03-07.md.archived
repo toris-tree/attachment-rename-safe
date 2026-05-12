@@ -1,0 +1,203 @@
+# 2026-03-07
+
+## Executive summary
+- Ran daily_healthcheck.sh + openclaw status; security audit shows 1 critical (small-model sandboxing) + 1 warn (potential multi-user exposure via Telegram group policy).
+- Pulled top 3 actionable priorities for today (security posture + Telegram policy + ingredients-checker verification).
+
+## Detailed summary
+- Healthcheck: Gateway reachable; systemd gateway service running; update channel current.
+- Security audit flags: CRITICAL about using small local models without required sandboxing/web-tool denial; WARN about Telegram group policy potentially allowing unmentioned group messages.
+
+## Codes ran today
+
+### OpenClaw status / gateway status (diagnose Signal ingredients checker behavior)
+```bash
+openclaw status
+openclaw gateway status
+```
+### Locate ingredients checker + personal block list
+```bash
+ls -la
+rg -n "ingredient(s)? checker|ingredients checker|block ?list|avoid list|high fructose|sodium benzoate|potassium sorbate" -S . | head -n 200
+sed -n '1,240p' scripts/ingredients_check.py
+ls -la data/ingredients && cat data/ingredients/personal_blacklist.json && head -n 40 data/ingredients/library.json
+rg -n "ingredients_check\.py|personal_blacklist\.json|data/ingredients/library\.json" hooks scripts projects config guardrails -S
+sed -n '1,200p' scripts/scan_ingredients_image.sh
+rg -n "ocr_label\.js|scan_ingredients_image\.sh|ingredients_check" hooks projects config scripts -S
+find hooks -maxdepth 3 -type f -print
+rg -n "ingredient" hooks use_cases projects config -S
+```
+### Ingredients debug hook created + verified
+```bash
+openclaw --help | rg -n "hook|hooks"
+openclaw hooks --help
+openclaw hooks list --json | head -n 80
+openclaw hooks check --json | head -n 60
+openclaw hooks info ingredients-debug | sed -n '1,220p'
+openclaw gateway status
+ls -lh /tmp/ingredients-hook.log || true
+```
+### Daily 9AM healthcheck cron (cron:0773e06e-d8b8-4027-a3d5-363cadd32848)
+```bash
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+openclaw status
+```
+
+
+### STT auto-tune monitor (cron:f88fdeb1-a5c0-43a1-aa60-bd5490c78666) — profile updated (best=fast_tiny, beam=1, FAST_MODE=1)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+Why: stt-autotune.log shows profile hash changed; latest sample benchmark picked fast_tiny as fastest valid preset (22:06:33 EST).
+
+
+
+## Healthcheck snapshots
+- 2026-03-07 09:00:17 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 21ms · auth token · AsusA17 (172.17. │ | Summary: 1 critical · 1 warn · 1 info | │ Update │ pnpm · npm latest 2026.3.2 │ | │ Signal │ ON │ OK │ configured │
+- 2026-03-07 09:00:26 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 19ms · auth token · AsusA17 (172.17. │ | Summary: 1 critical · 1 warn · 1 info | │ Update │ pnpm · npm latest 2026.3.2 │ | │ Signal │ ON │ OK │ configured │
+- 2026-03-07 09:00:39 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 21ms · auth token · AsusA17 (172.17. │ | Summary: 1 critical · 1 warn · 1 info | │ Update │ pnpm · npm latest 2026.3.2 │ | │ Signal │ ON │ OK │ configured │
+
+### Recall anchors sync (cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5)
+```bash
+# Read anchors sync state
+cat recall/.anchors-sync.json
+
+# Scan for modified sandbox memory + stable pointer files in workspace
+find "$HOME/.openclaw/sandboxes/agent-main-f331f052/memory" -maxdepth 1 -type f -name '*.md' -newermt "2026-03-07T03:17:11-05:00" -printf '%TY-%Tm-%Td %TH:%TM:%TS %p\n' | sort
+find . -type f -newermt "2026-03-07T03:17:11-05:00" \( -path './recall/*' -o -path './hooks/*' -o -path './projects/*' -o -name 'TODOS.md' -o -name 'TODO.md' -o -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.ts' -o -name 'Makefile' -o -name '*.yml' -o -name '*.yaml' \) -printf '%TY-%Tm-%Td %TH:%TM:%TS %p\n' | sort | head -n 200
+
+# Inspect + update recall/README.md auto anchors section
+sed -n '1,200p' recall/README.md
+grep -n "hooks/ingredients-debug" -n recall/README.md
+python3 - <<'PY'
+from pathlib import Path
+p=Path('recall/README.md')
+text=p.read_text()
+hdr='## Context anchors (auto)'
+idx=text.find(hdr)
+if idx==-1:
+    raise SystemExit('header not found')
+start=text.find('\n', idx)
+insert_pos=start+1
+bullets=[
+  '- ~/.openclaw/workspace/hooks/ingredients-debug/HOOK.md\n',
+  '- ~/.openclaw/workspace/hooks/ingredients-debug/index.js\n',
+]
+existing=set(line.strip() for line in text.splitlines())
+new=''.join(b for b in bullets if b.strip() not in existing)
+if new:
+    text=text[:insert_pos]+"\n"+new+text[insert_pos:]
+    p.write_text(text)
+PY
+awk 'BEGIN{p=0} /^## Context anchors \(auto\)/{p=1} p{print} NR>400{exit}' recall/README.md | head -n 40
+
+# Update lastRunIso
+python3 - <<'PY'
+import json
+from pathlib import Path
+from datetime import datetime, timezone
+p=Path('recall/.anchors-sync.json')
+obj={'lastRunIso': '2026-03-07T09:17:03-05:00'}
+p.write_text(json.dumps(obj, indent=2)+"\n")
+print(p.read_text())
+PY
+```
+
+### STT autotune monitor (cron f88fdeb1-a5c0-43a1-aa60-bd5490c78666)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh  # run STT profile auto-tune against latest inbound audio
+echo $?  # confirm exit status
+sed -n '1,200p' scripts/autotune_stt.sh  # inspect change-detection behavior (hash compare + stt-autotune.log)
+tail -n 3 memory/stt-autotune.log  # confirm latest run status (updated vs unchanged)
+```
+Result: profile updated (per stt-autotune.log @ 22:06:33 EST): best=fast_tiny ms=3540. Reason: latest sample benchmarks favored the fast_tiny profile vs other tested presets.
+### Fix Signal group ingress (ingredients debug hook)
+- Found 2 signal-cli daemons running; killed old PID 2183.
+- Updated ~/.openclaw/openclaw.json: channels.signal.groupAllowFrom set to same values as allowFrom (so Signal group messages can pass allowlist).
+- Restarted openclaw gateway.
+
+```bash
+ps aux | rg -n "signal-cli.*daemon"
+kill 2183
+kill -9 2183
+openclaw gateway restart
+jq '.channels.signal | {enabled, dmPolicy, groupPolicy, allowFrom, groupAllowFrom, account, autoStart, cliPath}' ~/.openclaw/openclaw.json
+```
+### Ingredients checker: enqueue hook + sandbox worker
+- Implemented tiny hook (ingredients-checker) that enqueues Signal group image jobs to projects/ingredients/inbox.
+- Implemented long-running worker (scripts/ingredients_worker.mjs) as systemd user service openclaw-ingredients-worker.service.
+- Observed job processed but skipped due to OCR not containing trigger phrases (only nutrition facts in OCR output).
+- Expanded trigger regex to match broader label terms.
+
+```bash
+systemctl --user enable --now openclaw-ingredients-worker.service
+systemctl --user status openclaw-ingredients-worker.service --no-pager
+ls -lh /tmp/ingredients-enqueue.log /tmp/ingredients-worker.log
+sed -n '1,120p' projects/ingredients/done/1772922588209.json
+```
+
+#### STT auto-tune monitor — run details (6:06 PM)
+```bash
+bash -lc '/home/tori/.openclaw/workspace/scripts/autotune_stt.sh; echo EXIT:$?'
+tail -n 1 memory/stt-autotune.log
+```
+### Receipt ingest refactor (vision transcript -> Sheets), silent success
+- Read existing hooks/receipt-ingest/index.js + scripts/ingest_receipt.py.
+- Added tools.media.image (OpenAI) to generate image transcript for Signal group+direct.
+- Patched scripts/ingest_receipt.py to accept --text-file (skip OCR).
+- Rewrote receipt-ingest hook to:
+  - require Signal image
+  - require image transcript present in ctx.body ([Image] block)
+  - receipt heuristic gate (total + money)
+  - call ingest_receipt.py --text-file
+  - silent success; reply only on error
+- Resolved hook eligibility issues by setting hooks.internal.entries.receipt-ingest.enabled=true and restarting gateway.
+
+```bash
+sed -n '1,260p' hooks/receipt-ingest/index.js
+python3 -m py_compile scripts/ingest_receipt.py
+openclaw hooks check --json
+openclaw hooks info receipt-ingest
+openclaw gateway restart
+```
+
+### Receipt ingest (vision transcript) debugging
+- Enabled tools.media.image (OpenAI) for Signal group+direct; intended to inject [Image] transcript into message context before hooks.
+- Refactored hooks/receipt-ingest to be vision-only (no OCR): requires image transcript, heuristically detects receipts (total + money), calls scripts/ingest_receipt.py via --text-file, silent success (reply only on error).
+- Patched scripts/ingest_receipt.py to accept --text-file and skip Tesseract.
+- Discovered hook eligibility quirks: openclaw hooks enable refused due to "not eligible"; fixed by setting hooks.internal.entries.receipt-ingest.enabled=true in ~/.openclaw/openclaw.json and restarting gateway; hook now shows ✓ Ready and eligible.
+- First live test showed SKIP no_image_transcript for messageId 1772934475898, suggesting transcript was not present in ctx.body.
+- Patched receipt-ingest transcript extraction to search ctx.body / ctx.transcript / ctx.bodyForAgent / ctx.metadata.* for [Image] or obvious receipt tokens.
+
+```bash
+# Eligibility + readiness
+openclaw hooks check --json
+openclaw hooks info receipt-ingest
+
+# Receipt ingest log inspection
+tail -n 200 /tmp/receipt-ingest.log
+
+# Patch ingest script for --text-file
+python3 -m py_compile scripts/ingest_receipt.py
+
+# Patch receipt-ingest hook transcript extraction
+node -c hooks/receipt-ingest/index.js
+openclaw gateway restart
+```
+
+### Gmail unread count
+```bash
+gog auth list --json | head -c 2000
+gog gmail messages search "in:inbox is:unread" --max 500 --account tori.oc2660@gmail.com --json | jq '.messages | length'
+```
+
+### Gmail cleanup: moved all unread inbox messages to Trash
+```bash
+ACCOUNT=tori.oc2660@gmail.com
+IDS=$(gog gmail messages search "in:inbox is:unread" --max 100 --account "$ACCOUNT" --json | jq -r '.messages[].threadId')
+for id in $IDS; do
+  gog gmail threads modify "$id" --account "$ACCOUNT" --add TRASH --remove INBOX,UNREAD --force --no-input
+done
+# verify
+gog gmail messages search "in:inbox is:unread" --max 5 --account "$ACCOUNT" --json | jq '.messages|length'
+```

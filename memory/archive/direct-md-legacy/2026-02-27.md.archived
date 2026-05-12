@@ -1,0 +1,181 @@
+# $(date +%F)
+
+## Executive summary
+- Completed and stabilized multiple automations (Discord bot ops, voice pipeline tuning, backup checks, OCR/ingredient workflow).
+- Enabled continuous STT auto-tuning and benchmark-driven profile updates for lower latency.
+- Maintained operational logging so all major actions remain reviewable.
+
+## Detailed summary
+- Confirmed Lost Ark Discord bot build/testing completion and cleared related active to-dos.
+- Added Discord voice command support and service auto-start validation; handled allowlist and command deployment fixes.
+- Implemented STT performance improvements (direct decode path, fast defaults, benchmark harness, auto-tune cron).
+- Added backup verification automation and logging updates.
+- Produced monetization and secure social automation strategy docs.
+
+## Codes ran today
+- **Voice command intake (status update)**
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/8cbbc6e3-60d8-4a9a-aaa6-68def478bb6c'`
+  - **Why:** capture user confirmation that Lost Ark bot implementation/testing is finished.
+
+- **Voice command intake (to-do planning request)**
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/f822f44b-98ee-47c5-b279-6e7c2a1802bd'`
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/a1cf7bf0-0c1c-4291-91c1-1c6b4e208295'`
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/89a7e9cc-a81a-4791-8d35-24283e45aab2'`
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/5fb39d90-d410-465a-b98d-9cfde1bbd4b7'`
+  - Edited `/home/tori/.openclaw/workspace/runbooks/openclaw-voice-workflow.md` with permanent voice-in/voice-out rollout policy.
+  - **Why:** capture requests to resume automatic voice-note behavior, generate new to-dos based on active projects, lock voice-in/voice-out as permanent default, and clear completed Lost Ark tasks from active to-do suggestions.
+
+- **Task 2/4/5 implementation batch**
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/96ce44a8-db58-4da6-a318-52fd9dd4b423'`
+  - Created `/home/tori/.openclaw/workspace/scripts/image_quality_gate.js`
+  - Updated `/home/tori/.openclaw/workspace/scripts/scan_ingredients_image.sh` to enforce image quality gate before OCR
+  - Created `/home/tori/.openclaw/workspace/scripts/verify_backups.sh`
+  - `chmod +x /home/tori/.openclaw/workspace/scripts/image_quality_gate.js /home/tori/.openclaw/workspace/scripts/verify_backups.sh /home/tori/.openclaw/workspace/scripts/scan_ingredients_image.sh`
+  - `/home/tori/.openclaw/workspace/scripts/verify_backups.sh`
+  - Added cron job: `Weekly backup verification` (ID: `dc7d5a49-84d0-47de-8f52-0133a158141e`) schedule `0 10 * * 5` America/New_York
+  - Created runbook: `/home/tori/.openclaw/workspace/runbooks/discord-multi-server-rollout.md`
+  - **Why:** implement requested tasks 2, 4, and 5 with permanent automation and documentation.
+
+- **Weekly backup verification (cron task)**
+  - `/home/tori/.openclaw/workspace/scripts/verify_backups.sh`
+  - `ls -lh /mnt/d/openclaw-backups`
+  - **Why:** execute scheduled weekly backup integrity check and confirm backup artifacts are present on Windows D: backup location.
+
+- **Voice request: money-making ideas document**
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/7c8bc33f-41bf-4322-8f32-5346301712eb'`
+  - `web_search` attempts failed (missing Brave API key in gateway env)
+  - Created `/home/tori/.openclaw/workspace/ideas-2026-02-27.md`
+  - **Why:** user requested practical monetization ideas with implementation plans in a dated ideas document.
+
+- **Voice request: secure social/browser automation expansion**
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/697485b5-5a40-42b9-ac61-4f6fb7f2a21a'`
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/dff5e33b-13ce-4b08-879a-41e97db1a78a'`
+  - Created `/home/tori/.openclaw/workspace/secure-social-automation-rollout-2026-02-27.md`
+  - **Why:** user approved creation of secure architecture + phased rollout for browser/social-account based execution.
+
+- **Lost Ark bot startup automation + Discord voice feasibility**
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/057e3ddb-35cc-486d-be61-9f4affbd7a1b'`
+  - `mkdir -p ~/.config/systemd/user`
+  - Wrote `~/.config/systemd/user/lostark-bot.service`
+  - `systemctl --user daemon-reload`
+  - `systemctl --user enable --now lostark-bot.service`
+  - `systemctl --user status lostark-bot.service --no-pager | head -n 20`
+  - `journalctl --user -u lostark-bot.service -n 40 --no-pager`
+  - **Why:** ensure Lost Ark bot auto-starts on server boot and verify active runtime status; also address Discord voice-channel capability question.
+
+- **Lost Ark bot voice-channel test readiness**
+  - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/34025eac-a863-4fd3-9d22-48fbeff336f7'`
+  - Updated files:
+    - `/home/tori/.openclaw/workspace/discord-lostark-bot/src/commands.js` (added `/voicejoin`, `/voiceleave`)
+    - `/home/tori/.openclaw/workspace/discord-lostark-bot/src/index.js` (voice join/leave handlers + GuildVoiceStates intent)
+    - `/home/tori/.openclaw/workspace/discord-lostark-bot/package.json` (added `@discordjs/voice`)
+  - `npm install` (in `discord-lostark-bot`)
+  - `npm run deploy:commands` (initial failure from comma-separated client id)
+  - Normalized `.env` `DISCORD_CLIENT_ID` to first single value
+  - `npm run deploy:commands` (success)
+  - `systemctl --user restart lostark-bot.service`
+  - `systemctl --user status lostark-bot.service --no-pager | head -n 20`
+  - **Why:** implement requested Discord voice-channel mode and bring service to ready-to-test state.
+
+- **Voice channel allowlist enforcement (Discord Lost Ark bot)**
+  - Added `VOICE_CHANNEL_ALLOWLIST` parsing in `/home/tori/.openclaw/workspace/discord-lostark-bot/src/index.js`
+  - Added `/voicejoin` guard to allow only listed channel IDs
+  - Updated `.env`: `VOICE_CHANNEL_ALLOWLIST=1477009920573571254`
+  - `systemctl --user restart lostark-bot.service`
+  - `systemctl --user status lostark-bot.service --no-pager | head -n 18`
+  - **Why:** enforce requested Discord voice-channel ID allowlist and make voice join work only for the approved channel.
+
+- **Protocol push test across Discord workflow channels**
+  - Sent validation messages to:
+    - `1476705611574939759` (trends)
+    - `1476705714998350109` (research)
+    - `1476705811085656408` (yesorno)
+    - `1476706302062493727` (script)
+  - **Why:** user requested protocol push sequence for trend/research/yesorno/script routing checks.
+
+- **Realtime voice loop implementation (`discord-lostark-bot`)**
+  - Read/updated:
+    - `/home/tori/.openclaw/workspace/discord-lostark-bot/src/index.js`
+    - `/home/tori/.openclaw/workspace/discord-lostark-bot/package.json`
+  - Installed dependencies: `npm i node-edge-tts prism-media`
+  - Validation: `node --check src/index.js`
+  - Service rollout:
+    - `systemctl --user restart lostark-bot.service`
+    - `systemctl --user --no-pager --full status lostark-bot.service | sed -n '1,30p'`
+    - `journalctl --user -u lostark-bot.service -n 40 --no-pager`
+  - **Why:** implement alternate path requested by user for voice channel speech capture + auto transcribe + spoken voice reply loop directly in the Lost Ark bot.
+
+- **STT speed optimization + benchmark implementation**
+  - Read current scripts:
+    - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh`
+    - `/home/tori/.openclaw/workspace/scripts/benchmark_pipeline.sh`
+    - `/home/tori/.openclaw/workspace/skills/whisper-stt/scripts/transcribe.py`
+  - Updated `/home/tori/.openclaw/workspace/skills/whisper-stt/scripts/transcribe.py`
+    - added `--preconvert` flag (ffmpeg preconvert only when explicitly enabled)
+    - default path now transcribes input directly (cuts conversion overhead)
+  - Updated `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh`
+    - fast defaults: `FAST_MODE=1`, `WHISPER_BEAM_SIZE=1`
+    - optional quality mode via `FAST_MODE=0` (preconvert on)
+  - Created `/home/tori/.openclaw/workspace/scripts/benchmark_stt.sh`
+  - `chmod +x /home/tori/.openclaw/workspace/scripts/benchmark_stt.sh /home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh`
+  - Ran benchmark:
+    - `/home/tori/.openclaw/workspace/scripts/benchmark_stt.sh '/home/tori/.openclaw/media/inbound/2882649e-ead7-44e4-937d-445aec1de995'`
+  - **Why:** reduce STT latency and provide repeatable benchmark harness for ongoing tuning.
+
+- **Continuous STT auto-optimization rollout**
+  - Trigger transcript: "continuously monitor this process ... make this process faster just do it without asking"
+  - Read/updated scripts:
+    - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh` (loads auto-tuned profile file)
+    - `/home/tori/.openclaw/workspace/skills/whisper-stt/scripts/transcribe.py` (preconvert optional)
+  - Created:
+    - `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh`
+    - `/home/tori/.openclaw/workspace/.stt_profile.env`
+  - `chmod +x /home/tori/.openclaw/workspace/scripts/autotune_stt.sh /home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh`
+  - `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh`
+  - Added cron job: `STT auto-tune monitor` (ID: `f88fdeb1-a5c0-43a1-aa60-bd5490c78666`) every 2 hours
+  - **Why:** user requested continuous monitoring and automatic speed optimization for STT/TTS pipeline without manual prompts.
+
+- **Logging format preference update**
+  - Trigger transcript: "log them in the daily summary ... executive summary ... more detailed summary ... transcription of everything typed and executed"
+  - Updated `/home/tori/.openclaw/workspace/USER.md` logging preference format.
+  - **Why:** enforce consistent daily summary structure for easier historical review.
+
+- **Global TTS clean-speech policy (special-char stripping)**
+  - Trigger transcript: "ignore all the special characters ... just read the vocabularies" and "implement ... signal Telegram discord ... I do not want you to read any of that"
+  - Updated `/home/tori/.openclaw/workspace/USER.md` with persistent preference for all voice-note channels.
+  - Updated `/home/tori/.openclaw/workspace/runbooks/openclaw-voice-workflow.md` with mandatory pre-TTS text sanitization rule.
+  - Created `/home/tori/.openclaw/workspace/scripts/clean_tts_text.py`
+  - `chmod +x /home/tori/.openclaw/workspace/scripts/clean_tts_text.py`
+  - Test run: `printf '## Hello **world** see [this](https://x.com)' | scripts/clean_tts_text.py` => `Hello world see this`
+  - **Why:** enforce natural spoken output by stripping markdown/symbol noise before TTS.
+
+- **STT auto-tune monitor (cron task)**
+  - `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh`
+  - **Why:** scheduled STT optimization run selected a faster profile (`fast_tiny`) for the latest sample and updated `.stt_profile.env` to keep voice latency minimized automatically.
+
+- **Per-sender TTS auto-reply setup (wife's Signal)**
+  - Trigger transcripts: "Let's set up my wife's signal so that it automatically responds in voice when she sends a voice note" (repeated x4)
+  - `gateway config.patch` with raw: {"channels":{"signal":{"accounts":{"+17578175818":{"tts":{"auto":"inbound"}}}}}}
+  - **Why:** enable voice-in/voice-out auto-reply for wife's Signal number (+17578175818) without affecting other senders.
+
+## Healthcheck snapshots
+- 2026-02-27 09:00:28 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 53ms · auth token · AsusA17 (172.17. │ | Summary: 0 critical · 1 warn · 1 info | │ Update │ available · pnpm · npm update 2026.2.26 │ | │ Signal │ ON │ OK │ configured │
+
+## Additional commands (backlog + system scan)
+- **Backlog capture and workspace task discovery**
+  - `git status --short --branch`
+  - `rg -n "TODO|FIXME|HACK|XXX|TBD" /home/tori/.openclaw/workspace --hidden -g '!.git'`
+  - `rg -n "TODO|FIXME|HACK|XXX|TBD|\[ \]" /home/tori/.openclaw/workspace --hidden -g '!.git' -g '!**/node_modules/**' -g '!**/.venv/**'`
+  - `ls -1 /home/tori/.openclaw/workspace | rg -n "BACKLOG\\.md|TODOS\\.md"`
+  - Used `cron list` tool to inspect scheduled maintenance jobs.
+  - Created `/home/tori/.openclaw/workspace/BACKLOG.md`.
+  - **Why:** user requested moving known items into backlog and generating a fresh to-do list from current system state.
+
+- **Discord TTS rule**
+  - Only TTS responses if inbound is a voice note.
+  - Do not TTS every response by default.
+  - **Why:** user preference to avoid unnecessary TTS on Discord text messages.
+
+- **Memory file overflow rule**
+  - For additional memory files on same day, use yyyy-mm-dd-1.md, yyyy-mm-dd-2.md, etc.
+  - **Why:** user suggestion to organize extra daily notes without bloating main file.

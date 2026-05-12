@@ -1,0 +1,314 @@
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync: scanned recent sandbox memory and workspace stable pointer paths, updated `recall/README.md`, and advanced `recall/.anchors-sync.json`.
+
+## Codes ran today
+```bash
+# Recall anchors sync: read context, scan modified memory/workspace paths, update recall anchors and state
+cd /home/tori/.openclaw/workspace
+mkdir -p memory recall
+cat SOUL.md USER.md >/dev/null
+[ -f MEMORY.md ] && cat MEMORY.md >/dev/null || true
+python3 - <<'PY'
+# Python script scanned ~/.openclaw/sandboxes/agent-main-f331f052/memory/*.md and workspace stable pointer paths,
+# wrote pointer-level bullets under "## Context anchors (auto)", and updated recall/.anchors-sync.json.
+PY
+
+# Verification and daily-memory logging
+sed -n '1,160p' recall/README.md
+cat recall/.anchors-sync.json
+cat >> "memory/$TODAY.md" <<'EOF_INNER'
+...
+EOF_INNER
+```
+
+## Summary of tasks today
+- Cleaned up the recall anchors sync output by removing a self-referential duplicate short-form `recall/README.md` anchor; retained the existing canonical pointer.
+
+## Codes ran today
+```bash
+# Remove duplicate/self-referential recall README anchor and refresh sync state timestamp
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY'
+from pathlib import Path
+from datetime import datetime, timezone
+import json
+readme=Path('recall/README.md')
+lines=readme.read_text().splitlines()
+lines=[ln for ln in lines if ln.strip()!='- `recall/README.md`']
+readme.write_text('\n'.join(lines).rstrip()+'\n')
+Path('recall/.anchors-sync.json').write_text(json.dumps({'lastRunIso': datetime.now(timezone.utc).isoformat().replace('+00:00','Z')}, indent=2)+'\n')
+PY
+sed -n '/## Context anchors (auto)/,$p' recall/README.md | tail -n 8
+cat recall/.anchors-sync.json
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-04-29 08:28 EDT. `autotune_stt.sh` completed successfully; `.stt_profile.env` was unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0 `). Latest STT log reported no valid STT result, so no profile switch was made. Consecutive failure count: 0.
+- Two memory/state append attempts failed because the logged command text contained heredoc delimiter collisions; reran with a delimiter not present in the logged text and completed the log safely.
+
+## Codes ran today
+- STT auto-tune scheduled run, quick profile/state verification, and script/log inspection to keep voice transcription latency optimized automatically.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+sha256sum .stt_profile.env
+tr '\n' ' ' < .stt_profile.env
+cat runtime/local/stt-autotune-cron-state.json
+tail -n 80 memory/stt-autotune.log
+sed -n '1,240p' scripts/autotune_stt.sh
+```
+
+- Failed memory/state append attempts: nested heredoc delimiter text inside the markdown command log caused Python unterminated-string SyntaxErrors before any intended state/memory update was written.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 - <<'[delimiter]'
+# intended to update runtime/local/stt-autotune-cron-state.json and append daily memory,
+# but logged markdown contained an inner standalone delimiter line
+[delimiter]
+```
+
+- Safe state timestamp repair and daily memory append using a unique outer delimiter and no inner delimiter collision.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 - <<'PYOUTER_UNIQUE_20260429_STT_C'
+# Updated runtime/local/stt-autotune-cron-state.json with current successful run metadata
+# and appended this daily memory note.
+# ...
+```
+
+
+## Summary of tasks today
+- Ran the 9AM daily assistant maintenance summary. `daily_healthcheck.sh` completed successfully. Current status is warnings-only: 0 critical, 4 warnings, 1 info; gateway reachable on local loopback; Signal OK/configured; OpenClaw update available to `2026.4.26`.
+- Reviewed today's memory and health/security output. Top actionable priorities: update OpenClaw, address recurring heredoc/logging fragility in scheduled maintenance scripts/notes, and review current OpenClaw security warnings (exec `security=full`, sandbox-off/shared contexts, Telegram allowlist entry).
+- One memory append attempt failed because the logged command text reused the active heredoc delimiter; this retry used a unique outer delimiter and completed the log safely.
+
+## Codes ran today
+```bash
+# Startup/continuity reads and healthcheck skill lookup. Initial documented skill path was stale, so actual nvm install path was used.
+sed -n '1,220p' /usr/lib/node_modules/openclaw/skills/healthcheck/SKILL.md
+ls -la /usr/lib/node_modules/openclaw/skills 2>/dev/null || true
+find /usr/lib/node_modules -path '*healthcheck*SKILL.md' -o -path '*healthcheck*' 2>/dev/null | head -20
+sed -n '1,240p' memory/2026-04-29.md
+sed -n '1,240p' memory/2026-04-28.md
+sed -n '1,240p' MEMORY.md
+sed -n '1,220p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/skills/healthcheck/SKILL.md
+sed -n '221,440p' /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/skills/healthcheck/SKILL.md
+
+# Model/status self-check required by healthcheck skill.
+session_status
+
+# Required daily healthcheck execution.
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh 2>&1 | tee /tmp/daily_healthcheck_20260429.out
+
+# Health/status/security inspection for morning summary.
+cat logs/healthcheck/latest.status 2>/dev/null || true
+cat logs/healthcheck/2026-04-29.log
+openclaw health --json 2>/dev/null | python3 -m json.tool | sed -n '1,260p' || true
+openclaw update status 2>/dev/null || true
+openclaw security audit --deep 2>&1 | sed -n '1,260p'
+
+# Failed first memory append: logged text reused the active heredoc delimiter and caused Python/shell parse errors before writing.
+python3 - <<'[failed delimiter omitted]'
+
+# Safe append of this 9AM maintenance note and verification.
+python3 - <<'OUTER_9AM_APPEND_SAFE_20260429_ZZ'
+tail -n 80 memory/2026-04-29.md
+```
+
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-04-29 10:16 EDT. Read lastRunIso `2026-04-29T08:17:05.233248Z`, scanned sandbox daily memory and workspace stable-pointer paths, found only already-anchored `projects/shorts-controller/audit.ndjson` changed since last run, deduplicated/normalized `recall/README.md` without adding new bullets, and updated `recall/.anchors-sync.json` to `2026-04-29T14:16:55.967854Z`.
+
+## Codes ran today
+- Recall sync continuity reads, state/README inspection, mandatory recent activity scan, README/state update, verification, and daily-memory logging.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+TODAY=$(date +%F)
+YEST=$(date -d yesterday +%F)
+for f in "memory/$TODAY.md" "memory/$YEST.md" MEMORY.md; do
+  if [ -f "$f" ]; then sed -n '1,220p' "$f"; fi
+done
+
+cat recall/.anchors-sync.json 2>/dev/null || true
+sed -n '1,260p' recall/README.md 2>/dev/null || true
+LAST=$(python3 -c 'import json,pathlib,datetime; p=pathlib.Path("recall/.anchors-sync.json"); print(json.loads(p.read_text()).get("lastRunIso") if p.exists() else (datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
+find /home/tori/.openclaw/sandboxes/agent-main-f331f052/memory -type f -name '*.md' -newermt "$LAST" -printf '%TY-%Tm-%Td %TH:%TM %p
+' 2>/dev/null | sort || true
+find /home/tori/.openclaw/workspace   \( -path '*/.git/*' -o -path '*/node_modules/*' -o -path '*/__pycache__/*' -o -path '*/.venv/*' \) -prune -o   -type f -newermt "$LAST"   \( -path '*/recall/*' -o -path '*/hooks/*' -o -path '*/projects/*' -o -name 'TODOS.md' -o -path '*/scripts/*' -o -path '*/automation/*' -o -name '*.sh' -o -name '*.py' \)   -printf '%TY-%Tm-%Td %TH:%M %p
+' | sort | sed -n '1,500p'
+
+python3 - <<'[script]'
+# Deduplicated pointer bullets under ## Context anchors (auto), preserved existing anchors,
+# and wrote recall/.anchors-sync.json with the current UTC timestamp.
+[script]
+git diff -- recall/README.md recall/.anchors-sync.json 2>/dev/null | sed -n '1,220p' || true
+cat recall/.anchors-sync.json
+awk '/^## Context anchors \(auto\)/{p=1} p{print}' recall/README.md | sed -n '1,90p'
+
+python3 - <<'[log-script]'
+# Appended this daily memory entry.
+[log-script]
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-04-29 12:28 EDT. `autotune_stt.sh` completed successfully; `.stt_profile.env` was unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0 `). Latest STT log reported no valid STT result, so no profile switch was made. Consecutive unusable STT auto-tune samples: 18.
+
+## Codes ran today
+- STT auto-tune scheduled run, profile-change check, recent log review, and cron-state update to keep voice transcription latency optimized automatically.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+tail -n 80 memory/stt-autotune.log
+cat runtime/local/stt-autotune-cron-state.json
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-04-29 16:16 EDT. Read lastRunIso `2026-04-29T14:16:55.967854Z`, scanned sandbox memory and stable-pointer workspace paths modified after that time, found no new non-duplicate context anchors, deduplicated/normalized `recall/README.md` without content changes, and updated `recall/.anchors-sync.json` to `2026-04-29T20:16:48.523881Z`.
+- First memory append attempt failed because the logged command text contained the active heredoc delimiter inside the log body; this retry used a unique delimiter and completed safely.
+
+## Codes ran today
+- Recall sync continuity reads per workspace startup rules.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+for f in memory/2026-04-29.md memory/2026-04-28.md MEMORY.md; do [ -f "$f" ] && { echo "--- $f"; sed -n '1,220p' "$f"; }; done
+```
+
+- Recall anchors sync state/README inspection and mandatory recent activity scan.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+cat recall/.anchors-sync.json 2>/dev/null || true
+sed -n '1,260p' recall/README.md 2>/dev/null || true
+LAST=$(python3 -c 'read recall/.anchors-sync.json lastRunIso, else now-7d')
+find /home/tori/.openclaw/sandboxes/agent-main-f331f052/memory -type f -name '*.md' -newermt "$LAST" -printf '%TY-%Tm-%Td %TH:%TM %p\n' 2>/dev/null | sort || true
+find /home/tori/.openclaw/workspace \
+  \( -path '*/.git/*' -o -path '*/node_modules/*' -o -path '*/__pycache__/*' -o -path '*/.venv/*' \) -prune -o \
+  -type f -newermt "$LAST" \
+  \( -path '*/recall/*' -o -path '*/hooks/*' -o -path '*/projects/*' -o -name 'TODOS.md' -o -path '*/scripts/*' -o -path '*/automation/*' -o -name '*.sh' -o -name '*.py' \) \
+  -printf '%TY-%Tm-%Td %TH:%M %p\n' | sort | sed -n '1,500p'
+```
+
+- Recall README normalization, sync state update, and verification.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY_SYNC_20260429_1616'
+# Deduplicated pointer bullets under ## Context anchors (auto), found no new anchors from the scan,
+# and wrote recall/.anchors-sync.json with the current UTC timestamp.
+PY_SYNC_20260429_1616
+git diff -- recall/README.md recall/.anchors-sync.json 2>/dev/null | sed -n '1,220p' || true
+cat recall/.anchors-sync.json
+awk '/^## Context anchors \(auto\)/{p=1} p{print}' recall/README.md | tail -n 12
+```
+
+- Failed first daily-memory append attempt: nested log content included the active heredoc delimiter, causing Python `SyntaxError: unterminated triple-quoted string literal` before any memory write.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+python3 - <<'[failed delimiter omitted]'
+# Intended to append this recall sync note, but logged text contained the active delimiter.
+[failed delimiter omitted]
+```
+
+- Safe daily-memory logging for this scheduled run.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+cat >> memory/2026-04-29.md <<'[unique delimiter]'
+# Appended this recall sync note to memory/2026-04-29.md.
+[unique delimiter]
+tail -n 90 memory/2026-04-29.md
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-04-29 16:28 EDT. `autotune_stt.sh` completed successfully; `.stt_profile.env` was unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0 `). Latest STT log reported no valid STT result, so no profile switch was made. Consecutive command failures: 0.
+- Corrected malformed memory append/repair attempts caused by heredoc delimiter and markdown-backtick expansion, then repaired this STT memory section safely.
+
+## Codes ran today
+- STT auto-tune scheduled run, profile-change check, recent log review, and cron-state update to keep voice transcription latency optimized automatically.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+tail -n 80 memory/stt-autotune.log
+python3 - <<'PY'
+# Updated runtime/local/stt-autotune-cron-state.json with last run metadata.
+PY
+```
+
+- Failed memory append: unquoted heredoc allowed markdown backticks to execute as shell command substitutions, corrupting inline code text in the memory note.
+```bash
+cat >> "memory/$TODAY.md" <<EOF_STT_LOG_20260429_1628_SAFE
+# intended STT memory note; failed because markdown backticks were expanded by the shell
+EOF_STT_LOG_20260429_1628_SAFE
+```
+
+- Failed repair attempts: one bad Path expression raised TypeError before modifying memory; one repair heredoc collided with logged delimiter text and raised SyntaxError before modifying memory.
+```bash
+python3 - <<'[failed repair delimiter omitted]'
+# intended memory repair; failed before writing
+[failed repair delimiter omitted]
+```
+
+- Safe repair of the malformed STT memory note.
+```bash
+python3 - <<'PY_UNIQUE_REPAIR_STT_20260429_AAA999'
+# Rewrote the malformed 16:28 STT section and recorded the repair/failure notes.
+PY_UNIQUE_REPAIR_STT_20260429_AAA999
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-04-29 20:28 EDT. `autotune_stt.sh` completed successfully; profile unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0`); consecutive failure count: 0.
+
+## Codes ran today
+- STT auto-tune scheduled run: scheduled STT optimization monitor completed; profile unchanged, voice latency settings remain current.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-04-29 22:16 EDT. Read lastRunIso `2026-04-29T20:16:48.523881Z`, scanned sandbox memory and stable-pointer workspace paths modified after that time, found no new non-duplicate stable anchors, deduplicated/normalized `recall/README.md` without adding bullets, and updated `recall/.anchors-sync.json` to `2026-04-30T02:17:22.827476Z`.
+- First README/state update attempt failed before writing because the logged command body accidentally included the active heredoc delimiter inside a Python triple-quoted string; this safe retry avoided nested delimiter collision.
+
+## Codes ran today
+- Recall sync continuity reads, mandatory recent activity scan, README/state update, verification, and daily-memory logging.
+```bash
+# Continuity/context read
+cat MEMORY.md 2>/dev/null || true
+cat memory/2026-04-29.md 2>/dev/null || true
+cat memory/2026-04-28.md 2>/dev/null || true
+
+# Inspect state/README and scan for changed sandbox memory + stable pointer paths after lastRunIso
+cat recall/.anchors-sync.json 2>/dev/null || true
+sed -n '1,260p' recall/README.md 2>/dev/null || true
+LAST=$(python3 -c 'read recall/.anchors-sync.json lastRunIso, else now-7d')
+find /home/tori/.openclaw/sandboxes/agent-main-f331f052/memory -type f -name '*.md' -newermt "$LAST" -printf '%TY-%Tm-%Td %TH:%TM %p\n' 2>/dev/null | sort || true
+find /home/tori/.openclaw/workspace   \( -path '*/.git/*' -o -path '*/node_modules/*' -o -path '*/__pycache__/*' -o -path '*/.venv*/*' -o -path '*/memory/*' -o -path '*/logs/*' -o -path '*/runtime/*' -o -path '*/.secrets/*' \) -prune -o   -type f -newermt "$LAST"   \( -path '*/recall/*' -o -path '*/hooks/*' -o -path '*/projects/*' -o -name 'TODOS.md' -o -path '*/scripts/*' -o -path '*/automation/*' -o -path '*/guardrails/*' -o -name '*.sh' -o -name '*.py' -o -name '*.mjs' -o -name '*.js' \)   -printf '%TY-%Tm-%Td %TH:%M %p\n' | sort | sed -n '1,500p'
+grep -RInE --exclude-dir=.git --exclude-dir=node_modules --exclude-dir=memory --exclude-dir=logs --exclude-dir=runtime --exclude-dir=.secrets   '(^|[[:space:]])(recall/|hooks/|projects/|scripts/|automation/|guardrails/|TODOS\.md|[[:alnum:]_.-]+\.(sh|py|mjs|js))'   /home/tori/.openclaw/workspace 2>/dev/null | sed -n '1,300p'
+
+# Failed first write attempt: nested heredoc delimiter in logged command text caused SyntaxError before writing.
+python3 - <<'[failed delimiter omitted]'
+# intended to update recall README/state and append this note
+[failed delimiter omitted]
+
+# Safe retry: dedupe auto anchors, update sync state, append daily memory note.
+python3 - <<'[safe unique delimiter omitted]'
+# completed recall README/state update and daily memory append
+[safe unique delimiter omitted]
+
+# Verification
+git diff -- recall/README.md recall/.anchors-sync.json 2>/dev/null | sed -n '1,220p' || true
+cat recall/.anchors-sync.json
+awk '/^## Context anchors \(auto\)/{p=1} p{print}' recall/README.md | sed -n '1,90p'
+```

@@ -1,0 +1,13 @@
+# 2026-04-03
+
+## Trip log (Italy)
+- Breakfast at **Mozi bar-ramen**:
+  - 牛肉面 (beef noodle soup)
+  - 豆酱 (bean paste/sauce)
+  - 油条 (youtiao / fried dough)
+  - 茶叶蛋 (tea egg)
+  - 混沌 (wonton)
+
+## Codes ran today
+- `/home/tori/.openclaw/workspace/scripts/verify_backups.sh` — Weekly backup verification reminder: confirmed backup archives exist in `/mnt/d/openclaw-backups` and verified latest archive path from script + `ls -lh`.
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — STT auto-tune monitor updated `.stt_profile.env` after benchmarking recent audio so voice latency stays optimized automatically.

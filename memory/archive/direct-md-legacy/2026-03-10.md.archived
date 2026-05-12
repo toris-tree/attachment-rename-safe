@@ -1,0 +1,95 @@
+# 2026-03-10
+
+## Executive summary
+- Updated receipt ingest JSON output schema (removed subtotal/tax).
+
+## Detailed summary
+- Receipt ingest script: removed `subtotal` and `tax` fields from emitted JSON summary and from `parse_receipt()` return dict (still keeps `total` and all line items).
+
+## Codes ran today
+
+### receipt ingest: remove subtotal/tax from JSON output
+- User request: ‘make it stop returning subtotal and tax’ for receipt ingest script JSON; keep total + all line_items.
+- Follow-up: removed subtotal/tax parsing (now only extracts total; subtotal/tax regex + keyword mappings removed/disabled).
+
+
+Commands:
+```bash
+cd /home/tori/.openclaw/workspace
+ls
+rg -n "subtotal" -S scripts hooks projects skills data | head
+sed -n '1,220p' scripts/ingest_receipt.py
+sed -n '220,380p' scripts/ingest_receipt.py
+sed -n '420,740p' scripts/ingest_receipt.py
+python3 - <<'PY'
+# (edited scripts/ingest_receipt.py: removed subtotal/tax keys from JSON output)
+PY
+python3 -m py_compile scripts/ingest_receipt.py
+rg -n '\"subtotal\"|\"tax\"' scripts/ingest_receipt.py | head
+```
+
+
+### calendar: query all calendars (incl. primary)
+- Implemented script `scripts/gcal_events_today_all.py` to query all calendars returned by service-account `list_calendars` plus extra IDs from `config/gcal_extra_calendars.txt` (includes primary `isamuelpark@gmail.com`).
+- Updated `HEARTBEAT.md` calendar check command to use the new script.
+
+Commands:
+```bash
+cd /home/tori/.openclaw/workspace
+cat > scripts/gcal_events_today_all.py ...
+python3 scripts/gcal_events_today_all.py --key /home/tori/.openclaw/workspace/.secrets/gcal-sa.json --extra-calendars-file config/gcal_extra_calendars.txt
+```
+- Added extra calendarId `park2660a@gmail.com` to `config/gcal_extra_calendars.txt` (now checks both shared calendars).
+
+
+## Receipt ingest + Sheets pipeline fixes (Signal group)
+
+### Executive summary
+- Receipt worker was ingesting bad transcripts ("No image found") and writing misaligned rows to Google Sheets; fixed worker to OCR directly from mediaPath and fixed ingest script output schema.
+- Removed `subtotal`/`tax` from receipt ingest JSON output and stopped parsing them.
+- Implemented owner-only Signal command/config allowlist; improved TTS voice-on-voice by raising max length.
+- Ongoing Costco food-court receipt parsing: improved line-item parsing + categorization and fixed `ingest_receipt.py` main() to actually use `parse_receipt()` outputs.
+
+### Detailed summary
+- Receipt worker failure root cause: `ingest_receipt.py` required `--image` even when ingesting via `--text-file`, causing `image_path=None` TypeError. Patched to only require image when not using `--text-file`.
+- Sheets column mismatch root cause: Receipts sheet header order included `receipt_id`, but script appended without it; later user removed `receipt_id` entirely. Updated row schema accordingly.
+- Worker transcript poison root cause: “transcribe latest image via agent” could return “No image found in this chat.”; changed worker to prefer local OCR via `--image <mediaPath> --preprocess` and added guards.
+- Parsing accuracy issues:
+  - Dropped numeric-only artifact items (e.g., “8”).
+  - Added Food keywording for pizza/slice/chicken bake (incl OCR misspells like bpke/bke).
+  - Added Costco inference from item codes (11847*) and item names when logo text missing.
+  - Critical bug: `ingest_receipt.py` main() recomputed store/total using older heuristics and overwrote `parse_receipt()` results; fixed main() to use `parse_receipt()` for store_name/store_category/total.
+
+### Codes ran today
+
+#### Receipt ingest script changes
+```bash
+cd /home/tori/.openclaw/workspace
+python3 -m py_compile scripts/ingest_receipt.py
+# Edited scripts/ingest_receipt.py multiple times:
+# - removed subtotal/tax output + parsing
+# - made --image optional when --text-file is present
+# - adjusted Receipts row schema (eventually removed receipt_id entirely per user)
+# - added store/category inference + line-item parsing cleanup
+# - fixed main() to use parse_receipt() outputs
+```
+
+#### Receipt worker + services
+```bash
+systemctl --user status openclaw-receipt-worker.service --no-pager -n 80
+journalctl --user -u openclaw-receipt-worker.service -n 120 --no-pager
+systemctl --user restart openclaw-receipt-worker.service
+openclaw gateway status
+systemctl --user status openclaw-gateway.service --no-pager -n 20
+```
+
+#### Debugging logs + artifacts
+```bash
+tail -n 80 /tmp/receipt-ingest.log
+tail -n 60 /tmp/receipt-worker.log
+ls -la projects/receipts/{inbox,done,failed}
+cat projects/receipts/done/*result.json
+sed -n '150,270p' scripts/ingest_receipt.py
+sed -n '560,740p' scripts/ingest_receipt.py
+```
+

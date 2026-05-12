@@ -1,0 +1,155 @@
+# 2026-02-28 Daily Notes
+
+## Executive Summary
+- Ran STT auto-tune monitor cron at 3:38 AM EST. No profile changes detected.
+- Ran STT auto-tune monitor cron at 1:38 PM EST. No profile changes detected.
+
+## Detailed Summary
+- Executed autotune_stt.sh as part of ongoing STT optimization. Script completed successfully with exit code 0 and no output, indicating no adjustments were needed.
+- Another execution at 1:38 PM EST: completed successfully with exit code 0 and no output, no adjustments needed.
+
+## Codes Ran Today
+### STT Optimization
+- Command: /home/tori/.openclaw/workspace/scripts/autotune_stt.sh (at 3:38 AM EST)
+  - Purpose: Continuous STT latency optimization.
+  - Outcome: Success (exit 0), no profile changes.
+- Command: /home/tori/.openclaw/workspace/scripts/autotune_stt.sh (at 1:38 PM EST)
+  - Purpose: Continuous STT latency optimization.
+  - Outcome: Success (exit 0), no profile changes.
+
+## Healthcheck snapshots
+- 2026-02-28 09:00:47 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 19ms · auth token · AsusA17 (172.17. │ | Summary: 0 critical · 1 warn · 1 info | │ Update │ pnpm · npm latest 2026.2.26 │ | │ Signal │ ON │ OK │ configured │
+## Executive summary (checkpoint update)
+- Stabilized Discord after repeated spam/loop behavior by removing invalid config keys and applying a workflow freeze to Project Shorts + Project Video channels.
+- Confirmed LostArk bot is healthy and disabled voice-channel mode safely (`VOICE_CHANNEL_ENABLED=false`).
+- Completed Gmail OAuth connectivity for `tori.oc2660@gmail.com` and verified API access; inbox triage/delete flow works.
+- Local model integration progress: Ollama provider configured (`10.0.0.69:11434`), STT endpoint health confirmed at `10.0.0.69:8000/health`.
+
+## Detailed summary (checkpoint update)
+### Discord recovery
+- Root cause identified: invalid Discord channel key (`allowBots`) caused config validation failures/restarts.
+- Phase 1 completed: removed invalid keys and restored gateway stability.
+- Phase 2 completed: applied freeze banner/rules to workflow channels to prevent autonomous posting loops:
+  - Project Shorts: `#shorts-ideas`, `#shorts-video`, `#hash-tags`
+  - Project Video: `#trends`, `#research`, `#yesorno`, `#script`
+- Discord transport status is healthy (`ON / OK`).
+
+### LostArk bot
+- Service status verified running under systemd.
+- Implemented voice-channel disable gate in bot code and `.env`.
+- Restarted service and validated login/runtime health.
+
+### Gmail
+- Installed/configured gog auth flow with OAuth desktop client JSON.
+- Completed Gmail token auth for `tori.oc2660@gmail.com`.
+- Verified label listing and unread triage capability.
+- Added hard rule: never send email without explicit `APPROVE SEND`.
+
+### Local model + STT
+- Local provider and model mapping configured for local-first routing tests.
+- STT endpoint check corrected to `/health` and validated `{"status":"ok"}`.
+
+## Codes ran today (grouped)
+### Discord stabilization
+```bash
+openclaw status --deep
+python3 ... edit /home/tori/.openclaw/openclaw.json (remove invalid keys/freeze workflow channels)
+openclaw gateway restart
+```
+Purpose: stop Discord spam/loop behavior and restore valid configuration.
+
+### LostArk bot voice-channel disable
+```bash
+# patched discord-lostark-bot/src/index.js
+# set VOICE_CHANNEL_ENABLED=false in .env
+systemctl --user restart lostark-bot.service
+systemctl --user status lostark-bot.service --no-pager
+journalctl --user -u lostark-bot.service -n 20 --no-pager
+```
+Purpose: disable voice-channel mode while keeping bot online.
+
+### Gmail OAuth + inbox triage
+```bash
+/home/tori/.local/bin/gog auth credentials /home/tori/.openclaw/workspace/.secrets/gmail-oauth.json
+/home/tori/.local/bin/gog auth add tori.oc2660@gmail.com --services gmail --manual
+/home/tori/.local/bin/gog auth list
+/home/tori/.local/bin/gog gmail labels list --account tori.oc2660@gmail.com
+/home/tori/.local/bin/gog gmail search 'is:unread in:inbox' --account tori.oc2660@gmail.com --max 30 --json
+```
+Purpose: establish Gmail access and process unread checks.
+
+### Local model/STT checks
+```bash
+curl http://10.0.0.69:11434/v1/models
+curl http://10.0.0.69:8000/health
+/home/tori/.openclaw/workspace/scripts/stt_health_check.sh
+```
+Purpose: verify local model and STT endpoint health.
+
+## LostArk bot checkpoint (latest)
+### Executive summary
+- Finalized `/activities` UX to a clean, compact Discord embed layout with inline toon cards.
+- Kept interactivity via a single dropdown toggle control (no oversized button wall).
+- `/activities` no longer asks for toon input and shows all user toons in one response.
+- Voice channel mode remains disabled via `VOICE_CHANNEL_ENABLED=false`.
+
+### Detailed summary
+- Updated command definition: `/activities` now has no toon argument.
+- Refactored rendering to unified view builder:
+  - Shows each toon as an embed inline field (`ToonName (ilevel)` + 3 raids).
+  - Uses normalized raid names (`Final Act: Kazeros`, `Act4: Armoche`, `Act3: Mordum` where applicable).
+  - Preserves full readable names in display lines.
+- Replaced bulky multi-row raid buttons with one compact select menu for toggles.
+- Toggle events refresh the same unified message (content + embeds + components).
+- Verified service healthy after each patch (`lostark-bot.service`, logged in as `mark#7898`).
+
+### Files changed
+- `/home/tori/.openclaw/workspace/discord-lostark-bot/src/commands.js`
+- `/home/tori/.openclaw/workspace/discord-lostark-bot/src/index.js`
+- `/home/tori/.openclaw/workspace/discord-lostark-bot/.env` (`VOICE_CHANNEL_ENABLED=false`)
+
+### Commands run (grouped)
+```bash
+# Validate + deploy + restart
+node --check src/index.js
+node src/deploy-commands.js
+systemctl --user restart lostark-bot.service
+systemctl --user status lostark-bot.service --no-pager
+journalctl --user -u lostark-bot.service -n 20 --no-pager
+```
+Purpose: deploy command/schema changes and verify runtime health.
+
+## Local Model Escalations
+- (template) issue_id | channel | trigger_type | local_model | failure_mode | why_failed | gpt52_fix | resolution_status | tags
+
+## Discord workflow pause checkpoint (night resume planned)
+
+### Steps taken
+- Applied project-channel local-first routing and fallback policy blocks across Project Shorts + Project Video channels.
+- Enforced max concurrency (`agents.defaults.maxConcurrent=1`) as queue workaround.
+- Added memory escalation policy (`Local Model Escalations`) and local lessons file scaffold (`projects/localmodel/lessons/code_reason_fixes.md`).
+- Multiple Discord output policy passes attempted to force buttons and suppress reactions/raw backend payloads.
+- Identified recurring timeout behavior (`DiscordMessageListener` / `InteractionEventListener` 30s+) in logs during button flows.
+- Paused active Discord workflow tuning for now; resume scheduled post-2:00 AM window.
+
+### What shall never be repeated (hard lessons)
+1. **Do not rely on prompt-only fixes** for button workflow reliability.
+   - Must implement deterministic code path (idempotency key + state machine + lock + defer interaction).
+2. **Do not post optimistic success before action completes.**
+   - Success messages only after downstream action confirmation.
+3. **Do not allow bot-authored messages to retrigger workflow.**
+   - Human-only trigger gate in code.
+4. **Do not leak backend/tool payloads to user-facing channels.**
+   - Always sanitize output to plain human-readable status.
+5. **Do not introduce unsupported/invalid config keys.**
+   - Validate key support before patching channel config.
+6. **Do not run more than 2 attempts on same issue.**
+   - After 2 misses: summarize, escalate model, and switch approach.
+
+### Next planned implementation (after 2:00 AM EST)
+- Deterministic Discord workflow patch using message-id item key:
+  - idempotency table
+  - per-item state machine
+  - per-item lock
+  - deferred interaction handling
+  - circuit breaker for duplicate posts

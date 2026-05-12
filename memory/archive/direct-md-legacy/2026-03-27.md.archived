@@ -1,0 +1,25 @@
+
+## Codes ran today
+
+- `/home/tori/.openclaw/workspace/scripts/verify_backups.sh` + `ls -lh /mnt/d/openclaw-backups` — weekly backup verification reminder: confirmed backup script PASS and verified archives exist on /mnt/d/openclaw-backups (latest: /mnt/d/openclaw-backups/openclaw-workspace.auto.20260327_095049.tar.gz).
+
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — STT auto-tune monitor changed profile (best switched to fast_tiny at 04:28 EDT; lower latency), logged for maintenance traceability.
+
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — profile changed at 08:28 EDT (best switched to `quality_small` from `fast_tiny`; measured 4401ms vs 4535ms), logged per STT auto-tune maintenance rule.
+
+## Day summary
+- Main focus:
+- Important outcomes:
+- Current risks:
+- Next priority:
+
+## Incidents
+
+### backup-maintenance
+- Problem: Needed reliable config/workspace backups.
+- Cause: Routine validation required a verified Windows D: target.
+- Change made: Created archives, copied them to the backup target, and verified latest archive.
+- Result: PASS
+- Current state: Backup workflow is operational when /mnt/d is mounted.
+- Next step: No immediate action unless verify starts failing.
+- Files/paths: /home/tori/.openclaw, /home/tori/.openclaw/workspace, /mnt/d/openclaw-backups

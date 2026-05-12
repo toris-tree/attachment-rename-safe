@@ -1,0 +1,2 @@
+## Codes ran today
+- `/home/tori/.openclaw/workspace/scripts/verify_backups.sh` — weekly reminder backup verification; checked backup job status and confirmed archives exist via `ls -lh /mnt/d/openclaw-backups`.

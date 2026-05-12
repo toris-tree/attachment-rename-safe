@@ -1,0 +1,2 @@
+## Codes ran today
+- `scripts/update_ingredients_cache.py` + `scripts/crossref_ingredients.py` — weekly ingredient-library freshness maintenance and internet cross-reference refresh.

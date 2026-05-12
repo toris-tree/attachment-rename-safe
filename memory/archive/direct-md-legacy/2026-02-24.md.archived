@@ -1,0 +1,199 @@
+# 2026-02-24
+
+## OpenClaw gateway troubleshooting
+- Investigated a possible "getUpdates conflict" issue.
+- Command run (from Control UI):
+  - `systemctl --user restart openclaw-gateway.service`
+  - Searched `/tmp/openclaw/openclaw-2026-02-23.log` for `getUpdates conflict` via `grep`; no matches (printed `no conflict`).
+- Next step requested: `systemctl --user status openclaw-gateway.service --no-pager -l` to verify service health and capture any errors.
+- Observed: `openclaw-gateway.service` is in `activating (auto-restart)` state (crash loop suspected).
+- journalctl shows gateway failing to start because port `18789` is already in use (another gateway instance already listening on `ws://127.0.0.1:18789`).
+
+## Telegram 409 conflict goal
+- Sam wants Telegram to never be touched by the Web UI / dashboard so we never hit Telegram "409 Conflict" errors.
+- Note: Telegram 409 conflicts usually happen when multiple processes are calling `getUpdates` with the same bot token (two pollers).
+
+## Process note
+- Sam wants everything we work on each day captured in the daily memory file so we can later recall how/where things were set up.
+- Hard invariant (repeat): Telegram must NEVER touch the WebUI/Docker gateway. Only ONE gateway may poll Telegram for a given bot token.
+- If we propose gateway/channel/docker changes, we must check history for prior 409 conflict issues and ensure config/state isolation + Telegram disabled on Docker.
+- Guardrail script created: `guardrails/check_gateways.sh` (in workspace) to verify:
+  - WebUI docker-compose gateway is running
+  - Docker uses isolated `OPENCLAW_CONFIG_DIR=/home/tori/.openclaw-docker`
+  - Docker config has no `"telegram"` keys
+  - Best-effort scan for recent `getUpdates conflict` in today’s log
+
+## Telegram 409 conflict + web UI (from pasted transcript)
+- Goal: stop recurring Telegram `409 Conflict: terminated by other getUpdates request` by ensuring only **one** gateway polls Telegram.
+- Context: Sam has both a systemd user service gateway (`openclaw-gateway.service`) and a Docker Compose gateway container (`openclaw-openclaw-gateway-1`) running.
+- Key finding: Docker container was also starting Telegram provider (`[telegram] [default] starting provider (@OC_heartbeat_bot)`), causing 409 conflicts.
+- Root cause: Docker container bind-mounted the *same* config/state dir as systemd (`/home/tori/.openclaw -> /home/node/.openclaw`), so both gateways shared Telegram token/config and fought over polling.
+- Proposed fix: isolate Docker to its own config/state dir (`/home/tori/.openclaw-docker`) while keeping workspace mount shared.
+- Compose uses env vars from `/home/tori/openclaw/.env`:
+  - `OPENCLAW_CONFIG_DIR` and `OPENCLAW_WORKSPACE_DIR`.
+  - Needs `OPENCLAW_CONFIG_DIR=/home/tori/.openclaw-docker` for Docker isolation.
+- When Docker was pointed at a fresh `.openclaw-docker`, the web UI lost paired devices/auth until state was copied over.
+  - Recovery commands Sam used: created `.openclaw-docker`, rsync'ed `devices/` and `agents/main/agent/auth-profiles.json` into it, then restarted docker gateway.
+- Additional issue: earlier hook attempted `ctx.exec` and hit `EACCES: permission denied, mkdir '/home/node'`; plan was to avoid `ctx.exec` and implement link reply directly in TS.
+
+## Market briefing automation (from pasted transcript)
+- Improved `market_briefing.py`:
+  - Use 🟢/🔴/⚪ sentiment tags.
+  - No links in the briefing; include IDs (H1, H2...) and store an ID→link map for 24h in `state/market_links.json`.
+- Added `market_link.py` helper to post a link to Telegram by ID.
+- Wanted auto-reply in Telegram for messages like `link H5`; needed bot privacy disabled + a hook to respond.
+
+## 2026-02-24 08:44 EST — Status + next action queue
+- Restored stable state before work:
+  - Single systemd gateway path in use
+  - Daily briefing sending again
+  - Market briefing sending again
+  - Telegram `link H#` flow now replying with stored links (tested with H5)
+- Live-exec discussion:
+  - Sam asked how to let assistant execute terminal commands directly instead of copy/paste.
+  - Plan: switch OpenClaw exec approvals/security to a balanced live mode (prompt-on-miss), then test with a safe command and keep rollback path.
+- Deferred item due time:
+  - Telegram bot token rotation is still pending (token was exposed in chat); rotate ASAP when back.
+
+---
+
+## Summary of tasks today
+- Recovered gateway state from mixed/partial restore and standardized runtime on systemd gateway.
+- Brought Telegram channel back to working state and verified daily + market briefing jobs can send again.
+- Re-enabled/diagnosed Discord plugin support path (recognized but still token/setup pending).
+- Restored market link reply flow (`link H#`) in Telegram by repairing hook packaging/loading and group policy behavior.
+- Enabled live command execution workflow (exec approvals set to `allowlist` + `on-miss`) so assistant can run commands directly.
+- Re-enforced rule: Docker/WebUI gateway must not poll Telegram; stopped docker gateways and verified Telegram absent in docker profile config.
+
+## Codes ran today (grouped) + why
+- **State and health verification**
+  - `openclaw status`
+  - `openclaw security audit --deep`
+  - `openclaw update status`
+  - `openclaw status --deep`
+  - `openclaw gateway probe`
+  - `docker ps --format 'table {{.Names}}\t{{.Ports}}'`
+  - `ss -ltnp | grep ':18789 '`
+  - **Why:** verify active gateway owner, channel health, and detect split-brain/port conflicts.
+
+- **Gateway cleanup and restart operations**
+  - `docker stop openclaw-openclaw-gateway-1`
+  - `openclaw gateway restart`
+  - `openclaw gateway stop`
+  - `pkill -f openclaw-gateway || true`
+  - `openclaw gateway start`
+  - `systemctl --user cat openclaw-gateway.service`
+  - **Why:** enforce single Telegram poller path and recover from stale/restart conflict states.
+
+- **Channel/plugin operations**
+  - `openclaw channels capabilities`
+  - `openclaw channels login --channel discord`
+  - `openclaw plugins list`
+  - `openclaw plugins enable discord`
+  - `openclaw plugins doctor`
+  - `openclaw channels add --channel discord`
+  - `openclaw update`
+  - `openclaw channels resolve --help`
+  - **Why:** diagnose provider support, enable Discord plugin, and check channel command compatibility by version.
+
+- **Telegram recovery and policy checks**
+  - `openclaw channels add --channel telegram --token "$TG_TOKEN"` (via hidden prompt variable)
+  - `ls -l ~/.openclaw/credentials`
+  - `cat ~/.openclaw/credentials/telegram-default-allowFrom.json`
+  - `python3 ... read/edit ~/.openclaw/openclaw.json` (telegram block + allowFrom/groups policy edits)
+  - `grep -n "/home/node/.openclaw" ~/.openclaw/openclaw.json || true`
+  - **Why:** restore Telegram auth/config after restore drift; fix allowlist/group policy behavior.
+
+- **Briefing service verification**
+  - `systemctl --user list-timers --all | grep -Ei 'brief|market|gcal|openclaw' || true`
+  - `systemctl --user start daily-briefing.service && journalctl --user -u daily-briefing.service -n 80 --no-pager`
+  - `journalctl --user -u 'market-briefing@*.service' -n 120 --no-pager`
+  - `systemctl --user start market-briefing@am.service && journalctl --user -u market-briefing@am.service -n 80 --no-pager`
+  - **Why:** verify scheduled automation resumed and isolate market-vs-daily failure causes.
+
+- **Market link reply feature repair**
+  - `rg ... scripts config` (excluding node_modules)
+  - `openclaw hooks list`
+  - `openclaw hooks install /home/tori/.openclaw/workspace/hooks/market-link-reply`
+  - `openclaw logs --follow`
+  - `sed -n '1,200p' /home/tori/.openclaw/hooks/market-link-reply/index.ts`
+  - `cat > .../HOOK.md` and `cat > .../index.ts` (workspace + installed hook copies)
+  - `sed -i ... /home/tori/.openclaw/hooks/market-link-reply/index.ts`
+  - **Why:** rebuild hook into valid OpenClaw format, fix runtime path mismatches, and confirm handler load/errors.
+
+- **Session path repair (host vs container path drift)**
+  - `grep -RIn "/home/node/.openclaw/agents/main" ~/.openclaw ~/.config/systemd/user 2>/dev/null || true`
+  - `cp ~/.openclaw/agents/main/sessions/sessions.json ~/.openclaw/agents/main/sessions/sessions.json.bak.$(date +%s)`
+  - `sed -i 's|/home/node/.openclaw|/home/tori/.openclaw|g' ~/.openclaw/agents/main/sessions/sessions.json`
+  - **Why:** stop EACCES errors caused by stale container absolute paths in session metadata.
+
+- **Live-exec enablement**
+  - `openclaw approvals get`
+  - `openclaw approvals get --json`
+  - `openclaw approvals allowlist add --agent main "/home/tori/.openclaw/workspace/**"`
+  - `python3 ... edit ~/.openclaw/exec-approvals.json` (set `security=allowlist`, `ask=on-miss`, `askFallback=deny`)
+  - **Why:** let assistant run commands directly while keeping approval guardrails.
+
+- **Hardening “Telegram not in Docker/WebUI gateway” rule**
+  - `docker stop openclaw-openclaw-gateway-1 || true`
+  - `docker stop openclaw-openclaw-gateway-2 || true`
+  - `python3 ... edit /home/tori/.openclaw-docker/openclaw.json` (remove `channels.telegram` if present)
+  - `openclaw status`
+  - `docker ps --format 'table {{.Names}}\t{{.Ports}}'`
+  - **Why:** prevent dual-poller Telegram 409 conflicts by ensuring Docker profile cannot poll Telegram.
+
+## 3-day recap summary (requested)
+- **Feb 23:** stabilized Telegram poller conflicts (409), built backup/restore archives, rotated exposed token, and stood up daily+market briefing automations plus calendar spike watchdog.
+- **Feb 24:** recovered mixed gateway/docker state, standardized single active gateway, restored Telegram + briefings, iterated `link H#` hook flow, enabled live exec with approvals, enforced no Telegram poller in Docker path, and cleaned security warnings.
+- **Current:** token rotation completed again, health checks green, with remaining follow-up to finalize clean `link H#` behavior after rotation.
+
+## Executive summary (short/clean)
+Over the last three days, we moved from unstable multi-gateway Telegram polling to a controlled single-gateway setup, restored your automations (daily + market briefings), enabled direct live command execution with guardrails, and tightened security posture. Most issues are stabilized; remaining work is the final polish on the market `link H#` response path.
+
+## Restore point created (today)
+- Created timestamped restore-point archives for both OpenClaw config/state and workspace.
+- Output location: `/home/tori/openclaw-backups/`
+  - `openclaw-config.restore.20260224_190052.tar.gz` (~272M)
+  - `openclaw-workspace.restore.20260224_190052.tar.gz` (~13M)
+
+### Codes ran today (restore point body)
+- `TS=$(date +%Y%m%d_%H%M%S)`
+- `mkdir -p /home/tori/openclaw-backups`
+- `tar -czf /home/tori/openclaw-backups/openclaw-config.restore.$TS.tar.gz -C /home/tori .openclaw`
+- `tar -czf /home/tori/openclaw-backups/openclaw-workspace.restore.$TS.tar.gz -C /home/tori/.openclaw workspace`
+- `ls -lh` on resulting archive paths
+- **Why:** create a recoverable checkpoint before further changes.
+
+## Restore point copied to Windows D: drive
+- Confirmed copy to `/mnt/d/openclaw-backups/`:
+  - `openclaw-config.restore.20260224_190052.tar.gz`
+  - `openclaw-workspace.restore.20260224_190052.tar.gz`
+
+### Codes ran today (D: copy body)
+- `mkdir -p /mnt/d/openclaw-backups`
+- `cp -f /home/tori/openclaw-backups/openclaw-config.restore.20260224_190052.tar.gz /mnt/d/openclaw-backups/`
+- `cp -f /home/tori/openclaw-backups/openclaw-workspace.restore.20260224_190052.tar.gz /mnt/d/openclaw-backups/`
+- `ls -lh /mnt/d/openclaw-backups/...`
+- **Why:** keep an extra restore-point copy on Windows storage for redundancy.
+
+## Auto-backup every 3 days to Windows D:
+- Added automation to create OpenClaw config/workspace tar backups and copy them to `D:\openclaw-backups` (`/mnt/d/openclaw-backups` in WSL).
+- Created script:
+  - `/home/tori/.openclaw/workspace/scripts/openclaw_backup_to_d.sh`
+- Created user systemd units:
+  - `/home/tori/.config/systemd/user/openclaw-backup-d.service`
+  - `/home/tori/.config/systemd/user/openclaw-backup-d.timer`
+- Timer policy:
+  - `OnBootSec=15min`
+  - `OnUnitActiveSec=3d`
+  - `Persistent=true`
+
+### Codes ran today (auto-backup setup body)
+- Wrote backup script with tar + copy workflow to D:.
+- `chmod +x /home/tori/.openclaw/workspace/scripts/openclaw_backup_to_d.sh`
+- Wrote systemd service + timer unit files under `~/.config/systemd/user/`.
+- `systemctl --user daemon-reload`
+- `systemctl --user enable --now openclaw-backup-d.timer`
+- `systemctl --user status openclaw-backup-d.timer`
+- `systemctl --user list-timers --all | rg openclaw-backup-d`
+- **Why:** automate recurring restore points every 3 days with off-machine (Windows drive) redundancy.

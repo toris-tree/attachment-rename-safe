@@ -1,0 +1,196 @@
+# 2026-03-08
+
+## Executive summary
+- Synced Recall “context anchors (auto)” by adding a new stable pointer to the daily improvement note for 2026-03-08.
+- Updated recall/.anchors-sync.json lastRunIso to current timestamp after successful write.
+
+## Detailed summary
+- Cron task: “Recall anchors sync”.
+- Scanned sandbox memory files and workspace for recently-modified stable pointers (hooks/projects/TODOS/scripts).
+- No new sandbox memory files were modified after the prior lastRunIso; the only new stable anchor added was:
+  - ~/.openclaw/workspace/memory/improvement-2026-03-08.md
+
+## Codes ran today
+
+### STT auto-tune monitor (STT optimization)
+- Why: autotune_stt.sh reported an updated best profile (see memory/stt-autotune.log @ 2026-03-08 11:06 EDT); refreshed active config in .stt_profile.env to keep lowest latency.
+
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+
+### Recall anchors sync (scan + update)
+```bash
+cd /home/tori/.openclaw/workspace
+ls -la recall || true
+cat recall/.anchors-sync.json
+
+# scan sandbox memory after lastRunIso
+lastRunIso=$(jq -r '.lastRunIso // empty' /home/tori/.openclaw/workspace/recall/.anchors-sync.json)
+if [ -z "$lastRunIso" ]; then lastRunIso=$(date -Is -d '7 days ago'); fi
+memdir=/home/tori/.openclaw/sandboxes/agent-main-f331f052/memory
+find "$memdir" -maxdepth 1 -type f -name '*.md' -newermt "$lastRunIso" -printf '%TY-%Tm-%Td %TH:%TM %p\n' | sort
+
+# scan workspace files modified after lastRunIso
+find . -type f -newermt "$lastRunIso" -not -path './.git/*' -not -path './node_modules/*' -not -path './.openclaw/*' \
+  -printf '%TY-%Tm-%Td %TH:%TM %p\n' | sort | head -n 200
+
+# find existing anchors section
+rg -n "^## Context anchors \(auto\)" recall/README.md || true
+sed -n '60,110p' recall/README.md
+
+# edit README to add non-duplicate bullet under anchors section
+python3 - <<'PY'
+from pathlib import Path
+import re
+readme = Path('recall/README.md')
+text = readme.read_text(encoding='utf-8')
+header = '## Context anchors (auto)'
+idx = text.find(header)
+if idx == -1:
+    raise SystemExit('header not found')
+
+m = re.search(r'^## Context anchors \(auto\)\s*\n', text[idx:], flags=re.M)
+sec_start = idx + m.end()
+m2 = re.search(r'\n## ', text[sec_start:])
+sec_end = sec_start + (m2.start() if m2 else len(text)-sec_start)
+section = text[sec_start:sec_end]
+
+new_bullets = ['- ~/.openclaw/workspace/memory/improvement-2026-03-08.md']
+add = [b for b in new_bullets if b not in section]
+if add:
+    lead = re.match(r'\n*', section)
+    ins_at = lead.end()
+    insert = '\n' + '\n'.join(add) + '\n'
+    section2 = section[:ins_at] + insert + section[ins_at:]
+    text2 = text[:sec_start] + section2 + text[sec_end:]
+    readme.write_text(text2, encoding='utf-8')
+PY
+
+# clean up extra blank lines after section header
+python3 - <<'PY'
+from pathlib import Path
+import re
+p = Path('recall/README.md')
+t = p.read_text(encoding='utf-8')
+t2 = re.sub(r'(## Context anchors \(auto\)\n)\n{3,}', r'\1\n\n', t, count=1)
+if t2 != t:
+    p.write_text(t2, encoding='utf-8')
+PY
+
+# update sync state timestamp
+now=$(date -Is)
+jq -n --arg now "$now" '{lastRunIso:$now}' > recall/.anchors-sync.json.tmp
+mv recall/.anchors-sync.json.tmp recall/.anchors-sync.json
+```
+
+## Trigger / request
+- “Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run.”
+\n## receipt-ingest / Signal receipt debug (2026-03-08)
+### Executive summary
+- Confirmed a new inbound .jpg appeared in media/inbound after user resent (file: e3a0edf2-73d7-4a77-989d-840156d96a12.jpg, mtime Mar 8 06:52).
+- /tmp/receipt-ingest.log updated but only shows ENTER events for provider=webchat (openclaw-control-ui); no Signal ENTER lines observed.
+- OpenClaw status shows Signal channel enabled and OK.
+\n### Detailed summary
+- Listed newest inbound media files; saw the previously-missing 23:56 file plus a brand new 06:52 file.
+- Tailed /tmp/receipt-ingest.log; entries correspond to provider=webchat, senderId=openclaw-control-ui.
+- Ran openclaw status; gateway running; Signal channel ON/OK.
+\n### Codes ran today
+#### Check newest inbound media + ingest log
+```bash
+ls -lt /home/tori/.openclaw/media/inbound | head -n 15
+tail -n 120 /tmp/receipt-ingest.log
+ls -lah /tmp | grep -i receipt || true
+```
+#### OpenClaw status
+```bash
+openclaw status
+openclaw logs --help
+openclaw logs --limit 400 --plain | rg -i "signal|inbound|media" | tail -n 120
+```
+
+## Healthcheck snapshots
+- 2026-03-08 09:00:18 EDT | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · unreachable (timeout) │ | Summary: 4 critical · 1 warn · 1 info | │ Update │ available · pnpm · npm update 2026.3.7 │ | │ Signal │ ON │ OK │ configured │
+
+## Daily 9AM priorities + health summary (2026-03-08)
+
+### Executive summary
+- Ran daily_healthcheck.sh: reports Gateway local ws://127.0.0.1:18789 unreachable (timeout); Signal channel still shows ON/OK; update available (2026.3.7).
+
+### Detailed summary
+- Healthcheck output:
+  - Gateway: unreachable (timeout) on local loopback ws://127.0.0.1:18789
+  - Update: available (pnpm / npm update 2026.3.7)
+  - Signal: ON, OK, configured
+
+### Codes ran today
+```bash
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+```
+
+## Recall anchors sync (2026-03-08 10:17)
+
+### Executive summary
+- Added two new context anchors to recall/README.md (daily_healthcheck.sh + shorts-controller audit.ndjson).
+- Updated recall/.anchors-sync.json lastRunIso to current timestamp.
+
+### Codes ran
+```bash
+cd /home/tori/.openclaw/workspace
+ls -la recall || true
+cat recall/.anchors-sync.json 2>/dev/null || true
+
+# scan sandbox memory after lastRunIso
+python3 - <<'PY'
+import os, datetime
+last = datetime.datetime.fromisoformat('2026-03-08T04:17:50-04:00')
+memdir = '/home/tori/.openclaw/sandboxes/agent-main-f331f052/memory'
+if os.path.isdir(memdir):
+    rows=[]
+    for fn in os.listdir(memdir):
+        if not fn.endswith('.md'): continue
+        path=os.path.join(memdir, fn)
+        m=datetime.datetime.fromtimestamp(os.path.getmtime(path), tz=last.tzinfo)
+        if m>last:
+            rows.append((m, fn))
+    for m,fn in sorted(rows):
+        print(m.isoformat(), fn)
+PY
+
+# scan workspace modified after lastRunIso
+EPOCH=$(python3 - <<'PY'
+import datetime
+last=datetime.datetime.fromisoformat('2026-03-08T04:17:50-04:00')
+print(int(last.timestamp()))
+PY
+)
+find . -maxdepth 3 -type f \( -name 'TODOS.md' -o -path './recall/*' -o -path './hooks/*' -o -path './projects/*' -o -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.md' \) -newermt @${EPOCH} | sed 's|^\./||' | sort | head -n 200
+
+# update anchors section (non-duplicate bullets)
+python3 - <<'PY'
+from pathlib import Path
+import re
+readme = Path('recall/README.md')
+text = readme.read_text(encoding='utf-8', errors='replace')
+header = '## Context anchors (auto)'
+m = re.search(rf'^{re.escape(header)}\n', text, flags=re.M)
+sec_start = m.end()
+m2 = re.search(r'^## ', text[sec_start:], flags=re.M)
+sec_end = sec_start + (m2.start() if m2 else len(text)-sec_start)
+section = text[sec_start:sec_end]
+new_bullets = [
+    '- ~/.openclaw/workspace/scripts/daily_healthcheck.sh',
+    '- ~/.openclaw/workspace/projects/shorts-controller/audit.ndjson',
+]
+add = [b for b in new_bullets if b not in section]
+if add:
+    lead = re.match(r'\n*', section)
+    ins_at = lead.end()
+    insert = '\n' + '\n'.join(add) + '\n'
+    readme.write_text(text[:sec_start] + section[:ins_at] + insert + section[ins_at:] + text[sec_end:], encoding='utf-8')
+PY
+
+# update sync state timestamp
+NOW=$(date -Is)
+printf '{"lastRunIso": "%s"}\n' "$NOW" > recall/.anchors-sync.json
+```

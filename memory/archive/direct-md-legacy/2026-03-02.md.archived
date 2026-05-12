@@ -1,0 +1,230 @@
+# 2026-03-02
+
+
+## Codes ran today
+
+### Weekly ingredient library refresh (cron)
+- `python3 /home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py`
+  - Why: refresh OpenFoodFacts additives cache to keep ingredient library data current.
+- `python3 /home/tori/.openclaw/workspace/scripts/crossref_ingredients.py`
+  - Why: refresh internet cross-reference matches (OFF/Wikipedia) for ingredient enrichment.
+
+## Healthcheck snapshots
+- 2026-03-02 09:02:43 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 19ms · auth token · AsusA17 (172.17. │ | Summary: 0 critical · 1 warn · 2 info | │ Update │ available · pnpm · npm update 2026.3.1 │ | │ Signal │ ON │ OK │ configured │
+
+## Executive summary
+- 9:02 AM daily maintenance completed: healthcheck shows no critical issues, one warning, and update available.
+
+## Detailed summary
+- Ran daily healthcheck script successfully.
+- Reviewed today’s memory notes and extracted actionable priorities for Sam’s morning plan.
+
+### Daily 9AM priorities + health summary (cron)
+- `/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh`
+  - Why: run daily OpenClaw/Gateway health snapshot and warning scan.
+- `sed -n '1,260p' /home/tori/.openclaw/workspace/memory/2026-03-02.md`
+  - Why: read today’s memory file to extract top priorities.
+
+### Trigger transcript snippets
+- "Run daily assistant maintenance in /home/tori/.openclaw/workspace."
+- "Execute: /home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh"
+- "Read today's memory file and extract top 3 actionable priorities."
+- "Send Sam a concise morning summary with overall status, priorities, and urgent follow-up."
+
+### Weekly tech-trend digest prep (cron)
+- `cat ~/.openclaw/workspace/recall/tech-trend-tool-tracker.json`
+  - Why: load prior tool tracker for repeat filtering.
+- `ls -R` / `rg -n "local-rewrite|web_search|tech-trend" -S /home/tori/.openclaw/workspace | head -n 80`
+  - Why: confirm available local routing/hooks and find tracker-related context.
+- `python3 ... requests.get('https://api.github.com/repos/<repo>/releases?per_page=1')`
+  - Why: pull fresh release metadata for candidate open-source AI tools.
+- `python3 ... requests.get('https://api.github.com/search/issues?q=repo:<repo>+<keyword>')`
+  - Why: collect sourced complaint references (install/VRAM/runtime issues).
+- `python3 ...` (write `/home/tori/.openclaw/workspace/recall/tech-trend-tool-tracker.json`)
+  - Why: persist newly suggested tools with `lastSuggested` timestamp.
+
+### Trigger transcript snippets
+- "[cron... Tech trend digest] Weekly free AI tools digest for #tech-trend."
+- "Use web_search for recent free AI tools... cap at 5 total."
+- "Filter against tracker ... skip if <6 months."
+- "If pass: post to channel. If fail: escalate once to gpt-5.3-codex..."
+
+
+## Recall anchors sync (cron 87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5)
+- Executive summary: Updated `recall/README.md` auto-anchor section from recent stable pointer paths and advanced sync state timestamp.
+- Detailed summary: Read `recall/.anchors-sync.json` for `lastRunIso` (fallback window handled), scanned recent sandbox memory + workspace stable-pointer paths, rewrote `## Context anchors (auto)` without duplicates, then saved new `lastRunIso`.
+- Codes ran today:
+  - Anchor sync pipeline (scan + rewrite + state update)
+    - `find ~/.openclaw/sandboxes/agent-main-f331f052/memory/*.md -newermt <lastRunIso>`
+    - `find ~/.openclaw/workspace -type f -newermt <lastRunIso> | grep -E '(recall|hooks|projects|TODOS|key scripts)'`
+    - Python section rewrite for `recall/README.md` (`## Context anchors (auto)`)
+    - Python JSON write for `recall/.anchors-sync.json` with new UTC `lastRunIso`
+- Trigger snippet: "[cron ... Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+
+## Weekly tech-trend digest execution (cron 8e8621fb-7906-4a54-99cf-ec690a91ec59)
+- Executive summary: Built a fresh, non-repeating list of 5 free AI tools for #tech-trend (video editing/image generation/video creation), sourced with recent activity and issue-linked complaint signals; tracker updated with new `lastSuggested` timestamps.
+- Detailed summary: Loaded tracker, excluded tools already suggested today (<6 months), collected candidate recency via GitHub API + free-access pages, pulled issue evidence for pros/cons annotations, formatted digest output, and wrote back updated tracker entries.
+- Codes ran today:
+  - Tracker/context reads
+    - `cat ~/.openclaw/workspace/recall/tech-trend-tool-tracker.json`
+    - `ls -l /home/tori/.openclaw/workspace/memory && sed -n '1,220p' /home/tori/.openclaw/workspace/memory/2026-03-02.md`
+  - Candidate/source verification
+    - `python3` script: GitHub repo metadata checks (`/repos/{owner}/{repo}`) for Forge, Fooocus, Mochi, Open-Sora.
+    - `python3` script: HTTP reachability checks for CapCut/DaVinci pages.
+    - `python3` script: GitHub issue sampling (`/search/issues`) for complaint evidence.
+    - `python3` script: additional repo checks for Video2X and RIFE.
+  - Tracker update
+    - `python3` script: merge/write `recall/tech-trend-tool-tracker.json` with 5 new tools and `lastSuggested=2026-03-02T09:24:00-05:00`.
+- Trigger transcript snippet: "[cron ... Tech trend digest] Weekly free AI tools digest for #tech-trend... cap at 5 total... filter tracker... update tracker with lastSuggested=now."
+
+### STT auto-tune monitor (cron f88fdeb1-a5c0-43a1-aa60-bd5490c78666)
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh`
+  - Why: profile changed again after benchmark; switched `.stt_profile.env` to `fast_tiny` (best 2928ms) to further reduce voice-note latency.
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh`
+  - Why: re-benchmarked STT profiles against latest inbound audio and updated `.stt_profile.env` to the fastest valid profile (`quality_small`) for lower voice-note latency.
+
+### TODO update + market-link confirmation + #tori news pipeline run
+Commands run:
+- rg -n "market-link-reply|link H#|market link" ~/.openclaw/workspace/hooks ~/.openclaw/hooks /tmp/openclaw/openclaw-2026-03-02.log -S | head -n 80
+- python3 edit of /home/tori/.openclaw/workspace/TODOS.md to mark `Confirm market \`link H#\`` as complete
+- sed -n '1,40p' /home/tori/.openclaw/workspace/TODOS.md
+Purpose:
+- Verify market-link hook remains loaded/registered after token rotation and clear the open TODO.
+
+Commands run:
+- python3 Google News RSS fetch for top 3 headlines
+- openclaw agent --agent local-title-optimizer ... (attempted local model summarization)
+- curl http://10.0.0.69:11434/v1/chat/completions model=qwen3.5:122b-a10b (attempted local summarization)
+- curl http://10.0.0.69:11434/v1/chat/completions model=qwen3.5:35b-a3b (attempted local summarization)
+Purpose:
+- Execute requested web-fetch + local-model summary architecture test.
+Findings:
+- Both direct local model runs returned `model runner has unexpectedly stopped` (resource/runtime issue on local model server).
+
+Commands run:
+- openclaw message send --channel discord --target channel:1476707949555613860 --message "..."
+Purpose:
+- Deliver the requested news+importance summary to Discord #tori despite local runtime failures.
+
+## Summary of tasks today (local model + render pipeline hardening)
+- Removed `qwen3.5:122b-a10b` from default local fallback/allowed path; standardized default local handoff to `qwen3.5:35b-a3b`.
+- Diagnosed local runtime instability: repeated `model runner has unexpectedly stopped` events under load; observed process/memory churn indicating runner reload thrash.
+- Verified `qwen3-coder-next` local path is stable (`LOCAL_OK`) and used it successfully for local-write + Discord #tori posting test.
+- Diagnosed SSH/render wrapper failures and corrected user target to `hopej@10.0.0.69`.
+- Refactored remote package flow to split submit + status polling on Zephyrus.
+- Implemented/validated deterministic job flow producing required artifacts (video + srt + thumbnail) with final success JSON.
+
+## Local Model Escalations
+- issue_id: localrun_1772475997
+  channel: webchat
+  trigger_type: local-runtime
+  local_model: qwen3.5:35b-a3b / qwen3-coder-next
+  failure_mode: model_runner_stopped
+  why_failed: local inference runner intermittently exited during longer generation requests.
+  gpt52_fix: switched immediate generation tests to stable local lane (`qwen3-coder-next`) and continued architecture validation.
+  resolution_status: mitigated
+  tags: #local-fallback #local-runtime #stability
+
+## Codes ran today
+
+### Local model/fallback verification and runtime diagnostics
+```bash
+openclaw models status --json | jq '{resolvedDefault,aliases,fallbacks,allowed}'
+curl -sS http://10.0.0.69:11434/v1/models | jq -r '.data[].id'
+curl -sS http://10.0.0.69:11434/v1/chat/completions ... model=qwen3.5:35b-a3b
+curl -sS http://10.0.0.69:11434/v1/chat/completions ... model=qwen3-coder-next:latest
+```
+Purpose: confirm active model routing, validate local endpoint health, and identify stable local model lane.
+
+### Heartbeat policy update
+```bash
+cat > ~/.openclaw/workspace/HEARTBEAT.md <<'EOF'
+# heartbeat now restricted to 11:00 AM and 10:00 PM ET
+
+
+## Summary of tasks today (local model + render pipeline hardening)
+- Removed qwen3.5:122b-a10b from default local fallback/allowed path; standardized default local handoff to qwen3.5:35b-a3b.
+- Diagnosed local runtime instability: repeated "model runner has unexpectedly stopped" under load with process/memory churn.
+- Verified qwen3-coder-next local path is stable (LOCAL_OK) and used it for local-write + Discord #tori posting test.
+- Corrected SSH render user target to hopej@10.0.0.69.
+- Refactored remote package flow to split submit + status polling on Zephyrus.
+- Validated deterministic success JSON with required artifacts (video + srt + thumbnail).
+
+## Local Model Escalations
+- issue_id: localrun_1772475997
+  channel: webchat
+  trigger_type: local-runtime
+  local_model: qwen3.5:35b-a3b / qwen3-coder-next
+  failure_mode: model_runner_stopped
+  why_failed: local inference runner intermittently exited during longer generation requests.
+  gpt52_fix: switched immediate generation tests to stable local lane (qwen3-coder-next) and continued architecture validation.
+  resolution_status: mitigated
+  tags: #local-fallback #local-runtime #stability
+
+## Codes ran today
+- openclaw models status --json + local /v1/models checks + local chat completion canaries.
+- Updated HEARTBEAT.md windows to 11:00 AM and 10:00 PM ET.
+- Tested render_submit_once.sh and SSH wrapper command path with allowed command form.
+- Implemented split submit/status flow via submit_package_v1.ps1 and get_job_status.ps1 over PowerShell -File SSH calls.
+
+## Final verified successful artifacts
+- render_job_id: bc5744cd8f0242b794b487ff7bea43f3
+- thumbnail_job_id: f0076662f6ac48a1a47ff6a536ea6e72
+- video: C:\ai\openclaw-worker\data\out\bc5744cd8f0242b794b487ff7bea43f3.mp4
+- srt: C:\ai\openclaw-worker\data\out\bc5744cd8f0242b794b487ff7bea43f3.srt
+- thumbnail: C:\ai\openclaw-worker\data\out\f0076662f6ac48a1a47ff6a536ea6e72.jpg
+
+
+### Project Shorts current state snapshot (17:03 ET)
+- Added/active hooks: shorts-workflow-controller (+ existing shorts-approval-router still present).
+- Stage policy and routing targets are set for ideas -> hash-tags -> shorts-video.
+- Flexible command aliases added for APPROVAL/CHANGE in ideas/hash-tags channels.
+- Zephyrus execution integrated in controller for approved package path.
+- Known live-test caveat: ideas/packages must be index-captured deterministically for numeric approvals to route reliably.
+
+### Add Zephyrus local TTS + burned-caption scripts and ID/contract doc
+Commands run:
+- Created `/home/tori/.openclaw/workspace/scripts/zephyrus/tts_piper.ps1`
+- Created `/home/tori/.openclaw/workspace/scripts/zephyrus/render_burned_captions.ps1`
+- Created `/home/tori/.openclaw/workspace/projects/shorts-controller/IDS_AND_CONTRACT.md`
+Purpose:
+- Add PowerShell-friendly local TTS path (Piper) for voiceover generation.
+- Add caption-burn step so final video can include embedded captions while preserving SRT.
+- Document explicit ID placement and render contract requirements for workflow determinism.
+
+## Recall anchors sync (cron 87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5) — 9:18 PM run
+- Executive summary: Synced `recall/README.md` auto anchors using changes since previous `lastRunIso`, deduped bullets, and advanced sync state.
+- Detailed summary: Loaded prior state (`2026-03-02T20:18:48Z`), scanned sandbox memory + workspace stable-pointer paths modified after that timestamp, rewrote `## Context anchors (auto)` with pointer-only bullets, then wrote new UTC `lastRunIso`.
+- Codes ran today:
+  - Context/state inspection
+    - `date -Is && ls -la /home/tori/.openclaw/workspace && ls -la /home/tori/.openclaw/workspace/memory | tail -n 5`
+    - `for f in .../SOUL.md .../USER.md .../MEMORY.md; do sed -n '1,80p' "$f"; done`
+    - `for f in .../memory/2026-03-02.md .../memory/2026-03-01.md; do sed -n '1,80p' "$f"; done`
+    - `cat /home/tori/.openclaw/workspace/recall/.anchors-sync.json`
+    - `sed -n '1,220p' /home/tori/.openclaw/workspace/recall/README.md`
+  - Mandatory anchor scans (after `lastRunIso`)
+    - `find /home/tori/.openclaw/sandboxes/agent-main-f331f052/memory -maxdepth 1 -type f -name '*.md' -newermt <lastRunIso> -printf '%p\n' | sort`
+    - `find /home/tori/.openclaw/workspace -type f -newermt <lastRunIso> -printf '%p\n' | grep -E '/(recall/|hooks/|projects/|scripts/)|/TODOS\.md$' | sort`
+  - Rewrite + state update
+    - `python3` script: normalize/dedupe `## Context anchors (auto)` bullets in `recall/README.md` and set `recall/.anchors-sync.json` to `{"lastRunIso":"2026-03-03T02:19:13Z"}`.
+    - `awk ... / sed` validation of updated auto section and state.
+- Trigger transcript snippet: "[cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5 Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+
+### STT auto-tune monitor (cron f88fdeb1-a5c0-43a1-aa60-bd5490c78666) — 9:39 PM run
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh`
+  - Why: profile hash changed after benchmark; `.stt_profile.env` auto-updated to fastest valid profile (`fast_tiny`) to reduce voice-note latency.
+
+
+### Project Shorts pause checkpoint (23:22 ET)
+- User requested pause and resume later.
+- Current blocker: shorts-workflow-controller ingress/state persistence is inconsistent in live Discord flow.
+- Symptoms: hook sometimes logs msg_seen, but state.json remains empty; recent approvals did not appear in audit/debug updates.
+- Decision: keep direct Zephyrus `package_from_text.ps1` as production fallback until controller is stable.
+- Next session priority: fix ingress reliability, package upsert persistence, and hash-tags -> shorts-video deterministic transition.
+
+### Deep-dive research artifact created for hash-tags workflow failures
+Commands run:
+- Web fetch references for idempotency + WAL + discord docs pages.
+- Created `/home/tori/.openclaw/workspace/recall/hash-tag_solutions.md` with solution set + fallback plans + acceptance tests.
+Purpose:
+- Preserve actionable remediation plan for next session with deterministic implementation path.

@@ -1,0 +1,56 @@
+# 2026-03-09
+
+## Executive summary
+- Restored Signal DM + group responses by removing a deny rule for channel=signal from sendPolicy, then restarting the gateway service.
+
+## Detailed summary
+- Root cause: sendPolicy rules included an explicit deny match for {channel: signal}, which prevented outgoing responses even though Signal ingest looked configured/running.
+- Fix applied: set sendPolicy.rules to an empty list (default allow), then restarted openclaw-gateway.service.
+- Verification: after restart, both Signal DM and Signal group messages received responses again.
+
+## Receipt ingest (Signal) — queue + worker (testing)
+- Status: set to "gold" for testing until next real receipt is available.
+- Design: receipt-ingest hook enqueues jobs to projects/receipts/inbox; openclaw-receipt-worker.service processes jobs, runs vision transcript via openclaw agent, then ingests transcript into Google Sheets via scripts/ingest_receipt.py.
+- Logs: /tmp/receipt-ingest.log (hook) and /tmp/receipt-worker.log (worker).
+
+## Signal hardening — groupPolicy allowlist
+- Changed ~/.openclaw/openclaw.json: channels.signal.groupPolicy from "open" -> "allowlist" (kept groupAllowFrom unchanged).
+- Restarted openclaw-gateway.service; verified Signal channel OK.
+
+## Cron: Tech trend digest fix
+- Root cause of prior failures: cron delivery failed with "cron announce delivery failed"; likely due to Discord delivery constraints (message length / delivery path).
+- Verified: manual run delivered successfully (deliveryStatus=delivered).
+- Updated cron job prompt to enforce <1800 chars and remove meta text (no “I did not post…”).
+
+## Codes ran today
+
+### Diagnose Signal / gateway status
+```bash
+openclaw status
+openclaw gateway status
+ps aux | rg -n "signal-cli.*daemon" || true
+jq '.channels.signal | {enabled, dmPolicy, groupPolicy, allowFrom, groupAllowFrom, account, cliPath, autoStart}' ~/.openclaw/openclaw.json
+```
+
+### Inspect logs (Signal inbound)
+```bash
+openclaw logs --limit 500 --plain | rg -i "signal|dm-test-1|ping" | tail -n 120
+openclaw logs --help | sed -n '1,200p'
+# file-log tail
+tail -n 400 /tmp/openclaw/openclaw-2026-03-08.log | rg -i "signal|dm-test-1|ping|drop|allowlist|deny|from" | tail -n 200
+```
+
+### Fix: remove Signal deny sendPolicy rule + restart gateway
+```json
+{
+  "dmScope": "per-channel-peer",
+  "sendPolicy": {
+    "default": "allow",
+    "rules": []
+  }
+}
+```
+```bash
+systemctl --user restart openclaw-gateway.service
+systemctl --user status --no-pager openclaw-gateway.service
+```

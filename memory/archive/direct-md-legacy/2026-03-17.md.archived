@@ -1,0 +1,18 @@
+# 2026-03-17
+
+## Codes ran today
+
+
+### STT auto-tune maintenance (cron follow-up) — 08:28 EDT
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+Purpose: execute the scheduled STT auto-tune pass and keep voice latency optimized automatically.
+Result: profile changed because the tuner found `quality_small` faster than the previous `fast_tiny` profile on the latest sample (`4274 ms` vs `4311 ms`). Updated profile now sets `WHISPER_MODEL=small`, `WHISPER_BEAM_SIZE=5`, `FAST_MODE=0`.
+
+### STT auto-tune maintenance (cron) — 00:27 EDT
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+Purpose: execute the scheduled STT auto-tune pass and keep voice latency optimized automatically.
+Result: profile changed because the tuner found `fast_tiny` faster than the previous `quality_small` profile on the latest sample (`4258 ms` vs `5243 ms`). Updated profile now sets `WHISPER_MODEL=tiny`, `WHISPER_BEAM_SIZE=1`, `FAST_MODE=1`.

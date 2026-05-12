@@ -1,0 +1,3 @@
+## Codes ran today
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tune updated the STT profile after benchmarking current modes; `fast_tiny` became the fastest valid profile on the latest sample (6137 ms vs `quality_small` at 6428 ms and `fast_small` at 6726 ms), so the active profile was refreshed.
+- `scripts/update_ingredients_cache.py` + `scripts/crossref_ingredients.py` — weekly ingredient library refresh and internet cross-reference maintenance.

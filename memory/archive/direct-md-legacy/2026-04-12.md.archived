@@ -1,0 +1,5 @@
+# 2026-04-12
+
+## Codes ran today
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tune updated the STT profile after benchmarking current modes; `quality_small` became the fastest valid profile on the latest sample (4572 ms vs `fast_tiny` at 4619 ms), so the active profile was refreshed.
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tune updated the STT profile after benchmarking current modes; `fast_tiny` became the fastest valid profile on the latest sample (4929 ms vs `quality_small` at 5296 ms), so the active profile was refreshed.

@@ -1,0 +1,210 @@
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-09 04:20 EDT / 2026-05-09 08:20 UTC. Read lastRunIso `2026-05-09T02:20:00Z`, scanned sandbox memory and workspace stable-pointer paths, added 0 new README anchor bullet(s), verified no duplicate canonical anchors and no secret-like/generated auto bullets, and updated `recall/.anchors-sync.json` to `2026-05-09T08:20:00Z`.
+- New anchors: none.
+- Note: first script-creation attempts failed from nested heredoc delimiter collisions; logged as `ERR-20260509-001` and reran with a safer delimiter.
+
+## Codes ran today
+- Recall anchors sync: mandatory state read, recent sandbox-memory scan, workspace stable-pointer scan, pointer-only README update, duplicate/generated/secret verification, sync-state update, learning-log append for heredoc failures, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+# failed first attempts: heredoc delimiter collisions while creating .tmp/recall_anchors_sync_20260509_0820.py
+cat > .tmp/recall_anchors_sync_20260509_0820.py <<'OUTER_RECALL_SYNC_20260509_0820'
+# Script read recall/.anchors-sync.json, scanned sandbox memory and workspace stable-pointer files modified after lastRunIso,
+# wrote only non-secret pointer-level bullets under Context anchors auto, verified duplicate/generated/secret-like bullets,
+# updated recall/.anchors-sync.json to 2026-05-09T08:20:00Z, logged ERR-20260509-001, and appended this daily-memory log.
+OUTER_RECALL_SYNC_20260509_0820
+python3 .tmp/recall_anchors_sync_20260509_0820.py
+```
+
+## Codes ran today
+- Recall anchor sync follow-up verification and repair notes: patched the temporary sync script after over-strict validation rejected existing historical anchors (`plugins/`, project roots/root scripts, workflows, and runtime-state pointers already present in README), reran successfully, and verified final README/state/daily-memory state.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY'
+# Patched .tmp/recall_anchors_sync_20260509_0820.py to accept existing plugins/project-root/workflow anchors.
+PY
+python3 .tmp/recall_anchors_sync_20260509_0820.py
+python3 - <<'PY'
+# Final verification: recall/.anchors-sync.json == 2026-05-09T08:20:00Z,
+# AUTO_BULLETS=116, DUPLICATES=0, SECRET_LIKE=0, GENERATED_ARTIFACTS=0,
+# and displayed the tail of memory/2026-05-09.md.
+PY
+```
+
+## Codes ran today
+- Final recall sync gate after the command-log/error-log addendum: asserted state timestamp, duplicate-free anchors, no secret-like auto bullets, and no generated artifact anchors.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY'
+# Asserted recall/.anchors-sync.json lastRunIso == 2026-05-09T08:20:00Z.
+# Asserted Context anchors (auto): AUTO_BULLETS=116, DUPLICATES=0, SECRET_LIKE=0, GENERATED_ARTIFACTS=0.
+PY
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-05-09T04:28:05-04:00. `autotune_stt.sh` exited 0; profile unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0`). Latest STT log: `[2026-05-09 04:28:05 EDT] no audio sample found`. Consecutive command failures: 0; consecutive no-sample runs: 1.
+
+## Codes ran today
+- STT auto-tune scheduled run, latest log/profile check, cron-state update, and daily command logging to keep voice transcription latency optimized automatically. Profile unchanged; command logged per Sam's daily command logging preference, no external notification needed.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+start_iso=$(date -Is)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+status=$?
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+latest_log=$(tail -n 1 memory/stt-autotune.log 2>/dev/null || true)
+printf 'STATUS=%s\nSTART_ISO=%s\nBEFORE_HASH=%s\nAFTER_HASH=%s\nCHANGED=%s\nBEFORE_PROFILE=%s\nAFTER_PROFILE=%s\nLATEST_LOG=%s\n' "$status" "$start_iso" "$before_hash" "$after_hash" "$([ "$before_hash" != "$after_hash" ] && echo yes || echo no)" "$before_profile" "$after_profile" "$latest_log"
+python3 - <<'PY_INNER'
+# Updated runtime/local/stt-autotune-cron-state.json with latest success/failure/no-sample counters.
+# Appended this daily-memory note per Sam's command logging preference.
+PY_INNER
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-05-09T08:28:02-0400. `autotune_stt.sh` exited 0; profile unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0`) . Latest STT log: `[2026-05-09 08:28:02 EDT] no audio sample found`. Consecutive command failures: 0; consecutive no-sample runs: 14.
+
+## Codes ran today
+- STT auto-tune scheduled run, latest log/profile check, cron-state update, and daily command logging to keep voice transcription latency optimized automatically. Profile unchanged; command logged per Sam's daily command logging preference, no external notification needed.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+start_iso=$(date -Is)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+status=$?
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+latest_log=$(tail -n 1 memory/stt-autotune.log 2>/dev/null || true)
+python3 - <<'PY_INNER'
+# Updated runtime/local/stt-autotune-cron-state.json with latest success/failure/no-sample counters.
+# Appended this daily-memory note per Sam's command logging preference.
+PY_INNER
+```
+
+
+## Summary of tasks today
+- Ran Daily 9AM priorities + health summary for 2026-05-09. Healthcheck completed: Gateway reachable on local loopback, Signal ON/OK with 2/2 accounts, security summary unavailable, and pnpm update available (`npm update 2026.5.7`).
+- Read today’s memory and extracted morning priorities. Current daily notes mainly contain automated recall/STT maintenance; no new user-facing urgent item was logged before this healthcheck.
+- Logged two low-priority tooling gotchas: packaged `healthcheck` skill could not be read through the sandboxed `read` tool, and initial daily-memory append attempts hit nested heredoc delimiter collisions.
+
+## Codes ran today
+- Daily maintenance healthcheck and morning-priority extraction/logging.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+# Read memory/2026-05-09.md and extracted top 3 actionable priorities for Sam's morning summary.
+# Failed append attempts: inline heredoc scripts collided with heredoc delimiter text inside the markdown payload.
+python3 .tmp/log_daily_health_20260509.py
+```
+
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-09 10:20 EDT / 2026-05-09 14:20 UTC. Read lastRunIso `2026-05-09T08:20:00Z`, scanned sandbox memory and workspace stable-pointer paths, added 1 new README anchor bullet(s), verified no duplicate canonical anchors and no secret-like/generated auto bullets, and updated `recall/.anchors-sync.json` to `2026-05-09T14:20:00Z`.
+- New anchors: `~/.openclaw/workspace/projects/market-signal-assistant/reports`.
+
+## Codes ran today
+- Recall anchors sync: mandatory state read, recent sandbox-memory scan, workspace stable-pointer scan, pointer-only README update, duplicate/generated/secret verification, sync-state update, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 .tmp/recall_anchors_sync_20260509_1420.py
+```
+
+## Codes ran today
+- Recall anchors sync repair/final gate: removed one generated reports-directory anchor that was too broad, then re-verified final README/state. Final new stable anchors for this run: 0.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 .tmp/repair_recall_anchors_sync_20260509_1420.py
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-05-09T12:28:08-04:00. `autotune_stt.sh` exited 0; profile unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0`). Latest STT log: `[2026-05-09 12:28:08 EDT] no audio sample found`. Consecutive command failures: 0; consecutive no-sample runs: 2.
+
+## Codes ran today
+- STT auto-tune scheduled run, latest log/profile check, cron-state update, and daily command logging to keep voice transcription latency optimized automatically. Profile unchanged; command logged per Sam's daily command logging preference, no external notification needed.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+start_iso=$(date -Is)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+status=$?
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+latest_log=$(tail -n 1 memory/stt-autotune.log 2>/dev/null || true)
+python3 - <<'PY_INNER'
+# Updated runtime/local/stt-autotune-cron-state.json with latest success/failure/no-sample counters.
+# Appended this daily-memory note per Sam's command logging preference.
+PY_INNER
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-09 16:20 EDT / 2026-05-09 20:20 UTC. Read lastRunIso `2026-05-09T14:20:00Z`, scanned sandbox memory and workspace stable-pointer paths, added 0 new README anchor bullet(s), verified no duplicate canonical anchors and no secret-like/generated auto bullets, and updated `recall/.anchors-sync.json` to `2026-05-09T20:20:00Z`.
+- New anchors: none.
+
+## Codes ran today
+- Recall anchors sync: mandatory state read, recent sandbox-memory scan, workspace stable-pointer scan, pointer-only README update, duplicate/generated/secret verification, sync-state update, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 .tmp/recall_anchors_sync_20260509_2020.py
+```
+
+## Codes ran today
+- Recall anchors sync final gate: asserted sync-state timestamp, duplicate-free auto anchors, no secret-like auto bullets, and no generated-artifact anchors.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY'
+# Asserted recall/.anchors-sync.json lastRunIso == 2026-05-09T20:20:00Z.
+# Asserted Context anchors (auto): duplicates=0, secret_like=0, generated_artifacts=0.
+PY
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-05-09T20:28:00-04:00. `autotune_stt.sh` exited 0; profile unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0`). Latest STT log: `[2026-05-09 20:28:00 EDT] no audio sample found`. Consecutive command failures: 0; consecutive no-sample runs: 15.
+
+## Codes ran today
+- STT auto-tune scheduled run, latest log/profile check, cron-state update, and daily command logging to keep voice transcription latency optimized automatically. Profile unchanged; command logged per Sam's daily command logging preference while keeping the cron quiet.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+start_iso=$(date -Is)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+status=$?
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+latest_log=$(tail -n 1 memory/stt-autotune.log 2>/dev/null || true)
+python3 - <<'PY_INNER'
+# Updated runtime/local/stt-autotune-cron-state.json with latest success/failure/no-sample counters.
+# Appended this daily-memory note per Sam's command logging preference.
+PY_INNER
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-09 22:20 EDT / 2026-05-10 02:20 UTC. Read lastRunIso `2026-05-09T20:20:00Z`, scanned sandbox memory and workspace stable-pointer paths, added 0 new README anchor bullet(s), verified no duplicate canonical anchors and no secret-like/generated auto bullets, and updated `recall/.anchors-sync.json` to `2026-05-10T02:20:00Z`.
+- Recent sandbox memory files scanned: 0.
+- New anchors: none.
+
+## Codes ran today
+- Recall anchors sync: mandatory state read, recent sandbox-memory scan, workspace stable-pointer scan, pointer-only README update, duplicate/generated/secret verification, sync-state update, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 .tmp/recall_anchors_sync_20260509_2220.py
+```
+## Codes ran today
+- Recall anchors sync repair/final gate: removed accidentally-added runtime provider-cache bullets from the failed first pass, hardened the generated-artifact filter, reran sync successfully, logged the error learning, and asserted final README/state safety.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY'
+# Removed 149 `state/provider_cache/...` generated runtime bullets from recall/README.md after the first sync pass failed validation.
+PY
+python3 .tmp/recall_anchors_sync_20260509_2220.py
+python3 - <<'PY'
+# Asserted recall/.anchors-sync.json lastRunIso == 2026-05-10T02:20:00Z.
+# Asserted Context anchors (auto): duplicates=0, secret_like=0, provider_cache_artifacts=0.
+# Logged ERR-20260509-2220 in .learnings/ERRORS.md.
+PY
+```

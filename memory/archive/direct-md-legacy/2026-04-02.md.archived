@@ -1,0 +1,30 @@
+# 2026-04-02
+
+## Trip log (Italy)
+- Lunch at **Le Chalet** (near AV Hotel / Milano Centrale).
+  - Shared: rice with scampi & shrimp; spaghetti carbonara; spaghetti with red sauce.
+- Dinner at **Da Michele**:
+  - Regina Margherita, halal pizza, indiavola pizza, fried seafood, fries.
+
+## Upcoming logistics
+- **Tomorrow:** Italo train **17:17** → **Firenze S.M. Novella** (hard time).
+
+## Day summary
+- Main focus:
+- Important outcomes:
+- Current risks:
+- Next priority:
+
+## Incidents
+
+### backup-maintenance
+- Problem: Needed reliable config/workspace backups.
+- Cause: Routine validation required a verified Windows D: target.
+- Change made: Created archives, copied them to the backup target, and verified latest archive.
+- Result: PASS
+- Current state: Backup workflow is operational when /mnt/d is mounted.
+- Next step: No immediate action unless verify starts failing.
+- Files/paths: /home/tori/.openclaw, /home/tori/.openclaw/workspace, /mnt/d/openclaw-backups
+
+## Codes ran today
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — STT auto-tune monitor updated `.stt_profile.env` after benchmarking recent audio so voice latency stays optimized automatically.

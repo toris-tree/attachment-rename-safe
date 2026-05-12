@@ -1,0 +1,14 @@
+## Codes ran today
+
+- 2026-03-31T20:27:58-04:00 /home/tori/.openclaw/workspace/scripts/autotune_stt.sh — profile changed to fast_tiny (WHISPER_MODEL=tiny, WHISPER_BEAM_SIZE=1, FAST_MODE=1) because latest benchmark on 374249bc-df11-4baf-9ebe-91d4bcdf2e0d.aac was fastest for fast_tiny at 4804 ms vs fast_small 5630 ms and quality_small 5175 ms.
+
+- 2026-03-31T08:28:09-04:00 /home/tori/.openclaw/workspace/scripts/autotune_stt.sh — profile changed to quality_small (WHISPER_MODEL=small, WHISPER_BEAM_SIZE=5, FAST_MODE=0) because latest benchmark on 806ed8e5-5836-4621-a439-cff84ec55087.aac was fastest for quality_small at 4459 ms vs fast_tiny 4601 ms and fast_small 5405 ms.
+- 2026-03-31T00:28:01-04:00 /home/tori/.openclaw/workspace/scripts/autotune_stt.sh — profile changed to fast_tiny (WHISPER_MODEL=tiny, WHISPER_BEAM_SIZE=1, FAST_MODE=1) because latest benchmark on ff72732f-cfe1-4f25-9bb4-a749b4ec38cd.aac was fastest for fast_tiny at 4962 ms vs quality_small 5038 ms and fast_small 5354 ms.
+## Day summary
+- Main focus:
+- Important outcomes:
+- Current risks:
+- Next priority:
+
+## Notes
+- User is taking the localmodel laptop for this trip; any tasks that depend on localmodel availability should be assumed unavailable during the trip unless explicitly confirmed otherwise.

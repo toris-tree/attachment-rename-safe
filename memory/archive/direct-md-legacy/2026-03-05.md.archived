@@ -1,0 +1,53 @@
+# 2026-03-05
+
+## Executive summary
+- STT autotune maintenance cron executed successfully at 06:06 EST.
+- Profile remained unchanged (best profile still `quality_small`).
+
+## Detailed summary
+- Ran `scripts/autotune_stt.sh` to benchmark recent inbound audio and select lowest-latency valid STT profile.
+- Latest run result: `unchanged best=quality_small` with no errors.
+
+## Codes ran today
+
+### STT auto-tune monitor (cron)
+Purpose: Keep voice transcription latency optimized using latest audio sample.
+
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+
+```bash
+tail -n 5 /home/tori/.openclaw/workspace/memory/stt-autotune.log
+```
+
+## Healthcheck snapshots
+- 2026-03-05 09:00:18 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 28ms · auth token · AsusA17 (172.17. │ | Summary: 1 critical · 1 warn · 2 info | │ Update │ pnpm · npm latest 2026.3.2 │ | │ Signal │ ON │ OK │ configured │
+
+### STT auto-tune monitor (cron 14:05 EST)
+Purpose: Scheduled latency optimization check; keep STT profile tuned to latest benchmark sample.
+
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+tail -n 8 /home/tori/.openclaw/workspace/memory/stt-autotune.log
+```
+
+- Result: `unchanged best=quality_small ms=4940` at 14:06:21 EST.
+- Note: No profile change, so no additional "profile changed" entry required.
+
+### Trigger snippet
+- "[cron:f88fdeb1-a5c0-43a1-aa60-bd5490c78666 STT auto-tune monitor] Run continuous STT optimization ... Keep this quiet unless failures occur repeatedly (3 runs)."
+
+### STT auto-tune monitor (cron 18:06 EST) — profile updated
+Purpose: Benchmark latest inbound audio and automatically select the lowest-latency STT settings that still produce valid text.
+
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+
+- Why logged: Run updated `/home/tori/.openclaw/workspace/.stt_profile.env`.
+- Result: `updated best=fast_tiny ms=3084` (switched from `quality_small` to `fast_tiny` based on lower measured latency).
+
+```bash
+tail -n 3 /home/tori/.openclaw/workspace/memory/stt-autotune.log
+```

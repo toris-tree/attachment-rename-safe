@@ -1,0 +1,229 @@
+# 2026-03-12
+
+## Executive summary
+- STT auto-tune cron ran successfully; STT profile was updated based on latest inbound audio benchmark.
+- Recall anchors sync: added pointer for `scripts/signal_group_enqueue_watchdog.sh`; updated `recall/.anchors-sync.json`.
+
+## Detailed summary
+- Ran `scripts/autotune_stt.sh` (benchmarked tiny/small configurations via `voice_roundtrip.sh` against the latest inbound audio sample).
+- The script detected a profile change (hash changed) and rewrote `.stt_profile.env` to the current best-performing settings.
+
+## Codes ran today
+### STT auto-tune (cron: STT auto-tune monitor)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+- Why: auto-benchmark showed a different best-performing STT configuration for latency/valid output on the latest sample; profile file `.stt_profile.env` updated accordingly (current: WHISPER_MODEL=tiny, WHISPER_BEAM_SIZE=1, FAST_MODE=1).
+
+
+
+### Recall anchors sync (cron: Recall anchors sync)
+```bash
+cd /home/tori/.openclaw/workspace
+
+# read state + compute lastRunIso fallback
+python3 - <<'PY'
+import json
+from datetime import datetime, timezone, timedelta
+from pathlib import Path
+p=Path('recall/.anchors-sync.json')
+last = json.loads(p.read_text()).get('lastRunIso','') if p.exists() else ''
+if not last:
+    last=(datetime.now(timezone.utc)-timedelta(days=7)).isoformat().replace('+00:00','Z')
+print(last)
+PY
+
+# scan recent memory + workspace pointer-like files
+lastRunIso='2026-03-11T22:17:28-04:00'
+find /home/tori/.openclaw/sandboxes/agent-main-f331f052/memory -maxdepth 1 -type f -name '*.md' -newermt "$lastRunIso" -print | sort
+find /home/tori/.openclaw/workspace -type f \
+  \( -name 'TODOS.md' -o -name 'README.md' -o -name '*.sh' -o -name '*.py' -o -name '*.js' -o -name '*.ts' -o -name '*.yml' -o -name '*.yaml' \) \
+  -newermt "$lastRunIso" -print | sort
+
+# update recall/README.md (no dupes) + update state
+python3 - <<'PY'
+# (log note) added anchor for scripts/signal_group_enqueue_watchdog.sh; bumped recall/.anchors-sync.json lastRunIso
+PY
+```
+- Why: keep `recall/README.md` up to date with stable path/command pointers for context resets.
+
+### STT auto-tune monitor (manual verification)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+bash -lc '/home/tori/.openclaw/workspace/scripts/autotune_stt.sh; echo EXIT:$?'
+sed -n '1,200p' /home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+tail -n 5 /home/tori/.openclaw/workspace/memory/stt-autotune.log
+ls -l /home/tori/.openclaw/workspace/memory/2026-03-12.md
+sed -n '1,120p' /home/tori/.openclaw/workspace/memory/2026-03-12.md
+```
+- Why: cron run at ~04:28 EDT produced no stdout but exited 0; checked script logic and `stt-autotune.log` to confirm most recent run was `unchanged` (no profile rewrite needed on that sample).
+
+## Healthcheck snapshots
+- 2026-03-12 09:00:19 EDT | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · unreachable (timeout) │ | Summary: 1 critical · 2 warn · 1 info | │ Update │ available · pnpm · npm update 2026.3.11 │ | │ Signal │ ON │ OK │ configured │
+
+### Daily 9AM priorities + health summary (cron:0773e06e-d8b8-4027-a3d5-363cadd32848)
+```bash
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+```
+- Why: capture morning OpenClaw status snapshot + drive a short daily priorities summary.
+
+### Recall anchors sync (cron: Recall anchors sync) — rerun (no new anchors)
+```bash
+cd /home/tori/.openclaw/workspace
+ls -la recall
+cat recall/.anchors-sync.json
+
+# scan for modified memory/pointer-like files since lastRunIso
+LAST=$(jq -r '.lastRunIso' recall/.anchors-sync.json)
+find /home/tori/.openclaw/sandboxes/agent-main-f331f052/memory -maxdepth 1 -type f -name '*.md' -newermt "$LAST" -printf '%TY-%Tm-%Td %TH:%TM %p\n' | sort
+find . -type f -newermt "$LAST" \
+  \( -path './recall/*' -o -path './hooks/*' -o -path './projects/*' -o -name 'TODOS.md' -o -name '*.sh' -o -name '*.py' -o -name '*.js' \) \
+  -printf '%TY-%Tm-%Td %TH:%TM %p\n' | sort | head -n 200
+
+# update state timestamp
+python3 - <<'PY'
+import json,datetime
+path='/home/tori/.openclaw/workspace/recall/.anchors-sync.json'
+now=datetime.datetime.now(datetime.timezone.utc).isoformat().replace('+00:00','Z')
+with open(path,'r',encoding='utf-8') as f: data=json.load(f)
+data['lastRunIso']=now
+with open(path,'w',encoding='utf-8') as f: json.dump(data,f,indent=2); f.write('\n')
+print(now)
+PY
+```
+- Result: no new stable context anchors found; `recall/README.md` unchanged; bumped `recall/.anchors-sync.json`.
+
+## Comms / Groups
+- (2026-03-12) Tori group DM: dedicated number set to +1 571-910-3288.
+  - Source: Sam message in main webchat.
+- (2026-03-12) Sam created a Signal group using the dedicated number (+1 571-910-3288) and added wife + Tori.
+- (2026-03-12) Signal group chat name confirmed: "tori images" (dedicated number +1 571-910-3288). Sam requested a one-time test message from Tori.
+- (2026-03-12) Attempted to locate Signal groupId after Sam sent "ping" in "tori images".
+  - Found OpenClaw Signal channel currently configured for account +1 571-443-0537 (openclaw config get channels.signal).
+  - No inbound Signal group message observed in gateway logs; likely the ping went to the new number’s Signal group, which is not the account OpenClaw is currently connected to.
+- (2026-03-12) Plan decided: keep Signal +1 571-443-0537 for personal DMs; use +1 571-910-3288 for group DM.
+- Generated signal-cli device link URI for dedicated group number linking:
+  - sgnl://linkdevice?uuid=HZZvLA_GZzPgg-5g5B5_ng%3D%3D&pub_key=BeDtONaUHB6aF4IBAXQ%2B8WUU6FEpYv6LUN%2FWYl3BuK0a
+  - Also generated terminal QR via qrencode.
+
+## Signal multi-account setup (DMs + groups)
+- Linked +1 571-910-3288 as a Signal device via `signal-cli link` (QR scan succeeded).
+- Updated OpenClaw config to use `channels.signal.accounts` with:
+  - default: +1 571-443-0537 (personal-dms)
+  - groups: +1 571-910-3288 (tori-groups)
+- Switched Signal channel to external daemon mode:
+  - `channels.signal.autoStart=false`
+  - `channels.signal.httpUrl=http://127.0.0.1:8080`
+- Created and started `signal-cli-daemon.service` (systemd --user) to avoid HTTP port conflicts.
+- Verified `openclaw channels status --probe`: both Signal accounts show running.
+
+### Codes ran today (Signal)
+```bash
+openclaw config unset channels.signal.account
+openclaw config set channels.signal.accounts '{ default: { name: "personal-dms", account: "+15714430537" }, groups: { name: "tori-groups", account: "+15719103288" } }'
+openclaw config set channels.signal.autoStart false
+openclaw config set channels.signal.httpUrl '"http://127.0.0.1:8080"'
+
+# systemd user service
+cat > ~/.config/systemd/user/signal-cli-daemon.service <<'UNIT'
+...
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable --now signal-cli-daemon.service
+
+openclaw channels status --probe
+openclaw gateway status
+```
+- (2026-03-12) Signal group test: captured groupId from logs as `Kpdb7VhqxjPNH0vn88GzG57/YIXJXqAhV/P9zYdA8tg=` and sent test message using `openclaw message send --channel signal --account groups --target signal:group:<id>`.
+- (2026-03-12) Found `hooks/signal-group-router-enqueue/index.js` is still hardcoded to old Signal groupId `group:VmFDWC+8JeZOEFZIaZAy+LovUwgk7SNHHS0Yu5jwqz8=`; new "tori images" groupId discovered as `group:Kpdb7VhqxjPNH0vn88GzG57/YIXJXqAhV/P9zYdA8tg=`. Need to update hook + restart gateway for receipts/ingredients automation to target the new group.
+
+### STT auto-tune monitor (cron run @ 16:27 EDT)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+tail -n 3 /home/tori/.openclaw/workspace/memory/stt-autotune.log
+```
+- Result: latest run logged `unchanged` (best=fast_tiny on sample afaf9955-7c40-4649-885e-8b8ed545c845.m4a), so no profile-change note appended.
+
+## Signal group lane: suppression + enqueue wiring
+- Issue: posting an image in "tori images" sometimes triggered a normal agent response (suppression hook disabled / not loaded).
+- Evidence: signal-group-router-enqueue did enqueue the image and job moved to `projects/router/done/`.
+- Fixes:
+  - Updated `hooks/signal-group-router-enqueue/index.js` to new groupId `group:Kpdb7VhqxjPNH0vn88GzG57/YIXJXqAhV/P9zYdA8tg=`.
+  - Rewrote `hooks/signal-ingredients-suppress/index.js` to use `message:preprocessed` and suppress image messages by checking `mediaType` + `mediaPath`.
+  - Added `hooks/signal-ingredients-suppress/HOOK.md` so it is discovered.
+  - Enabled via config: `hooks.internal.entries["signal-ingredients-suppress"].enabled=true` (hot reload applied).
+- Remaining: `openclaw hooks list` still shows `signal-ingredients-suppress` as disabled/not eligible despite config enable; needs follow-up (likely hook pack/install metadata mismatch).
+- (2026-03-12) Ingredients checker hook was still pointing at old Signal groupId. Updated `hooks/ingredients-checker/index.js` GROUP_ID to `group:Kpdb7VhqxjPNH0vn88GzG57/YIXJXqAhV/P9zYdA8tg=` and added `ctx.content='NO_REPLY'` suppression alongside body/bodyForAgent.
+- (2026-03-12) Ingredients worker was failing to reply to the new Signal group because it sent via the default Signal account (personal) -> "Group not found". Patched `scripts/ingredients_worker.mjs` to send with `--account groups` and restarted `openclaw-ingredients-worker.service`.
+
+## Receipt ingest verification + switch-over (tori images)
+- Re-authed gog for Sheets+Drive: `gog auth add tori.oc2660@gmail.com --services sheets,drive` (completed).
+  - Verified token present: `gog auth list` shows updatedAt 2026-03-12.
+- Patched `hooks/receipt-ingest/index.js` so group replies send via Signal account `groups` (3288) to avoid "Group not found".
+- Gateway + channels probe: gateway running; Signal default+groups both running.
+- DM lane (Signal default/personal) left unchanged.
+- (2026-03-12) Dedup + silence fixes for "tori images":
+  - Disabled `signal-group-router-enqueue` to prevent duplicate ingredients checks.
+  - Modified `receipt-ingest` to not send the "Got it — ingesting this receipt now." ack in groups (DMs only), keeping group lane quiet.
+- (2026-03-12) Set tori images group to automation-only: added hook `zz-signal-group-automation-only` (message:preprocessed) that suppresses main agent replies for all Signal messages in groupId `group:Kpdb7Vh...` without altering media metadata. Enabled via `hooks.internal.entries["zz-signal-group-automation-only"].enabled=true` (hot reload applied).
+- Disabled `signal-group-router-enqueue` to prevent duplicate ingredients checks.
+- (2026-03-12) Automation-only suppression: hook `zz-signal-group-automation-only` fires, but agent still replied "pong". Updated hook to emit ANNOUNCE_SKIP/NO_REPLY markers across ctx fields; requires validation.
+
+## Group DM / Signal automation lane — deep troubleshooting notes
+- Dedicated Signal group lane: "tori images" on +1 571-910-3288 (Signal groups account). GroupId: `group:Kpdb7VhqxjPNH0vn88GzG57/YIXJXqAhV/P9zYdA8tg=`.
+- Signal channel is configured multi-account:
+  - default (personal-dms): +1 571-443-0537
+  - groups (tori-groups): +1 571-910-3288
+  - Global groupPolicy/dmPolicy allowlist/pairing as per config.
+
+### Ingredients pipeline fixes
+- `hooks/ingredients-checker/index.js` originally pointed at old groupId; updated to new `group:Kpdb7Vh...`.
+- Ingredients worker reply initially failed with `Signal RPC -1: Group not found` because it sent via default account.
+  - Patched `scripts/ingredients_worker.mjs` to send replies with `openclaw message send --channel signal --account groups ...`.
+  - Retried failed jobs by copying `projects/ingredients/failed/*.json` back to `projects/ingredients/inbox/`; confirmed processing moved to DONE.
+
+### Receipt ingest verification + auth
+- Receipt worker was failing Google Sheets append with `invalid_grant` (token expired/revoked).
+  - Re-auth completed: `gog auth add tori.oc2660@gmail.com --services sheets,drive` (token updatedAt 2026-03-12).
+- Receipt ingest hook updated so group acknowledgements/replies use `--account groups` to avoid group not found.
+- Receipt worker logs previously showed `missing --account` / token issues; after re-auth new receipt job recorded as DONE (result json in `projects/receipts/done`).
+
+### Duplicate responses root cause
+- Duplicate "Ingredients check" responses occurred because same image could be processed by both:
+  - `signal-group-router-enqueue` (router lane)
+  - `ingredients-checker` (direct ingredients lane)
+- Chosen fix: disable `signal-group-router-enqueue` (config `hooks.internal.entries.signal-group-router-enqueue.enabled=false`).
+
+### Automation-only suppression issue (pong)
+- Added hook `zz-signal-group-automation-only` to suppress main agent replies in the group.
+- Observed: hook logs `SUPPRESS` entries, but group still receives a reply ("pong") and gateway logs `delivered reply to group:Kpdb7Vh...` after suppression.
+- Hot-reload / event wiring confusion: ensured hook registered for `message:received, message:preprocessed` per hooks loader log.
+- Discovered config pollution with quoted keys (e.g., `"signal-group-router-enqueue"`); rewrote `hooks.internal.entries` cleanly to remove stray keys.
+- Tried multiple suppression strategies:
+  - setting ctx.content/body/bodyForAgent/text/message/bodyText to NO_REPLY
+  - using runtime skip markers `ANNOUNCE_SKIP` / `REPLY_SKIP`
+- Still unresolved at time of compaction: group text triggers an auto reply despite suppression hook firing; likely requires different approach (possibly channel-level gating, or a dedicated group allow/requireMention-style feature for Signal not currently exposed).
+
+### Documentation note
+- OpenClaw docs include mention gating (`requireMention`) for some channels; config reference for Signal does not document groups.* requireMention keys (only dmPolicy/groupPolicy allowlists).
+
+## Systemd cleanup
+- Disabled watchdog timers that restart the gateway:
+  - `signal-group-watchdog.timer`
+  - `signal-group-enqueue-watchdog.timer`
+- Note: their corresponding .service units are static (TriggeredBy timers). Disabling the timers stops the restarts.
+
+## Receipt ingest: strict keyword gate
+- Implemented receipt keyword verification in `scripts/receipt_ingest_worker.mjs` for the local-OCR-from-image path:
+  - Preflight run: `python3 scripts/ingest_receipt.py --image <path> --preprocess --dry-run --source-id <messageId>`
+  - Reads `raw_text_path` from JSON, then requires `looksLikeReceiptText(rawText)` (must include total + money + tax/subtotal markers) before writing to Sheets.
+- Restarted `openclaw-receipt-worker.service` (pid 98427).
+
+## Receipts: review-then-approve pipeline
+- Implemented receipt review workflow so nothing is written to Sheets until explicit approval.
+  - Receipt inbox job -> dry-run OCR/parse -> write `projects/receipts/pending/<messageId>.json` and pointer `projects/receipts/pending_by_group.json`.
+  - Worker posts "Receipt review (pending)" summary to Signal group (via `--account groups`).
+  - New hook `receipt-approve` listens for `approve`/`reject`/`total 12.34` and creates commit jobs in `projects/receipts/commit_inbox/`.
+  - Receipt worker processes commit jobs and performs actual Sheets append.
+- Restarted `openclaw-receipt-worker.service` (pid 98656).
+- Disabled `receipt-total-override` hook (would bypass the approval gate).

@@ -1,0 +1,161 @@
+# 2026-03-15
+
+## Executive summary
+- Ran scheduled STT auto-tune maintenance (`scripts/autotune_stt.sh`).
+- Profile remained unchanged (`fast_tiny` stayed best; latest run ~4238 ms); no corrective action needed.
+
+## Detailed summary
+- Cron maintenance task executed at ~2026-03-15 00:28, ~04:28, and ~08:28 EDT.
+- Latest auto-tune log entry: `unchanged best=fast_tiny ms=4238`.
+- No repeated failures detected.
+
+## Codes ran today
+
+### STT auto-tune maintenance (cron)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+Purpose: run periodic STT profile benchmark/selection and keep voice latency optimized automatically.
+Result: profile unchanged; no profile-change memory append needed.
+
+### STT auto-tune verification / context load
+```bash
+set -e
+TODAY=$(date +%F)
+YESTERDAY=$(date -d 'yesterday' +%F)
+for f in SOUL.md USER.md memory/$TODAY.md memory/$YESTERDAY.md MEMORY.md; do
+  if [ -f "/home/tori/.openclaw/workspace/$f" ]; then
+    echo "===== $f ====="
+    sed -n '1,220p' "/home/tori/.openclaw/workspace/$f"
+    echo
+  fi
+done
+
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+
+set -e
+DATE=$(date +%F)
+echo '=== tail memory/stt-autotune.log ==='
+tail -n 10 memory/stt-autotune.log 2>/dev/null || true
+echo '=== today memory exists ==='
+sed -n '1,220p' "memory/$DATE.md"
+```
+Purpose: load required workspace context, run the scheduled STT auto-tune pass, and verify the latest tuner log entry for repeated-failure detection.
+Result: 04:28 EDT run succeeded; profile still unchanged (`fast_tiny`, 4238 ms); repeated failure threshold not met.
+
+
+### STT auto-tune maintenance (cron follow-up)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+set -e
+DATE=$(date +%F)
+echo '=== tail memory/stt-autotune.log ==='
+tail -n 12 memory/stt-autotune.log 2>/dev/null || true
+echo '=== today memory excerpt ==='
+sed -n '1,220p' "memory/$DATE.md"
+```
+Purpose: execute the scheduled 08:28 EDT STT auto-tune pass and confirm whether the tuner reported a profile change or repeated failures.
+Result: succeeded; latest log entry remained `unchanged best=fast_tiny ms=4238`; no profile-change append and no repeated-failure alert needed.
+
+
+### STT auto-tune maintenance (cron) — 12:28 EDT profile change
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+sed -n '1,220p' scripts/autotune_stt.sh
+tail -n 12 memory/stt-autotune.log
+```
+Purpose: execute the scheduled STT auto-tune pass, inspect the tuner criteria, and verify whether the selected profile changed.
+Result: profile changed from the prior `fast_tiny` settings to `quality_small` (`WHISPER_MODEL=small`, `WHISPER_BEAM_SIZE=5`, `FAST_MODE=0`) because the latest benchmark picked `quality_small` as fastest valid result on the newest sample (`4142 ms` vs `4186 ms` for `fast_tiny`).
+
+
+
+### STT auto-tune maintenance (cron follow-up) — 16:27 EDT
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+set -e
+DATE=$(date +%F)
+echo '=== tail memory/stt-autotune.log ==='
+tail -n 8 memory/stt-autotune.log 2>/dev/null || true
+rg -n "changed best=|unchanged best=|failure|error|profile" scripts/autotune_stt.sh memory/stt-autotune.log || true
+tail -n 80 "memory/$DATE.md"
+```
+Purpose: execute the scheduled 16:27 EDT STT auto-tune pass and verify whether the tuner changed profiles or hit repeated failures.
+Result: succeeded; profile remained `quality_small` with latest log entry `unchanged best=quality_small ms=4383`; no profile-change append and no repeated-failure alert needed.
+
+## Trigger snippets
+- "[cron:f88fdeb1-a5c0-43a1-aa60-bd5490c78666 STT auto-tune monitor] Run continuous STT optimization..."
+
+## Healthcheck snapshots
+- 2026-03-15 09:00:18 EDT | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · unreachable (missing scope: operator.read) │ | Summary: 0 critical · 2 warn · 1 info | │ Update │ pnpm · npm latest 2026.3.13 │ | │ Signal │ ON │ OK │ configured · accounts 2/2 │\n\n## Recall anchors sync — 10:16 EDT\n\nExecutive summary: Ran the scheduled recall-anchor sync, found no new stable non-duplicate anchors worth adding, and advanced the sync state.\n\nDetailed summary: Loaded `recall/.anchors-sync.json`, scanned recent sandbox memory and changed stable workspace pointer paths since the prior run, corrected an over-broad first pass that tried to add self-referential/duplicate entries, left `recall/README.md` effectively unchanged, and updated `recall/.anchors-sync.json` to `2026-03-15T14:16:00Z`.\n\nCodes ran today:\n\n### Recall anchor scan + cleanup\n```bash\npython3 - <<'PY'\n# loaded recall/.anchors-sync.json (defaulting to now-7d if missing)\n# scanned ~/.openclaw/sandboxes/agent-main-f331f052/memory/*.md modified after lastRunIso\n# scanned changed stable workspace pointers under recall/, hooks/, projects/, scripts/, and TODOS.md\n# filtered secrets, avoided duplicates, updated recall/.anchors-sync.json\nPY\n\npython3 - <<'PY'\n# removed over-broad self-referential and semantically duplicate bullets from recall/README.md\nPY\n```\nPurpose: keep `recall/README.md` limited to useful stable context anchors while advancing the sync state for the next cron run.\n\nTrigger snippet: "[cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5 Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."\n
+
+## Recall anchors sync
+- Executive summary: Updated `recall/README.md` auto-anchor section and refreshed `recall/.anchors-sync.json`.
+- Detailed summary: Scanned recent sandbox memory files and stable pointer-like workspace paths modified since the prior sync timestamp; added only non-duplicate pointer-level bullets.
+- Key request: "[cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5 Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+
+### Codes ran today
+```bash
+# scan/update recall anchors and sync state timestamp
+python3 - <<'PY'
+...cron recall anchor sync script executed...
+PY
+```
+
+### STT auto-tune maintenance (cron follow-up) — 2026-03-15 20:28:03 EDT
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+tail -n 8 memory/stt-autotune.log
+```
+Purpose: execute the scheduled STT auto-tune pass and verify whether the selected Whisper profile changed.
+Result: profile changed on this run; logged because the tuner selected a different best profile to keep voice latency optimized automatically.
+
+### STT auto-tune maintenance (cron follow-up) — 20:28 EDT
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+set -e
+DATE=$(date +%F)
+echo '=== tail memory/stt-autotune.log ==='
+tail -n 8 memory/stt-autotune.log 2>/dev/null || true
+```
+Purpose: execute the scheduled 20:28 EDT STT auto-tune pass and verify whether the tuner changed profiles or hit repeated failures.
+Result: succeeded; latest log entry remained `unchanged best=quality_small ms=4477`; no profile-change append beyond this run log and no repeated-failure alert needed.
+
+## Recall anchors sync
+
+### Executive summary
+- Updated `recall/README.md` auto-anchor pointers from recent workspace + sandbox memory activity.
+- Advanced `recall/.anchors-sync.json` to `2026-03-16T02:16:00Z`.
+
+### Detailed summary
+- Used `recall/.anchors-sync.json` as the baseline; prior `lastRunIso` resolved to `2026-03-15T20:16:00+00:00`.
+- Scanned recent sandbox memory notes and changed stable-pointer paths in the workspace.
+- Added new terse pointer bullets under `## Context anchors (auto)` without inserting secrets.
+
+### Key request snippet
+- "[cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5 Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+
+### Codes ran today
+#### Recall anchor sync
+```bash
+python3 - <<'PY'
+# read recall/.anchors-sync.json
+# scan sandbox memory/*.md newer than lastRunIso
+# scan workspace for changed stable-pointer files
+# append unique bullets under "## Context anchors (auto)"
+# write updated recall/README.md and recall/.anchors-sync.json
+PY
+```
+- Purpose: refresh pointer-only recall anchors.
+
+#### Verification
+```bash
+sed -n '1,220p' /home/tori/.openclaw/workspace/recall/README.md
+cat /home/tori/.openclaw/workspace/recall/.anchors-sync.json
+date +/home/tori/.openclaw/workspace/memory/%F.md
+```
+- Purpose: confirm the README/state updates and identify today's memory file.
+
+#### Memory logging retry after quoting error
+```bash
+cat >> /home/tori/.openclaw/workspace/memory/2026-03-15.md <<'EOF'
+# appended recall anchors sync summary block safely

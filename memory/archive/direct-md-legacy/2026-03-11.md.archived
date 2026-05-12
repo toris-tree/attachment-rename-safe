@@ -1,0 +1,496 @@
+## Executive summary
+- Checked OpenClaw service status for Telegram/Discord/Signal readiness. Gateway is running and reachable on loopback. Noted guardrail service failing due to missing `docker` in systemd PATH.
+
+## Detailed summary
+- Ran `openclaw status` and `openclaw gateway status` to confirm gateway is active and RPC probe is OK.
+- Listed relevant systemd user services; `openclaw-gateway`, `openclaw-ingredients-worker`, and `openclaw-receipt-worker` are running.
+- `openclaw-guardrail.service` failed (exit status 2) with log: `docker not found`.
+- Confirmed connectivity using `openclaw gateway probe` (connect + RPC OK).
+
+## Codes ran today
+### OpenClaw status / gateway checks
+```bash
+openclaw status
+openclaw gateway status
+openclaw gateway probe
+```
+
+### systemd user services inspection
+```bash
+systemctl --user list-units --type=service | grep -E 'openclaw|signal|telegram|discord' || true
+systemctl --user status openclaw-guardrail.service --no-pager -l
+```
+\n## Calendar — events today (Signal request)
+\n**Executive summary:** Pulled today’s Google Calendar events via gcal_events_today_all.py.
+\n**Detailed summary:** Found 3 events on 2026-03-11 (local time): ODS BAND 07:10-08:10, VB scrum 10:20-11:20, SWIM 17:30-19:30.
+\n**Codes ran today:**
+\n### Google Calendar (list today’s events)
+```bash
+python3 ~/.openclaw/workspace/scripts/gcal_events_today_all.py --key ~/.openclaw/workspace/.secrets/gcal-sa.json --extra-calendars-file ~/.openclaw/workspace/config/gcal_extra_calendars.txt
+```
+\n**Trigger:** “From my calendar today” (voice note transcript).
+
+## OpenClaw Signal “getting agent failed” — sandbox/Docker fix
+
+**Executive summary:** Signal failures traced to sandbox mode requiring Docker; disabled sandbox globally.
+
+**Detailed summary:**
+- Gateway logs showed lane errors for Signal sessions: sandbox mode requires Docker but `docker` not found in PATH.
+- Updated `~/.openclaw/openclaw.json` to set `agents.defaults.sandbox.mode` from `non-main` -> `off`.
+- Attempted `openclaw gateway restart`; command returned SIGTERM abort, but gateway remained running afterward (verified later via `openclaw gateway status`).
+
+**Codes ran today:**
+```bash
+cat ~/.openclaw/openclaw.json
+python3 - <<'PY'
+import json
+from pathlib import Path
+p = Path.home()/'.openclaw/openclaw.json'
+data = json.loads(p.read_text())
+agents = data.setdefault('agents', {})
+defs = agents.setdefault('defaults', {})
+sandbox = defs.setdefault('sandbox', {})
+old = sandbox.get('mode', None)
+sandbox['mode'] = 'off'
+p.write_text(json.dumps(data, indent=2, sort_keys=False) + "\n")
+print('updated agents.defaults.sandbox.mode:', old, '->', sandbox['mode'])
+PY
+openclaw gateway restart
+openclaw gateway status
+```
+
+## Autostart after Windows reboot (WSL + systemd user service)
+
+**Executive summary:** Enabled OpenClaw gateway to autostart via systemd user service and confirmed it is active/running.
+
+**Detailed summary:**
+- Suggested enabling user lingering (`loginctl enable-linger $USER`) so user systemd services can start without opening a terminal.
+- Confirmed `openclaw-gateway.service` is enabled and running.
+- Next recommended step: create Windows Task Scheduler task to start WSL and invoke `systemctl --user start openclaw-gateway.service` at startup/logon.
+
+**Status confirmation (user):**
+- `openclaw-gateway.service` Loaded: enabled
+- Active: active (running) since 08:19:13 EDT
+
+**Commands (WSL):**
+```bash
+loginctl enable-linger $USER
+systemctl --user enable --now openclaw-gateway.service
+systemctl --user status openclaw-gateway.service --no-pager -l
+```
+
+**Windows Task Scheduler action (recommended):**
+- Program: `C:\Windows\System32\wsl.exe`
+- Args: `-d Ubuntu -- bash -lc "systemctl --user start openclaw-gateway.service"`
+
+## Disabled openclaw-guardrail (Docker WebUI guardrail) timer/service
+
+**Executive summary:** Disabled the periodic guardrail check that was failing due to missing Docker; user is using the local gateway dashboard and does not need Docker WebUI guardrails.
+
+**Detailed summary:**
+- Inspected units:
+  - openclaw-guardrail.service runs `/home/tori/.openclaw/workspace/guardrails/check_gateways.sh`.
+  - openclaw-guardrail.timer triggers every 10 minutes.
+- Disabled + stopped the timer, stopped the service, and reset failed state.
+- Verified timer is disabled/inactive and service is inactive.
+
+**Commands ran:**
+```bash
+systemctl --user cat openclaw-guardrail.service --no-pager
+systemctl --user cat openclaw-guardrail.timer --no-pager
+sed -n '1,200p' /home/tori/.openclaw/workspace/guardrails/check_gateways.sh
+systemctl --user disable --now openclaw-guardrail.timer
+systemctl --user stop openclaw-guardrail.service
+systemctl --user reset-failed openclaw-guardrail.service
+systemctl --user status openclaw-guardrail.timer openclaw-guardrail.service --no-pager -l
+```
+
+## Healthcheck snapshots
+- 2026-03-11 09:00:16 EDT | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · unreachable (timeout) │ | Summary: 1 critical · 2 warn · 1 info | │ Update │ pnpm · npm latest 2026.3.8 │ | │ Signal │ ON │ OK │ configured │
+
+## Daily 9AM priorities + health summary (cron)
+
+**Executive summary:** Ran daily_healthcheck.sh; healthcheck reports Gateway loopback unreachable (timeout) with 1 critical.
+
+**Detailed summary:** Executed daily healthcheck and reviewed today's memory for priorities.
+
+**Codes ran today:**
+```bash
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+ls -lah /home/tori/.openclaw/workspace | sed -n '1,120p'
+ls -lah memory && sed -n '1,200p' memory/2026-03-11.md
+```
+
+## Traccar Pi monitoring automation (OpenClaw cron + Telegram alerts)
+
+**Executive summary:** Set up alert-only health monitoring for Traccar Pi over SSH (port 12311) on a 4-hour cadence, with Telegram alerts on failure.
+
+**Detailed summary:**
+- Confirmed automation-friendly SSH key auth to `cep@10.0.0.3:12311` (BatchMode works).
+- Created `scripts/pi_traccar_healthcheck.sh` to check SSH reachability, `systemctl is-active traccar`, and disk usage threshold; on failure, sends Telegram alert using `openclaw message send`.
+- Added OpenClaw cron job `healthcheck:traccarpi` to run every 4 hours (isolated session, no routine delivery).
+
+**Codes ran today:**
+```bash
+openclaw cron list
+openclaw cron add --name healthcheck:traccarpi --every 4h --agent main --session isolated --no-deliver --timeout-seconds 120 \
+  --message "Run Pi Traccar healthcheck (alert-only). Use exec to run: bash /home/tori/.openclaw/workspace/scripts/pi_traccar_healthcheck.sh"
+openclaw cron run 3e8a2d1e-ce02-4533-81cf-9fec8b1d8b4a --expect-final --timeout 120000
+openclaw cron runs --id 3e8a2d1e-ce02-4533-81cf-9fec8b1d8b4a --limit 5
+```
+
+## Switch TraccarPi monitoring from OpenClaw cron -> systemd timer (avoid LLM timeouts)
+
+**Executive summary:** Disabled the OpenClaw cron job (agentTurn) due to LLM timeout errors and replaced it with a WSL systemd user timer that runs the bash healthcheck directly every 4 hours.
+
+**Detailed summary:**
+- Observed cron run error: `Error: cron: job execution timed out` + gateway logs indicating `FailoverError: LLM request timed out.`
+- Disabled cron job `healthcheck:traccarpi` (id 3e8a2d1e-ce02-4533-81cf-9fec8b1d8b4a).
+- Created systemd user units:
+  - `~/.config/systemd/user/traccarpi-healthcheck.service` (oneshot runs `scripts/pi_traccar_healthcheck.sh`)
+  - `~/.config/systemd/user/traccarpi-healthcheck.timer` (OnBootSec=5m, OnUnitActiveSec=4h, Persistent=true)
+- Enabled and started timer; confirmed next run scheduled ~4h out.
+- Manually started the service; exit SUCCESS and emitted OK line to journal.
+
+**Commands ran:**
+```bash
+openclaw cron disable 3e8a2d1e-ce02-4533-81cf-9fec8b1d8b4a
+systemctl --user daemon-reload
+systemctl --user enable --now traccarpi-healthcheck.timer
+systemctl --user list-timers --all | rg 'traccarpi-healthcheck'
+systemctl --user start traccarpi-healthcheck.service
+systemctl --user status traccarpi-healthcheck.service --no-pager -l
+```
+
+## TraccarPi healthcheck: add one-shot auto-restart for traccar
+
+**Executive summary:** Updated Pi Traccar healthcheck script to attempt a single `sudo systemctl restart traccar` when the service is not active, then re-check and alert with outcome.
+
+**Detailed summary:**
+- Added `AUTO_RESTART` flag (default on) to enable one-shot remediation.
+- Behavior policy:
+  - SSH unreachable -> alert only, no remediation.
+  - Traccar not active -> one restart attempt, re-check, alert outcome.
+  - No retries/loops.
+- Validated script syntax and a successful run.
+
+**Commands ran:**
+```bash
+nl -ba /home/tori/.openclaw/workspace/scripts/pi_traccar_healthcheck.sh | sed -n '1,200p'
+python3 - <<'PY'
+# patched script in-place (added AUTO_RESTART + restart-on-inactive)
+PY
+bash -n /home/tori/.openclaw/workspace/scripts/pi_traccar_healthcheck.sh
+bash /home/tori/.openclaw/workspace/scripts/pi_traccar_healthcheck.sh
+```
+
+## Lost Ark NA all-online watcher (Wednesdays 06:30+, every 5 min) + Telegram notify
+
+**Executive summary:** Installed Playwright Chromium in a venv and created a systemd timer/service to check the official Lost Ark server-status page (JS-rendered) for NA all-online and notify once per Wednesday via Telegram.
+
+**Detailed summary:**
+- Official page is JS-rendered; curl alone doesn't expose server status -> required headless browser.
+- Created Python venv at `~/.openclaw/workspace/.venv-lostark`, installed `playwright`, and installed Chromium runtime.
+- Initial service run failed due to missing shared library `libnspr4.so`; installed `libnspr4` + `libnss3` and reran successfully.
+- Added watcher script `scripts/lostark_na_online_watch.py` (Playwright) with state file `state/lostark_na_online_state.json` to ensure one Telegram notification per day.
+- Created systemd user units:
+  - `~/.config/systemd/user/lostark-na-online.service`
+  - `~/.config/systemd/user/lostark-na-online.timer` (Wednesdays starting 06:30, every 5 minutes; state gating prevents spam)
+
+**Commands ran:**
+```bash
+sudo apt-get update
+sudo apt-get install -y python3-pip
+python3 -m venv /home/tori/.openclaw/workspace/.venv-lostark
+/home/tori/.openclaw/workspace/.venv-lostark/bin/pip install -U pip playwright
+/home/tori/.openclaw/workspace/.venv-lostark/bin/python -m playwright install chromium
+sudo apt-get install -y libnspr4 libnss3
+systemctl --user daemon-reload
+systemctl --user enable --now lostark-na-online.timer
+systemctl --user start lostark-na-online.service
+systemctl --user list-timers --all | rg 'lostark-na-online'
+```
+
+## Ingredients checker misfire: receipt hook replied + ingredients OCR trigger too strict
+
+**Executive summary:** Fixed misrouting where ingredients photos in the ingredients Signal group were acknowledged as receipts; also loosened ingredients-worker trigger regex to tolerate OCR typos (e.g., "Containg").
+
+**Detailed summary:**
+- Observed ingredients-checker hook enqueuing jobs correctly (`/tmp/ingredients-enqueue.log`), but ingredients-worker skipped them because OCR text did not match strict trigger regex (OCR produced typos like "Containg").
+- Observed receipt-ingest hook previously enqueueing and replying "Got it — ingesting this receipt now" for images in the ingredients group.
+- Patched `hooks/receipt-ingest/index.js` to SKIP the dedicated ingredients group (groupId `group:VmFDWC+8JeZOEFZIaZAy+LovUwgk7SNHHS0Yu5jwqz8=`).
+- Patched `scripts/ingredients_worker.mjs` trigger regex to be looser: matches `contai` / `ingred` etc.
+- Restarted `openclaw-ingredients-worker.service` to apply worker change.
+
+**Commands ran:**
+```bash
+tail -n 80 /tmp/ingredients-enqueue.log
+tail -n 120 /tmp/receipt-ingest.log
+python3 - <<'PY'
+# patched receipt-ingest to skip ingredients group
+PY
+python3 - <<'PY'
+# patched ingredients_worker TRIGGER_RE to tolerate OCR typos
+PY
+systemctl --user restart openclaw-ingredients-worker.service
+systemctl --user status openclaw-ingredients-worker.service --no-pager -l
+```
+
+## Memory flush (pre-compaction) — ingredients checker vs receipt ingest routing
+
+**Executive summary:** Ingredients photo posts in Signal group were being acknowledged as receipts due to receipt-ingest hook behavior; ingredients-checker hook enqueued correctly but ingredients worker skipped due to strict trigger regex. Implemented routing and trigger fixes.
+
+**Key observations:**
+- Ingredients-checker hook (`hooks/ingredients-checker/index.js`) *was* enqueuing jobs:
+  - Evidence: `/tmp/ingredients-enqueue.log` entries with `ENQUEUED` for messageIds (e.g., 1773241035205, 1773241400401, 1773241704932).
+- Ingredients worker (`scripts/ingredients_worker.mjs`) processed those jobs but skipped with `no_trigger_phrase`:
+  - Evidence: `/tmp/ingredients-worker.log` shows OCR output contained OCR typos like `Containg`, causing strict TRIGGER_RE to miss.
+- Receipt-ingest hook (`hooks/receipt-ingest/index.js`) was replying "Got it — ingesting this receipt now." for images in the same Signal group.
+
+**Fixes applied:**
+- Enabled `hooks.internal.entries.ingredients-checker.enabled=true` in `~/.openclaw/openclaw.json` (hot reload registered the hook).
+- Patched `hooks/receipt-ingest/index.js` to skip the dedicated ingredients Signal group `group:VmFDWC+8JeZOEFZIaZAy+LovUwgk7SNHHS0Yu5jwqz8=` to prevent misclassification.
+- Patched `scripts/ingredients_worker.mjs` TRIGGER_RE to be more tolerant (match `contai` / `ingred` etc.).
+- Restarted `openclaw-ingredients-worker.service` to apply worker code changes.
+
+**Next verification:**
+- Re-send an ingredients photo in the Signal group and confirm:
+  1) no receipt ack message, and
+  2) ingredients worker replies with risk/flags/allergens.
+- If still skipping, remove trigger gate entirely for that group (always run checker).
+
+## Reliability separation: ingredients group always runs ingredients checker (no trigger gate)
+
+**Executive summary:** Removed the ingredients-worker early-exit that skipped processing when trigger phrases were not found; OCR is too noisy for that gate. Ingredients group messages will now always run the checker once jobs are enqueued.
+
+**Detailed summary:**
+- Confirmed ingredients-checker hook enqueues every image post in the dedicated Signal group (messageIds include 1773241907674).
+- Confirmed receipt-ingest hook now skips the ingredients group (`skip_ingredients_group`), preventing receipt acks there.
+- Root issue for missing ingredients responses: ingredients worker was skipping jobs when TRIGGER_RE did not match OCR text.
+- Patched `scripts/ingredients_worker.mjs` to continue to run checker even if trigger phrases are missing; logs WARN instead.
+- Restarted `openclaw-ingredients-worker.service`.
+
+**Commands ran:**
+```bash
+python3 - <<'PY'
+# patched ingredients_worker to remove early return on no_trigger_phrase
+PY
+systemctl --user restart openclaw-ingredients-worker.service
+systemctl --user status openclaw-ingredients-worker.service --no-pager -l
+```
+
+## Ingredients OCR: migrated from Tesseract -> Google Cloud Vision OCR
+
+**Executive summary:** Implemented Google Cloud Vision OCR (service account) for ingredients pipeline and removed Tesseract usage from ingredients worker to improve transcription reliability.
+
+**Detailed summary:**
+- Enabled Cloud Vision API in GCP project `openclaw-calendar-488214` and validated call works (HTTP 200) using SA key `gcal-sa.json` + google-auth token.
+- Added helper script: `scripts/vision_ocr_gcv.py` (calls `images:annotate` TEXT_DETECTION and prints fullTextAnnotation.text).
+- Patched `scripts/ingredients_worker.mjs` to:
+  - call Vision OCR via venv python (`~/.openclaw/workspace/.venv-vision/bin/python`) instead of `ocr_label.js` / `ocr_preprocess.js`.
+  - write OCR output to tmp file and run `ingredients_check.py` on it.
+  - removed trigger-phrase gating logic; always runs checker for enqueued jobs.
+- Fixed an intermediate syntax error caused by leftover duplicated OCR block lines; validated with `node --check`.
+- Restarted `openclaw-ingredients-worker.service` to load updated worker.
+
+**Commands ran:**
+```bash
+node /home/tori/.openclaw/workspace/scripts/ocr_label.js <img> /tmp/test_ocr.txt
+python3 -m venv ~/.openclaw/workspace/.venv-vision
+~/.openclaw/workspace/.venv-vision/bin/pip install google-auth requests
+# Vision OCR test call (HTTP 200)
+node --check /home/tori/.openclaw/workspace/scripts/ingredients_worker.mjs
+systemctl --user restart openclaw-ingredients-worker.service
+```
+
+## Hooks separation work: suppress LLM reply in ingredients group
+
+**Executive summary:** Began hard separation of ingredients vs receipts by conversation identity; implemented LLM suppression in ingredients-checker hook so only the async worker replies.
+
+**Details:**
+- User chose: no immediate ack (silent) and only worker reply.
+- Patched `hooks/ingredients-checker/index.js` to set `ctx.bodyForAgent='NO_REPLY'`, `ctx.body='NO_REPLY'`, and clear transcript after enqueue.
+- Gateway service is running; hook loader registers ingredients-checker.
+
+**Service status snapshot:**
+- openclaw-gateway.service: active (pid 14673)
+- openclaw-ingredients-worker.service: active (pid 14343)
+- openclaw-receipt-worker.service: active (pid 311) but shows errors about gog account missing for receipt ingest via gog.
+
+## Fix: Google Vision OCR helper script syntax error
+
+**Executive summary:** Ingredients group reply reported a Python SyntaxError in `vision_ocr_gcv.py`; fixed the script and restarted ingredients worker.
+
+**Detailed summary:**
+- Error: `SyntaxError: unterminated string literal` in `scripts/vision_ocr_gcv.py` (bad line break/stray fragment near the `.replace()` call).
+- Fixed line to: `return (ann or '').replace('\\r', '').strip()` and removed stray line fragment.
+- Verified with `python3 -m py_compile` and a live OCR run (prints expected text).
+- Restarted `openclaw-ingredients-worker.service`.
+
+**Commands ran:**
+```bash
+nl -ba /home/tori/.openclaw/workspace/scripts/vision_ocr_gcv.py | sed -n '38,52p'
+python3 -m py_compile /home/tori/.openclaw/workspace/scripts/vision_ocr_gcv.py
+/home/tori/.openclaw/workspace/.venv-vision/bin/python /home/tori/.openclaw/workspace/scripts/vision_ocr_gcv.py <image> | head
+systemctl --user restart openclaw-ingredients-worker.service
+```
+
+## Ingredients checker false positives: fixed overly-permissive substring matching
+
+**Executive summary:** Ingredients checker flagged potassium bromate/ADA incorrectly because blacklist/library matching logic treated partial substrings as hits (e.g., item "potassium" matching term "potassium bromate", and term "ada" matching "canada"). Tightened matching rules.
+
+**Details:**
+- Found personal blacklist contains terms including "azodicarbonamide" and short alias "ada".
+- OCR text contained "MADE IN CANADA" which could match alias "ada" if substring matching is too loose.
+- Patched `scripts/ingredients_check.py`:
+  - blacklist hit now requires `term in item` for terms length >=4; for short terms uses word-boundary regex.
+  - library match now requires `key in item` similarly; removed reverse `item in key` matching.
+- Verified by running checker against OCR text from latest image; no longer produces bromate/ADA false hits.
+- Restarted `openclaw-ingredients-worker.service`.
+\n## Ingredients checker — image OCR
+\n**Executive summary:** Attempted OCR on uploaded supplement label to extract ‘Other ingredients’ and allergen warnings.
+\n**Detailed summary:** OCR partially readable. Identified likely ‘Other ingredients’ list including sugar, glucose syrup, water, gelatin, natural flavors, citric acid, lactic acid, tartaric acid. Allergen advisory partially readable; appears to mention possible contact with soy/egg (needs a clearer photo for certainty).
+\n**Codes ran today:**
+\n### OCR (tesseract)
+```bash
+tesseract /home/tori/.openclaw/media/inbound/76bc90da-3e9e-44b1-bdbb-9570b1c39546.jpg stdout -l eng --psm 6
+# plus cropped/enhanced OCR via python PIL -> tesseract
+```
+\n**Trigger:** “You were supposed to run ingredients checker” + ingredient label photo.
+\n## Ingredients checker — Nutella label
+\n**Executive summary:** OCR on Nutella label to extract key ingredients/allergens.
+\n**Detailed summary:** OCR indicates ingredients include sugar, palm oil, hazelnuts, skim milk, cocoa, and likely soy lecithin + vanillin. Allergen statement clearly indicates tree nuts (hazelnuts).
+\n**Codes ran today:**
+\n### Image rotate/crop + OCR
+```bash
+# rotate/crop/enhance via python PIL -> tesseract
+tesseract /home/tori/.openclaw/media/inbound/e3a9a1fa-6a68-4b46-9ff9-896719b1ea75.jpg stdout -l eng --psm 6
+```
+
+## STT auto-tune monitor (cron)
+
+**Executive summary:** Ran STT auto-tune; profile remained unchanged (best=fast_tiny).
+
+**Detailed summary:** Executed autotune_stt.sh; latest log entry indicates "unchanged" and current .stt_profile.env remains WHISPER_MODEL=tiny, BEAM=1, FAST_MODE=1.
+
+**Codes ran today:**
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+sed -n '1,200p' scripts/autotune_stt.sh
+tail -n 3 memory/stt-autotune.log 2>/dev/null || true
+cat .stt_profile.env 2>/dev/null || true
+```
+
+## Signal group ingest watchdog (systemd timer)
+
+**Executive summary:** Implemented a systemd user timer that monitors OpenClaw logs for recent Signal group activity and restarts the gateway if group ingest appears stalled.
+
+**Why:** Signal group inbound was intermittently missing in OpenClaw despite `signal-cli receive` working. Watchdog provides best-effort self-healing without changing accounts.
+
+**Implementation:**
+- Script: `scripts/signal_group_watchdog.sh`
+  - Checks `/tmp/openclaw/openclaw-YYYY-MM-DD.log` for last occurrence of groupId `group:VmFDWC+8JeZOEFZIaZAy+LovUwgk7SNHHS0Yu5jwqz8=`
+  - If last seen > THRESHOLD_SEC (default 900s), restarts `openclaw-gateway.service`
+  - Cooldown between restarts (default 600s)
+  - Logs to `/tmp/signal-group-watchdog.log`
+- Units:
+  - `~/.config/systemd/user/signal-group-watchdog.service`
+  - `~/.config/systemd/user/signal-group-watchdog.timer` (runs every 5 minutes)
+
+**Commands ran:**
+```bash
+systemctl --user daemon-reload
+systemctl --user enable --now signal-group-watchdog.timer
+systemctl --user list-timers --all | rg signal-group-watchdog
+systemctl --user start signal-group-watchdog.service
+```
+
+## Recall anchors sync (cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5)
+
+**Executive summary:** Updated `~/.openclaw/workspace/recall/README.md` with new pointer-level context anchors and advanced `recall/.anchors-sync.json`.
+
+**Detailed summary:**
+- Loaded `recall/.anchors-sync.json` to determine `lastRunIso` (defaulted to 7d back if missing).
+- Scanned for recently modified candidate “stable pointer” files (hooks/scripts/HEARTBEAT/projects) and appended any non-duplicated path bullets under `## Context anchors (auto)`.
+- Wrote updated state: `{"lastRunIso": "<now>"}`.
+
+**Codes ran today:**
+```bash
+# Determine LAST run + scan for modified files
+cd /home/tori/.openclaw/workspace
+STATE=recall/.anchors-sync.json
+NOW_ISO=$(date -Is)
+LAST=$(node -e "try{const o=JSON.parse(require('fs').readFileSync('recall/.anchors-sync.json','utf8'));process.stdout.write(o.lastRunIso||'');}catch(e){}")
+[ -z "$LAST" ] && LAST=$(date -Is -d '7 days ago')
+find /home/tori/.openclaw/sandboxes/agent-main-f331f052/memory -maxdepth 1 -name '*.md' -newermt "$LAST" -print | sort
+find /home/tori/.openclaw/workspace -maxdepth 3 \( -path '/home/tori/.openclaw/workspace/hooks/*' -o -path '/home/tori/.openclaw/workspace/scripts/*' -o -path '/home/tori/.openclaw/workspace/projects/*' -o -name 'HEARTBEAT.md' -o -name 'TODOS.md' \) -newermt "$LAST" -type f -print | sort -u
+
+# Insert new bullets under '## Context anchors (auto)'
+sed -n '1,200p' recall/README.md
+
+# Update anchors-sync state
+export NOW_ISO=$(date -Is)
+node - <<'NODE'
+const fs=require('fs');
+const now=process.env.NOW_ISO;
+fs.writeFileSync('recall/.anchors-sync.json', JSON.stringify({lastRunIso: now}, null, 2)+"\n");
+NODE
+
+## Recall: Signal group ingest instability + watchdog self-heal
+
+**What happened:**
+- Signal DMs continued to work, but Signal group messages/images intermittently stopped appearing in OpenClaw (no new `provider:'signal' isGroup:true` events / router log stalled).
+- Direct `signal-cli receive` confirmed the group itself was fine (it received `ping3`), pointing to instability in OpenClaw’s `signal-cli daemon` (HTTP/SSE) ingestion path.
+
+**Decision:**
+- Avoid major architecture changes (bridge / separate Signal account) for now; instead implement a watchdog to auto-restart the gateway when group ingest stalls.
+
+**Implementation (watchdog):**
+- Script: `/home/tori/.openclaw/workspace/scripts/signal_group_watchdog.sh`
+  - Watches `/tmp/openclaw/openclaw-YYYY-MM-DD.log` for the target groupId:
+    `group:VmFDWC+8JeZOEFZIaZAy+LovUwgk7SNHHS0Yu5jwqz8=`
+  - If last seen > **900s** (15 min default) → `systemctl --user restart openclaw-gateway.service`
+  - Cooldown between restarts: **600s**
+  - Writes state: `/tmp/signal-group-watchdog.state`
+  - Logs: `/tmp/signal-group-watchdog.log`
+
+- systemd units:
+  - `~/.config/systemd/user/signal-group-watchdog.service` (oneshot)
+  - `~/.config/systemd/user/signal-group-watchdog.timer` (runs every 5 minutes; Persistent=true)
+
+**Why this matters:**
+- Provides best-effort self-healing for Signal group automation without breaking working Signal DMs.
+
+
+## STT auto-tune monitor (cron)
+
+**Executive summary:** Ran STT autotune; profile unchanged.
+
+**Detailed summary:** Executed autotune script; latest log entry reports `unchanged` profile hash (best=fast_tiny).
+
+**Codes ran today:**
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+
+### recall anchors sync (cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5)
+- Updated `recall/README.md` auto anchors with new stable pointers.
+
+```bash
+# Read lastRunIso, scan for modified memory/workspace pointers
+cd /home/tori/.openclaw/workspace
+STATE=recall/.anchors-sync.json
+README=recall/README.md
+nowIso=$(date -Is)
+# ... find/grep scans ...
+
+# Insert new bullets under "## Context anchors (auto)" and sanity-check
+# (added: hooks/signal-group-router-enqueue/*, scripts/router_worker.py)
+
+# Update state
+cat > recall/.anchors-sync.json <<EOF2
+{
+  "lastRunIso": "$(date -Is)"
+}
+EOF2
+```

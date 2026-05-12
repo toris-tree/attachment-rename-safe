@@ -1,0 +1,58 @@
+# 2026-03-06
+
+## Executive summary
+- Daily 9AM healthcheck run: overall **WARNINGS** (1 critical, 1 warn).
+- Critical fix needed: tighten permissions on OpenClaw config file (`/home/tori/.openclaw/openclaw.json`).
+- Telegram channel is enabled with a WARN (allows unmentioned group messages); review if intended.
+
+## Detailed summary
+- `openclaw status` reports:
+  - **CRITICAL**: `/home/tori/.openclaw/openclaw.json` is writable by others (mode 664). Recommended fix is `chmod 600`.
+  - **WARN**: Potential multi-user/shared trust-boundary signals; recommended to split gateways/users if untrusted, or tighten sandbox/tool policies if intentionally shared.
+  - Channels: Telegram ON/WARN; Discord ON/OK; Signal ON/OK.
+- No other tasks logged yet today beyond maintenance + status review.
+
+## Codes ran today
+
+### Daily maintenance / healthcheck
+```bash
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+COLUMNS=300 /home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh | cat
+openclaw status
+```
+
+## Healthcheck snapshots
+- 2026-03-06 09:00:18 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 23ms · auth token · AsusA17 (172.17. │ | Summary: 1 critical · 1 warn · 2 info | │ Update │ pnpm · npm latest 2026.3.2 │ | │ Signal │ ON │ OK │ configured │
+- 2026-03-06 09:00:38 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 23ms · auth token · AsusA17 (172.17. │ | Summary: 1 critical · 1 warn · 2 info | │ Update │ pnpm · npm latest 2026.3.2 │ | │ Signal │ ON │ OK │ configured │
+
+### Weekly backup verification
+```bash
+/home/tori/.openclaw/workspace/scripts/verify_backups.sh
+# verify that backup archives exist and identify latest archive path
+
+ls -lh /mnt/d/openclaw-backups
+# confirm Windows D: backup target is mounted and files are present
+```
+
+### STT auto-tune monitor (cron)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+# ran scheduled STT autotune; profile remained unchanged (see memory/stt-autotune.log)
+```
+
+### STT auto-tune monitor (cron) — profile updated
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+# profile hash changed; autotune selected best-performing config on latest inbound audio sample.
+# Resulting profile: WHISPER_MODEL=tiny, WHISPER_BEAM_SIZE=1, FAST_MODE=1 (see .stt_profile.env and memory/stt-autotune.log)
+
+bash -lc '/home/tori/.openclaw/workspace/scripts/autotune_stt.sh; echo EXIT_CODE:$?'
+# re-ran once to capture exit code for logging (EXIT_CODE:0)
+```
+
+### STT auto-tune monitor (cron) — profile updated (late)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+# 2026-03-06 22:06 EST: profile updated again (log shows best=fast_tiny ms=3749 on latest inbound sample).
+# See: memory/stt-autotune.log (tail) and .stt_profile.env
+```

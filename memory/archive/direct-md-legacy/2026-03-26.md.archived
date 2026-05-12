@@ -1,0 +1,3 @@
+## Codes ran today
+
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — STT auto-tune monitor detected profile update in memory/stt-autotune.log (best profile switched to quality_small), so recording command per maintenance rule.

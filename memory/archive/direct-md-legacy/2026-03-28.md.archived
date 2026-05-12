@@ -1,0 +1,46 @@
+## Codes ran today
+
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — profile changed at 20:29 EDT; STT auto-tune monitor updated profile (best=fast_tiny, lower measured latency), logged per maintenance rule.
+
+## Durable updates (2026-03-28 late session)
+
+- Trip mode setup:
+  - Updated `travel/italy-2026-04/itinerary.json` with outbound/return flights.
+  - Set `travel/ACTIVE_TRIP.json` to `"active": true` so trip intents use trip pack.
+
+- Google auth + calendar:
+  - Re-auth for `scehpa@gmail.com` completed and bill detector writes resumed.
+  - `park2660a@gmail.com` calendar shared to `scehpa@gmail.com` with writer access; verified.
+  - Added Italy lodging/flight/locked-item events to family calendar; removed SWIM/ODS BAND/Kumon during trip window; deduped overlapping lodging duplicate.
+
+- Bill detector reliability:
+  - Root cause of wrong amount: parser captured first `$` amount (e.g., policy max `$500`) instead of due amount.
+  - Patched `scripts/bill_email_detector.py` to prioritize due-labeled contexts and penalize policy/limit contexts.
+  - Corrected bad sheet row amount from 500 to 123.10.
+
+- Immich watchdog automation:
+  - Implemented `scripts/immich_tcp_watchdog.sh`.
+  - Registered automation `immich-tcp-watchdog` via `new_automation.sh apply` after isolating writes to avoid overlap.
+  - Installed cron every 5 min: TCP check `10.0.0.178:2283`, alert after 3 consecutive fails (~15 min), one recovery alert.
+  - State/logs under `runtime/local/immich-tcp-watchdog/`.
+
+- SIA/enforcer baseline hardened:
+  - Added deterministic always-on enforcer artifacts:
+    - `self_improving_agent/always_on_policy.json`
+    - `self_improving_agent/schemas/*`
+    - `self_improving_agent/enforcer.py`
+    - `sia enforce-once` and `sia enforcer-status` command paths in `main.py`.
+  - Added frozen contract + regression assets:
+    - `CONTRACTS_FROZEN_V1.md`
+    - `tests/TEST_MATRIX.json`
+    - fixtures + `tests/test_enforcer.py`
+    - `tests/run_regression_gate.sh` + `tests/LAST_REGRESSION_GATE.json`
+  - Regression gate passing (12/12).
+  - Integrated enforcer into one runtime path only: mutation-capable actions in `executor.py`.
+  - Blocked executions now include short `enforcer_reason`.
+
+- Signal model-routing work-in-progress:
+  - Added agent `signal-fast52` with model `gpt-5.2`.
+  - Added peer-specific binding in config for `signal` direct `+17577530396` to `signal-fast52` while preserving existing wife binding.
+  - `openclaw gateway restart` returned non-zero; restart/apply verification still pending.
+

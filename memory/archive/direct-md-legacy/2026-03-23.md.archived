@@ -1,0 +1,7 @@
+## Codes ran today
+
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tuned STT profile changed; latest sample favored fast_tiny (~3.7s) over prior settings, so .stt_profile.env was updated.
+- `/home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py` — weekly ingredient-library refresh to fetch the latest OpenFoodFacts additives cache for freshness and internet cross-reference; this run hit HTTP 429 from upstream.
+- `/home/tori/.openclaw/workspace/scripts/crossref_ingredients.py` — weekly ingredient-library maintenance to rebuild ingredient cross-references against the cached additives dataset and refresh match counts.
+
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tune updated STT profile to `WHISPER_MODEL=tiny`, `WHISPER_BEAM_SIZE=1`, `FAST_MODE=1` because the latest sample showed `fast_tiny` was fastest valid transcription (`4913ms` vs `4970ms` quality_small and `5483ms` fast_small).

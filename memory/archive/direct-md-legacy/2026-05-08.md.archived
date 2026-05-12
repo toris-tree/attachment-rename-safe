@@ -1,0 +1,641 @@
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-07 22:20 EDT / 2026-05-08 02:20 UTC. Read lastRunIso `2026-05-07T20:20:00Z`, scanned sandbox memory and workspace stable-pointer paths, added 0 new README anchor bullet(s), verified no duplicate canonical anchors and no secret-like auto bullets, and updated `recall/.anchors-sync.json` to `2026-05-08T02:20:00Z`.
+
+## Codes ran today
+- Recall anchors sync: mandatory state read, recent sandbox-memory scan, workspace stable-pointer scan, pointer-only README update, duplicate/secret verification, sync-state update, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+mkdir -p .tmp memory
+python3 - <<'PY'
+# Read recall/.anchors-sync.json and recall/README.md.
+# Scanned ~/.openclaw/sandboxes/agent-main-f331f052/memory/*.md modified after lastRunIso.
+# Scanned workspace recall/hooks/projects/scripts/automation/guardrails/.learnings/TODOS.md stable pointer paths modified after lastRunIso.
+# Added only non-secret pointer-level bullets under '## Context anchors (auto)' when new stable anchors were found.
+# Updated recall/.anchors-sync.json to 2026-05-08T02:20:00Z.
+PY
+python3 - <<'PY'
+# Verified Context anchors (auto): AUTO_BULLETS=109, DUPLICATES=0, SECRET_LIKE=0.
+PY
+cat >> memory/2026-05-08.md <<'EOF_INNER'
+# appended this recall sync log
+EOF_INNER
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-05-08T00:27:55-04:00. `autotune_stt.sh` exited 0; profile unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0`). Latest STT log: `[2026-05-08 00:27:55 EDT] no audio sample found`. Consecutive command failures: 0; consecutive no-sample runs: 9.
+
+## Codes ran today
+- STT auto-tune scheduled run, latest log/profile check, cron-state update, and daily command logging to keep voice transcription latency optimized automatically. Profile unchanged; no external notification needed.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+start_iso=$(date -Is)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+status=$?
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+latest_log=$(tail -n 1 memory/stt-autotune.log 2>/dev/null || true)
+printf 'STATUS=%s\nSTART_ISO=%s\nBEFORE_HASH=%s\nAFTER_HASH=%s\nBEFORE_PROFILE=%s\nAFTER_PROFILE=%s\nLATEST_LOG=%s\n' "$status" "$start_iso" "$before_hash" "$after_hash" "$before_profile" "$after_profile" "$latest_log"
+python3 - <<'PY_INNER'
+# Updated runtime/local/stt-autotune-cron-state.json with latest success/no-sample counters.
+# Appended this daily-memory note per Sam's command logging preference.
+PY_INNER
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-08 04:20 EDT / 2026-05-08 08:20 UTC. Read lastRunIso `2026-05-08T02:20:00Z`, scanned sandbox memory and workspace stable-pointer paths, added 0 new README anchor bullet(s), verified no duplicate canonical anchors and no secret-like auto bullets, and updated `recall/.anchors-sync.json` to `2026-05-08T08:20:00Z`.
+
+## Codes ran today
+- Recall anchors sync: mandatory state read, recent sandbox-memory scan, workspace stable-pointer scan, pointer-only README update, duplicate/secret verification, sync-state update, and daily-memory append. An initial inline attempt failed due nested Python/string quoting; first script run used an over-strict secret regex that flagged existing E*TRADE OAuth helper pointers as secret-like, then reran with token-value detection and logged the quoting error in `.learnings/ERRORS.md`.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 .tmp/recall_anchors_sync_20260508_0820.py
+```
+
+## Codes ran today
+- Recall anchors sync verification and failure notes: initial inline heredoc failed from nested markdown/Python quoting; first `.tmp` run failed because verification regex treated existing E*TRADE OAuth helper pointers as secret-like even though no secret values were present; a later inline append attempt repeated the same nested-code-fence quoting mistake; final run and verification passed.
+```bash
+cd /home/tori/.openclaw/workspace
+# failed: python3 - <<PY  # large inline recall sync script with nested markdown code fences
+python3 .tmp/recall_anchors_sync_20260508_0820.py
+# failed first run: over-strict secret-like regex flagged existing etrade_oauth pointer text
+python3 .tmp/recall_anchors_sync_20260508_0820.py
+python3 - <<PY
+# Verified recall/.anchors-sync.json == {"lastRunIso":"2026-05-08T08:20:00Z"}
+# Verified Context anchors (auto): AUTO_BULLETS=109, DUPLICATES=0, SECRET_LIKE=0.
+PY
+# failed: python3 - <<PY  # inline daily-memory append with nested markdown code fence
+python3 .tmp/append_recall_sync_log_20260508.py
+tail -35 memory/2026-05-08.md && cat recall/.anchors-sync.json
+```
+
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-05-08T04:28:20-04:00. `autotune_stt.sh` exited 0; profile unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0`). Latest STT log: `[2026-05-08 04:28:20 EDT] no audio sample found`. Consecutive command failures: 0; consecutive no-sample runs: 10.
+
+## Codes ran today
+- STT auto-tune scheduled run, latest log/profile check, cron-state update, and daily command logging to keep voice transcription latency optimized automatically. Profile unchanged; no external notification needed.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+start_iso=$(date -Is)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+status=$?
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+latest_log=$(tail -n 1 memory/stt-autotune.log 2>/dev/null || true)
+python3 - <<'PY_INNER'
+# Updated runtime/local/stt-autotune-cron-state.json with latest success/failure/no-sample counters.
+# Appended this daily-memory note per Sam's command logging preference.
+PY_INNER
+```
+
+## Summary of tasks today
+- Evaluated the MSA morning holdings brief at Sam's request. Ran the morning brief generator against a fresh scan; it completed successfully and produced current holdings/watchlist/Extreme Golden sections.
+- Usefulness judgment: partially useful as a safe “nothing urgent / data quality” dashboard, but not yet useful enough for confident morning decision-making because all active holdings were `Execution: NOT_ASSESSED` due missing bid/ask quotes, several holdings were labeled `Data incomplete`, and the brief lacks portfolio-level prioritization or concrete next review actions.
+
+## Codes ran today
+- Inspect and run MSA morning report evaluation: located morning-report files, checked recent reports and git state, reviewed the brief generator/source data, ran the holdings monitor, summarized latest cycle metrics, and ran the full morning brief with a longer timeout after the first 30s attempt timed out.
+```bash
+cd /home/tori/.openclaw/workspace
+find . -maxdepth 4 -iname '*msa*' -o -iname '*morning*report*' -o -iname '*morning*'
+cd projects/market-signal-assistant && find reports -maxdepth 2 -type f -printf '%TY-%Tm-%Td %TH:%TM:%TS %p\\n' | sort -r | head -30
+cd projects/market-signal-assistant && git status --short && ls -la && ls -la reports cli state sentinel 2>/dev/null
+cd projects/market-signal-assistant && python3 cli/morning_holdings_brief.py  # first attempt timed out at 30s before output
+cd projects/market-signal-assistant && python3 cli/monitor_holdings.py --latest-usable --max-age-hours 96
+cd projects/market-signal-assistant && python3 - <<'PY'
+# Loaded latest reports/cycle-*.json and printed metrics/summary/provider-health-like top-level sections.
+PY
+cd projects/market-signal-assistant && cat config/alert_policy.json && cat holdings/holdings.json && cat config/watchlist.json
+cd projects/market-signal-assistant && python3 cli/morning_holdings_brief.py  # completed with 180s timeout
+```
+
+## Summary of tasks today
+- Sam clarified the MSA usefulness target: after 4 days, the morning report and 15-minute checks have produced zero useful tickers, so “safe status dashboard” is not enough.
+- Confirmed current MSA 15-minute alert path is not broad-market scanning: `live/market_signal.py` and `scripts/pending_signal_alerts.py` build the universe from `watchlist + active_holdings`, currently 11 symbols total (`PL`, `FLY`, `RKLB` plus active holdings). Therefore it is not watching the whole market for strong signaled tickers.
+- Also observed Sentinel review-first cron is disabled/skipped, and recent live-alert cron runs frequently produced no deliverable alert text or timed out/stalled during scan refresh.
+
+## Codes ran today
+- Diagnose whether MSA is actually broad-market scanning every 15 minutes.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+grep -R "notification_universe\|watchlist_plus_active\|tickers\|15min\|scan_frequency\|universe\|ACTIONABLE_GOLDEN\|TRIGGERED\|WATCH" -n config live scripts cli automation hooks sentinel 2>/dev/null | head -240
+cd /home/tori/.openclaw/workspace
+cat automation/msa-live-signal-alerts.json automation/msa-extreme-golden-telegram-alerts.json 2>/dev/null
+openclaw cron list 2>/dev/null | head -200
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+find config discovery live scripts cli -maxdepth 2 -type f | sort | sed -n '1,200p'
+cat config/universe_rules.json config/watchlist.json
+sed -n '110,210p' live/market_signal.py
+sed -n '450,540p' scripts/pending_signal_alerts.py
+sed -n '1,240p' discovery/universe_manager.py
+cd /home/tori/.openclaw/workspace
+cat runtime/local/market-signal-alerts/state.json 2>/dev/null | python3 -m json.tool | sed -n '1,220p'
+# Also inspected cron run history for MSA live alerts and Sentinel review-first jobs.
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-05-08T08:27:59-04:00. `autotune_stt.sh` exited 0; profile unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0`). Latest STT log: `[2026-05-08 08:27:59 EDT] no audio sample found`. Consecutive command failures: 0; consecutive no-sample runs: 11.
+
+## Codes ran today
+- STT auto-tune scheduled run, latest log/profile check, cron-state update, and daily command logging to keep voice transcription latency optimized automatically. Profile unchanged; no external notification needed.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+start_iso=$(date -Is)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+status=$?
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+latest_log=$(tail -n 1 memory/stt-autotune.log 2>/dev/null || true)
+printf 'STATUS=%s\nSTART_ISO=%s\nBEFORE_HASH=%s\nAFTER_HASH=%s\nCHANGED=%s\nBEFORE_PROFILE=%s\nAFTER_PROFILE=%s\nLATEST_LOG=%s\n' "$status" "$start_iso" "$before_hash" "$after_hash" "$([ "$before_hash" != "$after_hash" ] && echo yes || echo no)" "$before_profile" "$after_profile" "$latest_log"
+python3 - <<'PY_INNER'
+# Updated runtime/local/stt-autotune-cron-state.json with latest success/failure/no-sample counters.
+# Appended this daily-memory note per Sam's command logging preference.
+PY_INNER
+```
+
+## Summary of tasks today
+- Reworked MSA usefulness after Sam's disappointment: added a smart candidate radar and changed morning report behavior from noisy holdings dump to top 5 opening entry candidates plus only strong holding exit signals.
+- Confirmed sample output produced useful opening watch candidates: ARM 97.0%, APP 88.0%, DDOG 73.0%, SNOW 71.8%, VRT 68.0%; holding exit section only surfaced T as a strong exit signal at 80.0%.
+- Updated MSA live Telegram cron to run candidate radar every 15 minutes before legacy alerts. It can now escalate possible watchlist adds, watchlist weakening/removal reviews, and strong holding exit signals; it still does not auto-add/remove tickers or execute trades.
+- Updated 7:30 AM morning cron wording to match the new Opening Watch contract.
+
+## Codes ran today
+- Implement MSA smart candidate radar, new morning report contract, and cron updates.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+# Created config/smart_universe.json with curated liquid/high-momentum discovery tickers.
+# Created scripts/candidate_radar.py for top entry candidates, watchlist add/remove review, and strong holding exit scoring.
+# Patched live/price_context.py to allow MSA_SKIP_MASSIVE=1 so discovery avoids Massive's 13s rate-limit path and uses faster Yahoo/Stooq fallbacks.
+# Patched cli/morning_holdings_brief.py to call candidate_radar.py morning.
+chmod +x scripts/candidate_radar.py
+python3 scripts/candidate_radar.py morning
+python3 cli/morning_holdings_brief.py
+python3 scripts/candidate_radar.py intraday
+python3 -m py_compile scripts/candidate_radar.py cli/morning_holdings_brief.py live/price_context.py
+# failed validation attempt due heredoc consuming stdin instead of piped JSON:
+python3 scripts/candidate_radar.py json | python3 - <<'PY'
+# json.load(sys.stdin) ...
+PY
+# corrected validation:
+python3 scripts/candidate_radar.py json > /tmp/msa_candidate_radar.json
+python3 - <<'PY'
+import json
+obj=json.load(open('/tmp/msa_candidate_radar.json'))
+assert len(obj['top']) > 0
+print('candidate_radar_json_ok', len(obj['top']), 'top=', obj['top'][0]['ticker'], obj['top'][0]['confidence'])
+PY
+# Used cron tool to update MSA live Telegram alerts and Daily 7:30AM premarket brief payload/description.
+```
+
+## Summary of tasks today
+- Added MSA watchlist governance rules documenting how to decide candidate adds, watchlist removals, holdings exit reporting, and ongoing usefulness tuning. Core standard: help Sam decide entry/exit; suppress anything that does not support that decision.
+
+## Codes ran today
+- Create governance doc for MSA decision standards.
+```bash
+cd /home/tori/.openclaw/workspace
+mkdir -p projects/market-signal-assistant/docs
+cat > projects/market-signal-assistant/docs/watchlist_governance.md <<'EOF_INNER'
+# MSA Watchlist Governance
+# Documents add/remove/exit/usefulness review standards.
+EOF_INNER
+```
+
+## Summary of tasks today
+- Scheduled weekday post-market MSA usefulness review at 4:45 PM ET. The review checks whether candidate radar is too strict/loose/useful, may make small internal threshold/universe/report improvements with tests and commits, and avoids routine user notifications unless something meaningful needs attention.
+
+## Codes ran today
+- Schedule recurring MSA usefulness review.
+```bash
+# Used cron tool to add job: MSA usefulness review
+# Schedule: 45 16 * * 1-5 America/New_York
+# Scope: isolated review; no trades; no routine notifications; may tune internal MSA settings with tests/commit.
+```
+
+## Summary of tasks today
+- Checked no-login public Finviz screener reachability for MSA smart discovery. Public screener returned HTTP 200, so Finviz is reachable as a no-login front-of-funnel candidate source. Initial simple ticker-link regex did not parse rows yet, so implementation needs a robust Finviz parser/export approach before production use.
+
+## Codes ran today
+- Finviz public screener connectivity/prototype parse.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY'
+# Requested public Finviz screener with price/avg-volume/performance/SMA filters and confirmed HTTP 200.
+PY
+python3 - <<'PY'
+# Parsed initial HTML sample and quote.ashx ticker links from public screener response.
+PY
+```
+
+## Summary of tasks today
+- Made MSA smart discovery market-open ready by adding a public/no-login Finviz front funnel. Every radar run can now cheaply pull a cached shortlist of liquid/common-stock movers (> $5, avg volume >1M, positive daily performance, above 20SMA, sorted by relative volume), then MSA deep-scores only a capped universe instead of scanning the whole market.
+- Wired Finviz discovery into `candidate_radar.py` with 30-minute cache and max scan cap 55 symbols. The 15-minute cron will reuse cache between refreshes, reducing provider calls and avoiding broad-market/token-heavy scanning.
+- Verified before open: Finviz discovered tickers including ATRA, FLNC, CPRX, DDOG, MGNI, etc. New morning report produced top 5 candidates: MGNI 100%, ARM 97%, WRBY 88%, PTON 88%, PGY 88%; holding exit surfaced only T at 80%.
+
+## Codes ran today
+- Add Finviz front-funnel discovery and wire into MSA candidate radar.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+# Created scripts/finviz_discovery.py: public Finviz screener parser with 30-minute cache.
+# Patched scripts/candidate_radar.py to merge watchlist + Finviz movers + curated universe, capped by config/smart_universe.json.
+# Patched config/smart_universe.json: max_symbols_per_scan=55, finviz_front_funnel_limit=25.
+chmod +x scripts/finviz_discovery.py
+python3 scripts/finviz_discovery.py --limit 30 --force
+python3 cli/morning_holdings_brief.py
+python3 -m py_compile scripts/finviz_discovery.py scripts/candidate_radar.py cli/morning_holdings_brief.py live/price_context.py
+python3 scripts/candidate_radar.py intraday | sed -n '1,120p'
+```
+
+## Summary of tasks today
+- Sam confirmed Tori should act as the logic/improvement brain for MSA, with Sentinel as a supporting reviewer. Conflicts/uncertainty should be escalated via Signal; routine no-change reviews should stay quiet.
+
+## Codes ran today
+- Update MSA governance with manager/Sentinel escalation rule.
+```bash
+cd /home/tori/.openclaw/workspace
+cat >> projects/market-signal-assistant/docs/watchlist_governance.md <<'EOF_INNER'
+# Manager / Sentinel escalation rule
+# Tori decides useful MSA logic changes; escalate conflicts/uncertainty/timely signals via Signal.
+EOF_INNER
+```
+
+## Summary of tasks today
+- Ran Daily 9AM priorities + health summary. Healthcheck completed successfully: Gateway reachable on local loopback, Signal ON/OK with 2/2 accounts, security summary unavailable, and pnpm update available (`npm update 2026.5.7`). Extracted morning priorities from today’s memory.
+
+## Codes ran today
+- Daily maintenance healthcheck and morning-priority extraction.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+# Read memory/2026-05-08.md and extracted top 3 actionable priorities for Sam's morning summary.
+```
+
+## Summary of tasks today
+- Added weekend/closed-market split for MSA. Market discovery and opening reports now run weekdays only; weekends use a separate low-frequency SEC/news watch for active holdings, watchlist, and recent candidates.
+- Updated MSA live alert cron to weekdays 8 AM-4 PM ET only. Updated 7:30 AM Opening Watch cron to weekdays only.
+- Added weekend SEC/news watch cron at 10 AM and 4 PM ET on Saturdays/Sundays, Signal-only if material events are found.
+- Added deterministic usefulness checks to governance: decision yield, precision proxy, miss check, noise ratio, coverage, freshness, and risk clarity.
+
+## Codes ran today
+- Add weekend SEC/news scan and adjust MSA schedules.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+# Created scripts/weekend_event_scan.py for lightweight SEC/news weekend monitoring.
+chmod +x scripts/weekend_event_scan.py
+python3 -m py_compile scripts/weekend_event_scan.py
+# First full test ran too long; optimized by avoiding full filing-text downloads and adding --max-symbols.
+timeout 60 python3 scripts/weekend_event_scan.py --max-symbols 2 | sed -n '1,80p'
+# Used cron tool:
+# - MSA live Telegram alerts -> */15 8-16 * * 1-5 America/New_York
+# - Daily 7:30AM premarket brief -> 30 7 * * 1-5 America/New_York
+# - Added MSA weekend SEC/news watch -> 0 10,16 * * 6,0 America/New_York
+```
+
+## Summary of tasks today
+- Processed a Signal group receipt image. The image analysis tool failed because OpenClaw's media pipeline is missing optional dependency `sharp`, so used local file inspection, Pillow preprocessing, and Tesseract OCR as a fallback. Extracted the receipt as Publix, total about `$100.23`, savings `$20.20`; OCR was rough due the angled/blurry image.
+- Logged the image-tool dependency failure in `.learnings/ERRORS.md` as `ERR-20260508-IMAGE-SHARP-MISSING`.
+
+## Codes ran today
+- Receipt OCR fallback and learning log: inspected the image, copied it into workspace, generated enhanced crops, ran Tesseract OCR, and documented the missing `sharp` dependency.
+```bash
+cd /home/tori/.openclaw/workspace
+file /home/tori/.openclaw/media/inbound/signal-2026-05-08-093834---6167d564-99fa-4ecb-852e-09ca69b0097c.jpg
+tesseract /home/tori/.openclaw/media/inbound/signal-2026-05-08-093834---6167d564-99fa-4ecb-852e-09ca69b0097c.jpg stdout
+mkdir -p .tmp/receipt
+cp /home/tori/.openclaw/media/inbound/signal-2026-05-08-093834---6167d564-99fa-4ecb-852e-09ca69b0097c.jpg .tmp/receipt/signal-receipt-20260508.jpg
+python3 - <<'PY'
+# Used PIL to create enhanced whole/middle/bottom receipt crops for OCR.
+PY
+tesseract .tmp/receipt/bottom-enhanced.png stdout --psm 6
+tesseract .tmp/receipt/middle-enhanced.png stdout --psm 6
+tesseract .tmp/receipt/whole-enhanced.png stdout --psm 6
+cat >> .learnings/ERRORS.md <<'EOF_INNER'
+# Added ERR-20260508-IMAGE-SHARP-MISSING.
+EOF_INNER
+```
+
+## Summary of tasks today
+- Ran weekly backup verification at 2026-05-08 10:00 EDT. `verify_backups.sh` exited successfully and confirmed backup archives exist under `/mnt/d/openclaw-backups` (`ls -lh` showed 82G total). Latest verified workspace archive: `/mnt/d/openclaw-backups/openclaw-workspace.auto.20260505_095107.tar.gz` (1005M, May 5 09:58).
+
+## Codes ran today
+- Weekly backup verification: run the backup verification script, confirm files exist on Windows D: backup target with `ls -lh`, and record the latest archive path for auditability.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/verify_backups.sh
+ls -lh /mnt/d/openclaw-backups
+```
+
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-08 10:20 EDT / 2026-05-08 14:20 UTC. Read lastRunIso `2026-05-08T08:20:00Z`, scanned sandbox memory and workspace stable-pointer paths, added 11 new README anchor bullet(s), verified no duplicate canonical anchors and no secret-like auto bullets, and updated `recall/.anchors-sync.json` to `2026-05-08T14:20:00Z`.
+- New anchors: `~/.openclaw/workspace/projects/market-signal-assistant/config/smart_universe.json`, `~/.openclaw/workspace/projects/market-signal-assistant/data/candidate-radar/finviz_discovery.json`, `~/.openclaw/workspace/projects/market-signal-assistant/data/candidate-radar/state.json`, `~/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/morning_brief_extreme_golden.json`, `~/.openclaw/workspace/projects/market-signal-assistant/docs/watchlist_governance.md`, `~/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json`, `~/.openclaw/workspace/projects/market-signal-assistant/scripts/candidate_radar.py`, `~/.openclaw/workspace/projects/market-signal-assistant/scripts/finviz_discovery.py`, `~/.openclaw/workspace/projects/market-signal-assistant/scripts/weekend_event_scan.py`, `~/.openclaw/workspace/projects/receipts/commit_failed/1778247703969_1776806622207.json`, plus 1 more.
+
+## Codes ran today
+- Recall anchors sync: mandatory state read, recent sandbox-memory scan, workspace stable-pointer scan, pointer-only README update, duplicate/secret verification, sync-state update, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 .tmp/recall_anchors_sync_20260508_1420.py
+```
+
+
+## Summary of tasks today
+- Corrected the 10:20 recall anchors sync by removing 5 over-broad generated artifact anchor(s) from `recall/README.md` (`projects/market-signal-assistant/data/*` cache/state JSON and receipt failure queue JSON). Kept only stable pointer-level anchors such as MSA smart universe, candidate radar scripts, Finviz discovery script, weekend event scan, governance doc, and holdings config. Logged the gotcha in `.learnings/ERRORS.md`.
+
+## Codes ran today
+- Recall anchor sync repair: remove generated data/receipt artifacts from README auto anchors, verify duplicate-free pointer section, and record the recurring scanner gotcha.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 .tmp/repair_recall_anchors_sync_20260508_1420.py
+```
+
+
+## Codes ran today
+- Recall anchor sync final verification: confirmed final README contains the intended stable MSA anchors, no generated data/receipt artifacts, no duplicate auto anchors, no secret-like values, and state is `2026-05-08T14:20:00Z`.
+```bash
+cd /home/tori/.openclaw/workspace
+grep -n "candidate_radar\|finviz_discovery\|watchlist_governance\|weekend_event_scan\|smart_universe\|holdings/holdings" recall/README.md
+python3 - <<'PY_VERIFY'
+# Verified recall/.anchors-sync.json lastRunIso, auto anchor uniqueness, generated-artifact exclusions, and no secret-like auto bullets.
+PY_VERIFY
+```
+
+## Summary of tasks today
+- Diagnosed Signal MSA confusion: Signal uses a deterministic market router, not this full webchat manager context. It only recognized narrow commands (`thoughts on`, holdings/watchlist add/remove), so general `MSA` questions and `tell/relay Tori` fell through to the generic agent.
+- Updated Signal market router to understand `msa help`, `msa status`, `msa report`, `msa candidates`, and to clearly say cross-session relay to Tori is not wired instead of pretending it worked.
+
+## Codes ran today
+- Patch Signal-facing MSA router and validate syntax.
+```bash
+cd /home/tori/.openclaw/workspace
+# Patched plugins/market-thoughts-router/index.js with MSA command aliases and relay limitation response.
+node --check plugins/market-thoughts-router/index.js
+```
+
+## Summary of tasks today
+- Reviewed current MSA candidate pipeline flaws at Sam's request. Ran live candidate radar; current top candidates were GRND, IREN, ARLO, WSC, RKLB and no strong holding exits. Finviz front funnel refreshed successfully with 25 tickers and no fetch errors.
+
+## Codes ran today
+- Live MSA candidate pipeline inspection.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+python3 scripts/candidate_radar.py morning
+python3 scripts/candidate_radar.py intraday
+python3 - <<'PY'
+# Printed data/candidate-radar/finviz_discovery.json fetched_at/cached/tickers/errors.
+PY
+```
+
+## Summary of tasks today
+- Sam bought BILL and MGNI for testing MSA candidate-pipeline behavior. Added/confirmed both as active holdings.
+- Found and fixed two pipeline flaws: once a candidate becomes a holding it disappeared from candidate ranking with no entry-thesis tracking; and high bullish volume could add exit-risk points even when trend was intact.
+- Added holding entry-thesis reviews internally, but restricted thesis-broken alerts to newly bought/test holdings only so older holdings do not create noise. Strong exit remains the main holdings alert path.
+- Current test read: BILL entry thesis intact at 91.0% confidence; MGNI entry thesis weakening/developing at 56.0%; no strong exit signals for either.
+- Fixed Signal router parsing for “add X to the holdings” / “remove X from the holdings”.
+
+## Codes ran today
+- Add test holdings and tune MSA candidate/holding logic.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+python3 cli/holdings.py add BILL
+python3 cli/holdings.py add MGNI
+python3 scripts/candidate_radar.py json > /tmp/msa_radar_now.json
+python3 - <<'PY'
+# Printed BILL/MGNI entry and exit scores plus top candidates.
+PY
+python3 - <<'PY'
+from scripts.candidate_radar import entry_score, exit_score
+for sym in ['BILL','MGNI']:
+    print(sym, 'entry', {k:entry_score(sym).get(k) for k in ['confidence','status','reasons','cautions']})
+    print(sym, 'exit ', {k:exit_score(sym).get(k) for k in ['confidence','status','reasons']})
+PY
+# Patched scripts/candidate_radar.py: bullish high volume no longer inflates exit risk; added holding_entry_reviews; restricted thesis-broken alerts to newly bought/test holdings.
+# Patched plugins/market-thoughts-router/index.js to parse "the holdings".
+python3 -m py_compile scripts/candidate_radar.py
+python3 scripts/candidate_radar.py intraday | sed -n '1,160p'
+python3 scripts/candidate_radar.py json > /tmp/msa_radar_after2.json
+python3 cli/morning_holdings_brief.py | sed -n '1,120p'
+cd /home/tori/.openclaw/workspace && node --check plugins/market-thoughts-router/index.js
+```
+
+## Summary of tasks today
+- Fixed radar-vs-Golden contradiction: candidate radar confidence now means closeness to Golden/actionable-quality criteria, not just raw momentum. Non-Golden-like setups are capped below strong-candidate thresholds and show raw momentum separately.
+- Added `golden_eligible` and `raw_score` to candidate radar. Golden-like requires bullish trend, volume z >= 3, strong relative strength, and not exhausted >2.5 ATR from 20MA.
+- Current alignment check: GRND 88.0 and IREN 86.7 are `GOLDEN_CANDIDATE`; BILL raw 91.0 is capped to 69.0 because relative strength is not strong; RKLB/WSC are capped due overextension; ARLO capped due weak relative strength; MGNI remains developing due missing volume confirmation.
+
+## Codes ran today
+- Align MSA candidate confidence with Golden criteria.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+# Initial scan_symbol side-by-side hung because full legacy scan path is slow; killed and used candidate component comparison instead.
+python3 - <<'PY'
+from scripts.candidate_radar import entry_score
+for sym in ['GRND','IREN','MGNI','BILL','RKLB','ARLO','WSC']:
+    e=entry_score(sym)
+    p=e['price']; rs=e['relative_strength']
+    golden_like = p.get('trend_state')=='BULLISH' and (p.get('volume_zscore') or 0)>=3 and rs.get('relative_strength_state')=='STRONG' and not ((p.get('distance_from_ma20_atr') or 0)>2.5)
+    print(sym, e['confidence'], e['status'], golden_like)
+PY
+# Patched scripts/candidate_radar.py to add raw_score/golden_eligible and cap confidence when Golden criteria do not align.
+python3 -m py_compile scripts/candidate_radar.py
+python3 - <<'PY'
+from scripts.candidate_radar import entry_score
+for sym in ['GRND','IREN','MGNI','BILL','RKLB','ARLO','WSC']:
+    e=entry_score(sym)
+    print(sym, e['confidence'], e.get('raw_score'), e['status'], e.get('golden_eligible'))
+PY
+python3 cli/morning_holdings_brief.py | sed -n '1,100p'
+python3 scripts/candidate_radar.py intraday | sed -n '1,160p'
+```
+
+## Summary of tasks today
+- Sam explicitly asked to pay close attention to BILL and MGNI for exit alerts. Added `config/focus_positions.json` with BILL/MGNI as focus positions.
+- Patched candidate radar so focus positions continue to get entry-thesis weakening/broken alerts beyond the normal recent-test window. Strong exit alerts still apply to all holdings.
+- Verification: current focused thesis alert shows BILL 69.0% / entry thesis weakening (raw momentum 91.0 but capped because Golden criteria do not fully align) and MGNI 56.0% / entry thesis weakening due volume not confirming. No auto-sell instruction.
+
+## Codes ran today
+- Add BILL/MGNI focused monitoring and verify alerts.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+# Created config/focus_positions.json with BILL and MGNI.
+# Patched scripts/candidate_radar.py to include focus positions in thesis monitoring and alert weakening for focused names.
+python3 -m py_compile scripts/candidate_radar.py
+python3 scripts/candidate_radar.py intraday | sed -n '1,160p'
+python3 scripts/candidate_radar.py json > /tmp/msa_focus_check.json
+python3 - <<'PY'
+# Printed BILL/MGNI holding_entry_reviews from /tmp/msa_focus_check.json.
+PY
+```
+
+## Summary of tasks today
+- Sam noted MSA candidate messages ending in `Action: Tori/Sam review removal` were confusing because it was unclear whether action had already been taken or whether it was an escalation.
+- Reworded candidate radar alert footers to explicitly say `Escalation only: no watchlist/holding change was made`, then state the suggested review. This should make it clear the system is escalating, not acting.
+
+## Codes ran today
+- Clarify MSA candidate alert wording.
+```bash
+cd /home/tori/.openclaw/workspace
+grep -R "Action: Tori/Sam\|Action: review\|not auto" -n projects/market-signal-assistant/scripts/candidate_radar.py projects/market-signal-assistant/docs/watchlist_governance.md
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+# Patched scripts/candidate_radar.py alert footers from ambiguous Action wording to explicit Escalation-only wording.
+python3 -m py_compile scripts/candidate_radar.py
+python3 scripts/candidate_radar.py intraday | sed -n '1,180p'
+```
+
+## Summary of tasks today
+- Sam clarified the needed distinction: MSA→Tori internal escalations should not alert Sam; Tori→Sam escalations should go via Signal only when they affect entry/exit decisions.
+- Added `--audience manager|user` to `candidate_radar.py`. Manager mode emits internal possible watchlist add/remove reviews; user mode emits only decision-relevant alerts (strong exits/focused position thesis alerts).
+- Updated the live MSA cron to `MSA live Signal decision alerts`, delivering to Signal +17577530396 and running `candidate_radar.py intraday --audience user --mark-sent`. Raw candidate add/remove reviews no longer go directly to Sam.
+
+## Codes ran today
+- Split MSA internal review output from user-facing decision alerts and update live cron.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+# Patched scripts/candidate_radar.py with --audience manager|user and clearer labels:
+# - MSA → Tori internal review
+# - Tori → Sam escalation
+python3 -m py_compile scripts/candidate_radar.py
+python3 scripts/candidate_radar.py intraday --audience manager | sed -n '1,180p'
+python3 scripts/candidate_radar.py intraday --audience user | sed -n '1,180p'
+# Used cron tool to update deb3069c-af99-47b1-9cfc-aab0ac02fefa:
+# name: MSA live Signal decision alerts
+# command: python3 scripts/candidate_radar.py intraday --audience user --mark-sent; python3 scripts/pending_signal_alerts.py --mark-sent --no-sentinel
+# delivery target: signal +17577530396
+```
+
+## Summary of tasks today
+- Sam clarified alert routing: normal MSA market/decision alerts should remain on Telegram; Signal is reserved for urgent or non-routine escalations that Tori cannot solve or that need Sam's immediate attention.
+- Updated live MSA cron from Signal decision alerts back to Telegram decision alerts (`-5180476946`) and added explicit instruction to use Signal only for urgent/blocking/ambiguous/time-sensitive escalations.
+
+## Codes ran today
+- Update MSA alert routing policy.
+```bash
+# Used cron tool to update job deb3069c-af99-47b1-9cfc-aab0ac02fefa:
+# name: MSA live Telegram decision alerts
+# normal alert delivery: telegram -5180476946
+# signal +17577530396 reserved for urgent/non-routine escalation only
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-08 16:20 EDT / 2026-05-08 20:20 UTC. Read lastRunIso `2026-05-08T14:20:00Z`, scanned sandbox memory and workspace stable-pointer paths, added 1 new README anchor bullet(s), verified no duplicate canonical anchors and no secret-like auto bullets, and updated `recall/.anchors-sync.json` to `2026-05-08T20:20:00Z`.
+- New anchors: `~/.openclaw/workspace/projects/market-signal-assistant/config/focus_positions.json`.
+
+## Codes ran today
+- Recall anchors sync: mandatory state read, recent sandbox-memory scan, workspace stable-pointer scan, pointer-only README update, duplicate/secret verification, sync-state update, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 .tmp/recall_anchors_sync_20260508_2020.py
+```
+
+## Summary of tasks today
+- Corrected command-log append failures during the 16:20 recall anchors sync. The README/state update was already successful; only supporting daily-memory addenda failed because nested heredoc markers inside markdown were interpreted by the shell. Logged the gotcha in `.learnings/ERRORS.md`; final recall state remained valid.
+
+## Codes ran today
+- Recall anchors sync supporting inspections and correction: checked prior sync state/README, listed modified stable-pointer candidates since lastRunIso, checked existing MSA anchors, inspected `focus_positions.json`, attempted two daily-memory addenda that failed from nested heredoc quoting, then repaired this memory section and logged the error.
+```bash
+cd /home/tori/.openclaw/workspace && python3 - <<'PY'
+# Printed recall/.anchors-sync.json and first part of recall/README.md.
+PY
+cd /home/tori/.openclaw/workspace && printf 'state=' && cat recall/.anchors-sync.json && echo '\n--- modified stable candidates since 2026-05-08T14:20Z ---' && find recall hooks projects scripts automation guardrails .learnings -type f -newermt '2026-05-08 14:20 UTC' 2>/dev/null | sort | sed -n '1,240p'
+cd /home/tori/.openclaw/workspace && grep -n "candidate_radar\|smart_universe\|focus_positions\|watchlist_governance\|holdings.json" recall/README.md || true && find ~/.openclaw/sandboxes/agent-main-f331f052/memory -type f -newermt '2026-05-08 14:20 UTC' -printf '%TY-%Tm-%Td %TH:%TM:%TS %p\n' 2>/dev/null | sort
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant && ls -l config/focus_positions.json && sed -n '1,160p' config/focus_positions.json && grep -R "focus_positions" -n . | head -40
+# failed: attempted inline python daily-memory append with nested PY heredoc text in the markdown body
+# failed: attempted shell heredoc append while the logged markdown contained the same EOF_MEM marker
+# repaired with OpenClaw edit tool and logged ERR-20260508-001 in .learnings/ERRORS.md
+```
+
+## MSA usefulness review — 2026-05-08 16:45 EDT
+- Ran `candidate_radar.py morning`, `intraday`, and JSON review. Current opening report is useful but selective: IREN is the only golden entry candidate in top 5 (88%, strong volume/RS, extended caution); no strong holding exits.
+- Found a usefulness/noise issue: focused position thesis alerts (MGNI weakening at 64%) were not state-gated, so live user alerts could repeat every cycle without a changed decision state.
+- Patched `scripts/candidate_radar.py` to suppress repeated focused thesis alerts until the thesis bucket changes (e.g. weakening -> broken); strong exit alerts remain separate.
+- Verification: `python3 -m py_compile scripts/candidate_radar.py`; sample morning report; temp-state user intraday `--mark-sent` emits once then suppresses repeat (`first=287 second=0`).
+
+## Summary of tasks today
+- Sam asked whether the daily MSA scan ran and noted Telegram alerts saying "escalated to me" were confusing.
+- Confirmed daily usefulness review ran and patched repeat-noise earlier (`201188f Suppress repeated MSA thesis alerts`). Current scan showed IREN as the only Golden candidate and no strong holding exit signals.
+- Reworded user-facing Telegram alert headers from `Tori → Sam escalation` to `MSA Telegram alert` so normal market alerts do not sound like urgent workflow escalations. Signal remains reserved for true urgent/blocking escalations.
+
+## Codes ran today
+- Verify current MSA state and clarify Telegram alert wording.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+python3 scripts/candidate_radar.py morning | sed -n '1,120p'
+python3 scripts/candidate_radar.py intraday --audience user | sed -n '1,160p'
+python3 scripts/candidate_radar.py intraday --audience manager | sed -n '1,160p'
+# Patched scripts/candidate_radar.py user-facing headers:
+# - "MSA Telegram alert: strong holding exit signal(s)"
+# - "MSA Telegram alert: focused position thesis watch"
+python3 -m py_compile scripts/candidate_radar.py
+python3 scripts/candidate_radar.py intraday --audience user | sed -n '1,160p'
+```
+
+## Summary of tasks today
+- Sam asked whether MSA resources are sufficient/reliable. Checked provider health and cron state.
+- Market data layer looked healthy: Massive and Yahoo chart both fresh with ~19k successes and no consecutive failures. SEC submissions also healthy with 0 failures. GDELT news was currently healthy but has high historical failure count, so it should remain supplemental only.
+- Identified alert orchestration as weak link: live Telegram decision alert cron had recent timeouts due `pending_signal_alerts.py` hanging. Updated cron command to cap the legacy supplemental script with `timeout 90s` and reduced job timeout to 180s so it cannot block the main radar check.
+
+## Codes ran today
+- Review MSA resource/provider reliability and harden live alert cron.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+cat config/data_providers.json
+ls -lh scripts/*alert* scripts/*sentinel* scripts/*discovery* scripts/*scan* 2>/dev/null
+ls -lh state data/extreme-golden config holdings 2>/dev/null | sed -n '1,160p'
+cat state/provider_health.json
+# Used cron tool to inspect live MSA jobs and update job deb3069c-af99-47b1-9cfc-aab0ac02fefa:
+# command now uses: timeout 90s python3 scripts/pending_signal_alerts.py --mark-sent --no-sentinel || true
+# job timeout reduced from 300s to 180s
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-05-08T20:27:57-04:00. `autotune_stt.sh` exited 0; profile unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0`). Latest STT log: `[2026-05-08 20:27:57 EDT] no audio sample found`. Consecutive command failures: 0; consecutive no-sample runs: 13.
+
+## Codes ran today
+- STT auto-tune scheduled run, latest log/profile check, cron-state update, and daily command logging to keep voice transcription latency optimized automatically. Profile unchanged; no external notification needed.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+start_iso=$(date -Is)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+status=$?
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+latest_log=$(tail -n 1 memory/stt-autotune.log 2>/dev/null || true)
+printf 'STATUS=%s\nSTART_ISO=%s\nBEFORE_HASH=%s\nAFTER_HASH=%s\nCHANGED=%s\nBEFORE_PROFILE=%s\nAFTER_PROFILE=%s\nLATEST_LOG=%s\n' "$status" "$start_iso" "$before_hash" "$after_hash" "$([ "$before_hash" != "$after_hash" ] && echo yes || echo no)" "$before_profile" "$after_profile" "$latest_log"
+python3 - <<'PY_INNER'
+# Updated runtime/local/stt-autotune-cron-state.json with latest success/failure/no-sample counters.
+# Appended this daily-memory note per Sam's command logging preference.
+PY_INNER
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-08 22:20 EDT / 2026-05-09 02:20 UTC. Read lastRunIso `2026-05-08T20:20:00Z`, scanned sandbox memory and workspace stable-pointer paths, and updated `recall/.anchors-sync.json` to `2026-05-09T02:20:00Z`.
+- The first pass briefly added 2 generated candidate-radar data files as anchors; corrected this by removing those runtime artifact bullets, verifying final anchor state, and logging the scanner gotcha in `.learnings/ERRORS.md`. Final result: 0 new stable anchor bullets, duplicates=0, secret-like auto bullets=0.
+
+## Codes ran today
+- Recall anchors sync: mandatory state read, recent sandbox-memory scan, workspace stable-pointer scan, pointer-only README update, correction of generated data artifact anchors, duplicate/secret verification, sync-state update, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+cat > .tmp/recall_anchors_sync_20260509_0220.py <<'PY'
+# Script read recall/.anchors-sync.json, scanned ~/.openclaw/sandboxes/agent-main-f331f052/memory/*.md modified after lastRunIso,
+# scanned workspace recall/hooks/projects/scripts/automation/guardrails/.learnings/TODOS.md stable pointer paths,
+# wrote only non-secret pointer-level bullets under '## Context anchors (auto)', verified duplicates/secrets,
+# and updated recall/.anchors-sync.json to 2026-05-09T02:20:00Z.
+PY
+python3 .tmp/recall_anchors_sync_20260509_0220.py
+python3 - <<'PY'
+# Inspected paths modified after 2026-05-08T20:20:00Z to review scanner candidates.
+PY
+python3 - <<'PY'
+# Removed generated candidate-radar data anchors from recall/README.md and appended ERR-20260508-002 to .learnings/ERRORS.md.
+PY
+python3 - <<'PY'
+# Verified recall/.anchors-sync.json == {"lastRunIso":"2026-05-09T02:20:00Z"}
+# Verified Context anchors (auto): AUTO_BULLETS=116, DUPLICATES=0, CANDIDATE_DATA_ANCHORS=0, SECRET_LIKE=0.
+PY
+```

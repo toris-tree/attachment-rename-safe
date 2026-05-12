@@ -1,0 +1,4 @@
+# 2026-04-19
+
+## Codes ran today
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tune benchmark switched the STT profile to `quality_small` because it became the fastest valid profile for the latest voice sample, keeping voice latency optimized.

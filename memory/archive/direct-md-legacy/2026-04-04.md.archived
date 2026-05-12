@@ -1,0 +1,5 @@
+# 2026-04-04
+
+
+## Codes ran today
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — STT auto-tune monitor updated `.stt_profile.env` after benchmarking the latest audio sample; `fast_tiny` beat `quality_small` this run, so the profile was changed to keep voice latency optimized automatically.

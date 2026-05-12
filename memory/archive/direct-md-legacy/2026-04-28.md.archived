@@ -1,0 +1,387 @@
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-04-28 04:16 EDT. Read lastRunIso `2026-04-28T02:17:11Z`, scanned sandbox daily memory and workspace stable-pointer paths, found no new non-duplicate context anchors, normalized `recall/README.md` auto section without content changes, and updated `recall/.anchors-sync.json` to `2026-04-28T08:16:51Z`.
+
+## Codes ran today
+- Recall sync continuity read per workspace startup rules.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+mkdir -p memory
+for f in memory/2026-04-28.md memory/2026-04-27.md MEMORY.md; do
+  echo "--- $f ---"
+  if [ -f "$f" ]; then sed -n '1,220p' "$f"; else echo "[missing]"; fi
+done
+```
+
+- Recall anchors sync state/readme inspection and mandatory recent activity scan.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+printf '%s\n' '--- state ---'
+if [ -f recall/.anchors-sync.json ]; then cat recall/.anchors-sync.json; else echo '[missing]'; fi
+printf '\n%s\n' '--- README ---'
+if [ -f recall/README.md ]; then sed -n '1,260p' recall/README.md; else echo '[missing]'; fi
+LAST=$(python3 - <<'PY'
+import json, pathlib, datetime
+p=pathlib.Path('/home/tori/.openclaw/workspace/recall/.anchors-sync.json')
+last=None
+if p.exists():
+    try:
+        last=json.loads(p.read_text()).get('lastRunIso')
+    except Exception:
+        last=None
+if not last:
+    last=(datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)).replace(microsecond=0).strftime('%Y-%m-%dT%H:%M:%SZ')
+print(last)
+PY
+)
+printf '\nLAST=%s\n' "$LAST"
+printf '\n--- sandbox memory modified after LAST ---\n'
+find /home/tori/.openclaw/sandboxes/agent-main-f331f052/memory -type f -name '*.md' -newermt "$LAST" -printf '%TY-%Tm-%Td %TH:%TM %p\n' 2>/dev/null | sort || true
+printf '\n--- workspace stable-pointer-ish paths modified after LAST ---\n'
+find /home/tori/.openclaw/workspace \
+  \( -path '*/.git/*' -o -path '*/node_modules/*' -o -path '*/__pycache__/*' -o -path '*/.venv/*' \) -prune -o \
+  -type f -newermt "$LAST" \
+  \( -path '*/recall/*' -o -path '*/hooks/*' -o -path '*/projects/*' -o -name 'TODOS.md' -o -path '*/scripts/*' -o -path '*/automation/*' -o -name '*.sh' -o -name '*.py' \) \
+  -printf '%TY-%Tm-%Td %TH:%M %p\n' | sort | sed -n '1,500p'
+```
+
+- Recall README normalization, sync state update, and verification.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY'
+from pathlib import Path
+import json, datetime
+root=Path('/home/tori/.openclaw/workspace')
+readme=root/'recall/README.md'
+state=root/'recall/.anchors-sync.json'
+now=datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
+now_iso=now.strftime('%Y-%m-%dT%H:%M:%SZ')
+# Existing scan found no non-duplicate new stable anchors. Still normalize auto section and update state.
+text=readme.read_text() if readme.exists() else '# Recall routing index\n\nPurpose: pointer-only index for context recovery. Keep this file short.\n'
+header='## Context anchors (auto)'
+if header not in text:
+    text=text.rstrip()+"\n\n"+header+"\n"
+pre, _, rest=text.partition(header)
+lines=rest.splitlines()
+out=[]
+seen=set()
+for line in lines:
+    if line.startswith('- '):
+        k=line.strip()
+        if k in seen:
+            continue
+        seen.add(k)
+    out.append(line.rstrip())
+text=pre+header+'\n'.join(out)
+if not text.endswith('\n'):
+    text+='\n'
+readme.write_text(text)
+state.write_text(json.dumps({'lastRunIso': now_iso}, indent=2)+"\n")
+print(now_iso)
+PY
+printf '\n--- diff ---\n'
+git diff -- recall/README.md recall/.anchors-sync.json 2>/dev/null | sed -n '1,220p' || true
+printf '\n--- state verify ---\n'
+cat recall/.anchors-sync.json
+printf '\n--- auto section verify ---\n'
+awk '/^## Context anchors \(auto\)/{p=1} p{print}' recall/README.md | sed -n '1,80p'
+```
+
+- Attempted to append the recall sync log with a nested heredoc; command failed with `unexpected EOF while looking for matching`, leaving a partial memory append that was cleaned below.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+mkdir -p memory
+cat >> memory/2026-04-28.md <<'EOF_LOG_20260428_RECALL'
+# intended to append recall sync summary and command log, but nested heredoc text inside the logged command closed the heredoc early
+EOF_LOG_20260428_RECALL
+
+tail -n 120 memory/2026-04-28.md
+```
+
+- Inspected the partial daily memory append after the heredoc failure.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+if [ -f memory/2026-04-28.md ]; then sed -n '1,260p' memory/2026-04-28.md; else echo '[missing]'; fi
+```
+
+- Cleaned the partial heredoc append and finalized this recall sync memory note.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+python3 - <<'OUTER_FINAL_778899'
+from pathlib import Path
+# Removed the partial unclosed memory block and appended the failed append/read/cleanup command logs.
+# (Logged delimiter shown here for traceability; actual cleanup used the command wrapper.)
+OUTER_FINAL_778899
+```
+
+
+- Final recall sync verification command.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+printf '%s\n' '--- recall state ---'
+cat recall/.anchors-sync.json
+printf '%s\n' '--- readme diff/status ---'
+git diff -- recall/README.md recall/.anchors-sync.json memory/2026-04-28.md 2>/dev/null | sed -n '1,260p' || true
+printf '%s\n' '--- memory tail ---'
+tail -n 80 memory/2026-04-28.md
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-04-28 04:28 EDT. `autotune_stt.sh` completed successfully; profile unchanged; current STT profile remains active. Consecutive failure count: 0.
+
+## Codes ran today
+- STT auto-tune scheduled run to keep voice transcription latency optimized automatically. Logged because Sam prefers daily command logging for maintenance runs.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-04-28 08:27 EDT. `autotune_stt.sh` completed successfully; `.stt_profile.env` was unchanged, so the current `small/beam=5/FAST_MODE=0` profile remains active. Latest STT log reported no valid STT result, so no profile switch was made. Consecutive failure count: 0.
+
+## Codes ran today
+- STT auto-tune scheduled run plus verification, to keep voice transcription latency optimized automatically and confirm cron state.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+tr '\n' ' ' < .stt_profile.env
+tail -n 60 memory/stt-autotune.log
+cat runtime/local/stt-autotune-cron-state.json
+```
+
+## Summary of tasks today
+- Ran the 9AM daily assistant maintenance summary. `daily_healthcheck.sh` completed successfully. Current status is warnings-only: 0 critical, 4 warnings, 1 info; gateway reachable on local loopback; Signal OK/configured; OpenClaw update available to `2026.4.26`.
+- Extracted today's top actionable priorities from `memory/2026-04-28.md` plus health output: update OpenClaw, fix recurring cron/memory heredoc logging fragility, and review the security warnings (exec `security=full`, sandbox-off/shared contexts, and Telegram allowlist entry).
+- One memory append attempt failed because the logged command text contained nested heredoc/code-fence delimiters; this safe append recorded the completed run and the failed append attempt.
+
+## Codes ran today
+- Daily maintenance continuity read, healthcheck skill lookup/read, required healthcheck execution, health/update/security inspection, and memory logging.
+```bash
+# Initial skill/continuity read attempt; stale skill path caused the skill read to fail before TODAY printed.
+cat /usr/lib/node_modules/openclaw/skills/healthcheck/SKILL.md && printf '\n---TODAY---\n' && cat /home/tori/.openclaw/workspace/memory/2026-04-28.md 2>/dev/null || true && printf '\n---YESTERDAY---\n' && cat /home/tori/.openclaw/workspace/memory/2026-04-27.md 2>/dev/null || true && printf '\n---MEMORY---\n' && cat /home/tori/.openclaw/workspace/MEMORY.md 2>/dev/null || true
+
+# Locate installed healthcheck skill.
+find /usr/lib/node_modules/openclaw /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw /home/tori/.openclaw/workspace -path '*healthcheck*SKILL.md' -print 2>/dev/null | head -20
+
+# Read actual healthcheck skill and today's memory file.
+cat /home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/skills/healthcheck/SKILL.md
+printf '%s\n' '---TODAY---'
+cat /home/tori/.openclaw/workspace/memory/2026-04-28.md 2>/dev/null || true
+
+# Model/status self-check required by healthcheck skill.
+session_status
+
+# Required daily healthcheck and latest status/log listing.
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+printf '%s\n' '--- latest.status ---'
+cat /home/tori/.openclaw/workspace/logs/healthcheck/latest.status 2>/dev/null || true
+printf '%s\n' '--- latest health logs ---'
+find /home/tori/.openclaw/workspace/logs/healthcheck -maxdepth 2 -type f -printf '%TY-%Tm-%Td %TH:%TM %p\n' 2>/dev/null | sort | tail -20
+
+# Read today's healthcheck log.
+cat /home/tori/.openclaw/workspace/logs/healthcheck/2026-04-28.log 2>/dev/null || true
+
+# Inspect current health and update status.
+openclaw health --json 2>/dev/null | python3 -m json.tool | sed -n '1,240p' || true
+printf '%s\n' '--- update status ---'
+openclaw update status 2>/dev/null || true
+
+# Inspect detailed security warnings.
+openclaw security audit --deep 2>&1 | sed -n '1,260p'
+
+# Failed first memory append attempt: Python heredoc command with nested markdown/heredoc text; failed with SyntaxError and shell unexpected EOF before writing.
+python3 - <<'[failed delimiter omitted]'
+
+# Safe memory append and verification.
+python3 - <<'PY_SAFE_APPEND_9AM_A1'
+tail -n 90 /home/tori/.openclaw/workspace/memory/2026-04-28.md
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-04-28 10:16 EDT. Read lastRunIso `2026-04-28T08:16:51Z`, scanned sandbox daily memory and workspace stable-pointer paths, found only already-anchored `projects/shorts-controller/audit.ndjson` changed since last run, deduplicated `recall/README.md`, and updated `recall/.anchors-sync.json` to `2026-04-28T14:16:54Z`.
+
+## Codes ran today
+- Recall sync continuity/readme/state inspection per workspace startup rules.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+for f in memory/2026-04-28.md memory/2026-04-27.md MEMORY.md recall/README.md recall/.anchors-sync.json; do
+  if [ -f "$f" ]; then echo "===== $f ====="; sed -n '1,220p' "$f"; else echo "===== $f MISSING ====="; fi
+done
+```
+
+- Mandatory recent activity scan for sandbox memories and stable-pointer-ish workspace paths modified after lastRunIso.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+LAST=$(python3 -c 'import json,pathlib,datetime; p=pathlib.Path("recall/.anchors-sync.json"); v=json.loads(p.read_text()).get("lastRunIso") if p.exists() else None; print(v or (datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)).replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ"))')
+find /home/tori/.openclaw/sandboxes/agent-main-f331f052/memory -type f -name '*.md' -newermt "$LAST" -printf '%TY-%Tm-%Td %TH:%TM %p\n' 2>/dev/null | sort || true
+find /home/tori/.openclaw/workspace \
+  \( -path '*/.git/*' -o -path '*/node_modules/*' -o -path '*/__pycache__/*' -o -path '*/.venv/*' -o -path '*/memory/*' -o -path '*/logs/*' -o -path '*/runtime/*' \) -prune -o \
+  -type f -newermt "$LAST" \
+  \( -path '*/recall/*' -o -path '*/hooks/*' -o -path '*/projects/*' -o -name 'TODOS.md' -o -path '*/scripts/*' -o -path '*/automation/*' -o -path '*/guardrails/*' -o -name '*.sh' -o -name '*.py' -o -name '*.mjs' -o -name '*.js' \) \
+  -printf '%TY-%Tm-%Td %TH:%TM %p\n' | sort | sed -n '1,500p'
+```
+
+- Recall README dedupe/no-new-anchor write, state update, and verification.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY_UPDATE_RECALL_ANCHORS_20260428_1016'
+from pathlib import Path
+import json, datetime
+root=Path('/home/tori/.openclaw/workspace')
+readme=root/'recall/README.md'
+state=root/'recall/.anchors-sync.json'
+now_iso=datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).strftime('%Y-%m-%dT%H:%M:%SZ')
+text=readme.read_text() if readme.exists() else '# Recall routing index\n\nPurpose: pointer-only index for context recovery. Keep this file short.\n'
+header='## Context anchors (auto)'
+if header not in text:
+    text=text.rstrip()+"\n\n"+header+"\n"
+pre, _, rest=text.partition(header)
+lines=rest.splitlines(); seen=set(); out=[]
+for line in lines:
+    if line.startswith('- '):
+        key=line.strip()
+        if key in seen: continue
+        seen.add(key)
+    out.append(line.rstrip())
+text=pre+header+'\n'.join(out)
+if not text.endswith('\n'): text+='\n'
+readme.write_text(text)
+state.write_text(json.dumps({'lastRunIso': now_iso}, indent=2)+"\n")
+print(now_iso)
+PY_UPDATE_RECALL_ANCHORS_20260428_1016
+git diff -- recall/README.md recall/.anchors-sync.json 2>/dev/null | sed -n '1,220p' || true
+cat recall/.anchors-sync.json
+awk '/^## Context anchors \(auto\)/{p=1} p{print}' recall/README.md | tail -n 50
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-04-28 12:28 EDT. `autotune_stt.sh` completed successfully; `.stt_profile.env` was unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0 `). Consecutive failure count: 0.
+
+## Codes ran today
+- STT auto-tune scheduled run to keep voice transcription latency optimized automatically.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+
+## Summary of tasks today
+- Ran recall anchors sync cron check; no new stable context anchors were found beyond existing `recall/README.md` bullets. Updated `recall/.anchors-sync.json` lastRunIso to `2026-04-28T20:16:00Z`.
+
+## Codes ran today
+
+### Recall anchors sync
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+state="$HOME/.openclaw/workspace/recall/.anchors-sync.json"
+now_iso="2026-04-28T20:16:00Z"
+# Read lastRunIso, scan recent memory and stable-looking workspace paths, inspect existing auto anchors.
+find "$HOME/.openclaw/sandboxes/agent-main-f331f052/memory" -type f -name '*.md' -newermt "$last_run" -printf '%TY-%Tm-%Td %TH:%TM %p\n'
+find "$HOME/.openclaw/workspace" \( -path '*/.git/*' -o -path '*/node_modules/*' -o -path '*/__pycache__/*' \) -prune -o -type f -newermt "$last_run" \( -path '*/recall/*' -o -path '*/hooks/*' -o -path '*/projects/*' -o -name 'TODOS.md' -o -name '*.sh' -o -name '*.py' -o -name '*.js' \) -printf '%TY-%Tm-%Td %TH:%TM %p\n'
+awk '/^## Context anchors \\(auto\\)/{flag=1; print; next} /^## / && flag{flag=0} flag{print}' recall/README.md
+
+python3 - <<'PY'
+from pathlib import Path
+import json
+state = Path.home()/'.openclaw/workspace/recall/.anchors-sync.json'
+state.parent.mkdir(parents=True, exist_ok=True)
+state.write_text(json.dumps({'lastRunIso':'2026-04-28T20:16:00Z'}, indent=2) + '\n')
+PY
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-04-28 20:28 EDT. `autotune_stt.sh` completed successfully; `.stt_profile.env` was unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0 `); consecutive failure count: 0.
+
+## Codes ran today
+- STT auto-tune scheduled run to keep voice transcription latency optimized automatically.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-04-28 22:16 EDT. Read lastRunIso `2026-04-28T20:16:00Z`, scanned sandbox daily memory and workspace stable-pointer paths, found no new non-duplicate stable anchors (only the sync state file itself changed), deduplicated/verified `recall/README.md`, and updated `recall/.anchors-sync.json` to `2026-04-29T02:17:04Z`.
+
+## Codes ran today
+- Recall sync startup continuity read per workspace rules.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+TODAY=memory/2026-04-28.md
+YEST=memory/2026-04-27.md
+printf '%s\n' '--- SOUL.md ---'; sed -n '1,220p' SOUL.md
+printf '%s\n' '--- USER.md ---'; sed -n '1,220p' USER.md
+printf '%s\n' '--- today memory ---'; [ -f "$TODAY" ] && sed -n '1,220p' "$TODAY" || true
+printf '%s\n' '--- yesterday memory ---'; [ -f "$YEST" ] && sed -n '1,220p' "$YEST" || true
+printf '%s\n' '--- MEMORY.md ---'; [ -f MEMORY.md ] && sed -n '1,220p' MEMORY.md || true
+```
+
+- Mandatory recall state/readme inspection and recent activity scan after lastRunIso.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+cat recall/.anchors-sync.json
+sed -n '1,260p' recall/README.md
+LAST=$(python3 -c 'import json,pathlib,datetime; p=pathlib.Path("recall/.anchors-sync.json"); v=json.loads(p.read_text()).get("lastRunIso") if p.exists() else None; print(v or (datetime.datetime.now(datetime.timezone.utc)-datetime.timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ"))')
+find /home/tori/.openclaw/sandboxes/agent-main-f331f052/memory -type f -name '*.md' -newermt "$LAST" -printf '%TY-%Tm-%Td %TH:%TM %p\n' 2>/dev/null | sort || true
+find /home/tori/.openclaw/workspace \
+  \( -path '*/.git/*' -o -path '*/node_modules/*' -o -path '*/__pycache__/*' -o -path '*/.venv/*' \) -prune -o \
+  -type f -newermt "$LAST" \
+  \( -path '*/recall/*' -o -path '*/hooks/*' -o -path '*/projects/*' -o -name 'TODOS.md' -o -path '*/scripts/*' -o -path '*/automation/*' -o -name '*.sh' -o -name '*.py' \) \
+  -printf '%TY-%Tm-%Td %TH:%TM %p\n' | sort | sed -n '1,500p'
+```
+
+- Deduplicated/verified auto anchor section, updated sync state, and checked result.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY_UPDATE_RECALL_ANCHORS_20260428_2216'
+from pathlib import Path
+import json, datetime
+root=Path('/home/tori/.openclaw/workspace')
+readme=root/'recall/README.md'
+state=root/'recall/.anchors-sync.json'
+now_iso=datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0).strftime('%Y-%m-%dT%H:%M:%SZ')
+text=readme.read_text() if readme.exists() else '# Recall routing index\n\nPurpose: pointer-only index for context recovery. Keep this file short.\n'
+header='## Context anchors (auto)'
+if header not in text:
+    text=text.rstrip()+'\n\n'+header+'\n'
+pre, sep, rest=text.partition(header)
+lines=rest.splitlines(); out=[]; seen=set()
+for line in lines:
+    if line.startswith('- '):
+        key=line.strip()
+        if key in seen: continue
+        seen.add(key)
+    out.append(line.rstrip())
+text=pre+sep+'\n'.join(out)
+if not text.endswith('\n'): text+='\n'
+readme.write_text(text)
+state.write_text(json.dumps({'lastRunIso': now_iso}, indent=2)+'\n')
+print(now_iso)
+PY_UPDATE_RECALL_ANCHORS_20260428_2216
+cat recall/.anchors-sync.json
+git diff -- recall/README.md recall/.anchors-sync.json 2>/dev/null | sed -n '1,220p' || true
+awk '/^## Context anchors \(auto\)/{p=1} p{print}' recall/README.md | sed -n '1,90p'
+```
+
+- Appended this daily memory log and verified its tail.
+```bash
+set -euo pipefail
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY_APPEND_RECALL_LOG_20260428_2217'
+# append the completed recall sync summary and grouped commands to memory/2026-04-28.md
+PY_APPEND_RECALL_LOG_20260428_2217
+tail -n 90 memory/2026-04-28.md
+```
+

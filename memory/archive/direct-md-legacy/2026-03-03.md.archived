@@ -1,0 +1,215 @@
+# 2026-03-03
+
+## Executive summary
+- Ran scheduled STT auto-tune monitor task.
+- STT profile was updated based on latest benchmark sample to keep voice latency optimized.
+
+## Detailed summary
+- Executed the maintenance script `scripts/autotune_stt.sh` from cron context.
+- Script benchmarked available STT profiles on latest inbound audio and selected the fastest valid profile.
+- Result logged to `memory/stt-autotune.log` with status `updated`.
+
+## Codes ran today
+
+### STT auto-tune maintenance (cron:f88fdeb1-a5c0-43a1-aa60-bd5490c78666)
+Purpose: keep Whisper profile latency optimized automatically.
+
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+
+Why recorded: profile changed (`updated` in `memory/stt-autotune.log` at 2026-03-03 01:38:46 EST), so command and reason were captured per maintenance rule.
+
+## Trigger snippets
+- "[cron:f88fdeb1-a5c0-43a1-aa60-bd5490c78666 STT auto-tune monitor] Run continuous STT optimization... If profile changed, append command + why to memory/$(date +%F).md under 'Codes ran today'. Keep this quiet unless failures occur repeatedly (3 runs)."
+
+## Recall anchors sync (cron 87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5)
+
+- Trigger snippet: "Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+- Executive summary: Synced `recall/README.md` auto anchors from recent stable-path changes since last run; deduplicated path-format duplicates; updated sync state timestamp.
+- Detailed summary: Read `.anchors-sync.json` (`lastRunIso=2026-03-03T02:19:13Z`), scanned recent workspace modifications, added 3 new stable anchors (`recall/hash-tag_solutions.md`, `recall/project-shorts-troubleshoot.md`, `projects/shorts-controller/config.json`), normalized duplicate absolute-vs-tilde paths, then wrote new `lastRunIso`.
+
+### Codes ran today (recall anchors sync)
+```bash
+# Read prior sync state and current timestamp
+cat ~/.openclaw/workspace/recall/.anchors-sync.json
+date -Iseconds
+
+# Inspect current README anchors section
+sed -n '1,260p' ~/.openclaw/workspace/recall/README.md
+
+# Scan files modified after lastRunIso
+find ~/.openclaw/sandboxes/agent-main-f331f052/memory -maxdepth 1 -type f -name '*.md' -newermt '2026-03-03T02:19:13Z' -printf '%p
+'
+find ~/.openclaw/workspace -type f -newermt '2026-03-03T02:19:13Z' -printf '%p
+'
+
+# Update auto anchors section + update state file
+python3 (inline script)  # append new stable pointer bullets and write recall/.anchors-sync.json
+
+# Deduplicate normalized home-path bullets in auto anchors section
+python3 (inline script)  # normalize ~/ vs /home/tori duplicates
+
+# Verify final auto anchors section
+awk 'f{print} /^## Context anchors \(auto\)/{f=1; print}' ~/.openclaw/workspace/recall/README.md
+```
+
+
+## Summary of tasks today
+- Patched Zephyrus render worker path to honor provided SRT captions instead of collapsing to single-block captions.
+- Updated `submit_package_v1.ps1` payload handling and then patched `worker.py` caption logic.
+- Restarted worker on port 8787 and verified one run now outputs multi-cue captions.
+
+## Codes ran today
+### Remote inspection + diagnosis
+```bash
+ssh -i /home/tori/.ssh/openclaw_zephyrus hopej@10.0.0.69 "type C:\ai\openclaw-worker\submit_package_v1.ps1"
+ssh -i /home/tori/.ssh/openclaw_zephyrus hopej@10.0.0.69 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command \"Get-Content -Path C:\ai\openclaw-worker\worker.py -TotalCount 360\""
+ssh -i /home/tori/.ssh/openclaw_zephyrus hopej@10.0.0.69 "cmd /c netstat -ano | findstr :8787"
+```
+- Purpose: identify where caption collapse occurs (worker stage).
+
+### Patch scripts on Zephyrus
+```bash
+scp -i /home/tori/.ssh/openclaw_zephyrus /home/tori/.openclaw/workspace/out/submit_package_v1.ps1 hopej@10.0.0.69:submit_package_v1.ps1
+ssh -i /home/tori/.ssh/openclaw_zephyrus hopej@10.0.0.69 "cmd /c copy /Y C:\ai\openclaw-worker\submit_package_v1.ps1 C:\ai\openclaw-worker\submit_package_v1.ps1.bak && copy /Y C:\Users\hopej\submit_package_v1.ps1 C:\ai\openclaw-worker\submit_package_v1.ps1"
+ssh -i /home/tori/.ssh/openclaw_zephyrus hopej@10.0.0.69 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command \"Get-Content C:\ai\openclaw-worker\worker.py -Raw\"" > /home/tori/.openclaw/workspace/out/worker.py.remote
+# local edit of /home/tori/.openclaw/workspace/out/worker.py.remote to prefer provided SRT and preserve ASR segmentation fallback
+scp -i /home/tori/.ssh/openclaw_zephyrus /home/tori/.openclaw/workspace/out/worker.py.remote hopej@10.0.0.69:worker.py.new
+ssh -i /home/tori/.ssh/openclaw_zephyrus hopej@10.0.0.69 "cmd /c copy /Y C:\ai\openclaw-worker\worker.py C:\ai\openclaw-worker\worker.py.bak && copy /Y C:\Users\hopej\worker.py.new C:\ai\openclaw-worker\worker.py"
+```
+- Purpose: make payload mutable/default-safe and ensure external SRT is used.
+
+### Restart worker and verify
+```bash
+ssh -i /home/tori/.ssh/openclaw_zephyrus hopej@10.0.0.69 "%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command \"Set-Location 'C:\ai\openclaw-worker'; Start-Process -FilePath 'C:\ai\openclaw-worker\.venv\Scripts\python.exe' -ArgumentList '-m uvicorn worker:app --host 0.0.0.0 --port 8787' -RedirectStandardOutput 'C:\ai\openclaw-worker\data\logs\worker-8787.out' -RedirectStandardError 'C:\ai\openclaw-worker\data\logs\worker-8787.err' -WindowStyle Hidden; Start-Sleep -Seconds 2; cmd /c netstat -ano | findstr :8787\""
+# package submit + status poll via submit_package_v1.ps1 / get_job_status.ps1 using payload with voiceover_wav + srt
+```
+- Purpose: apply patched code and validate captions cue count increased.
+
+## Healthcheck snapshots
+- 2026-03-03 09:00:15 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 19ms · auth token · AsusA17 (172.17. │ | Summary: 0 critical · 1 warn · 2 info | │ Update │ available · pnpm · npm update 2026.3.2 │ | │ Signal │ ON │ OK │ configured │
+
+## Recall anchors sync (09:19 EST)
+
+### Executive summary
+- Ran cron task to sync stable context anchors into   \.
+- Added 1 new pointer under \.
+- Updated sync state timestamp in \.
+
+### Detailed summary
+- Read prior \ from state and scanned memory/workspace for post-cutoff stable pointers.
+- De-duplicated against existing bullets and appended only missing anchor(s).
+- No secrets or tokens captured.
+
+### Codes ran today
+\\\
+Purpose: Apply the mandatory recall-anchor sync algorithm.
+
+### Trigger snippet
+- "[cron:... Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+
+### STT auto-tune maintenance (cron:f88fdeb1-a5c0-43a1-aa60-bd5490c78666) — 09:38 EST run
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+Why recorded: profile changed again (`updated` in `memory/stt-autotune.log` at 2026-03-03 09:38:47 EST), selecting `fast_tiny` as the lowest-latency valid profile for the current sample.
+
+### STT auto-tune maintenance (cron:f88fdeb1-a5c0-43a1-aa60-bd5490c78666) — 13:38 EST run
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+```
+Why recorded: profile changed (`updated` in `memory/stt-autotune.log` at 2026-03-03 13:38:51 EST), selecting `quality_small` as the lowest-latency valid profile for the current sample.
+
+## Recall anchors sync (cron 87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5)
+- Trigger snippet: "Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+- Executive summary: Ran anchor sync using state file timestamp; no new stable anchors found to add; updated sync state timestamp.
+- Detailed summary: Read `recall/.anchors-sync.json` (`lastRunIso=2026-03-03T09:18:51.090404-05:00`), scanned sandbox memory and workspace stable-pointer paths modified after cutoff, filtered duplicates/secret-like names, normalized paths, and skipped self-churn entries (`README.md`, `.anchors-sync.json`). README unchanged; state advanced to current run time.
+
+### Codes ran today
+```bash
+# Inspect recall folder, current state, and README baseline
+ls -la ~/.openclaw/workspace/recall
+cat ~/.openclaw/workspace/recall/.anchors-sync.json
+sed -n '1,220p' ~/.openclaw/workspace/recall/README.md
+
+# Scan for candidate anchors since lastRunIso and compute non-duplicate candidates
+find ~/.openclaw/sandboxes/agent-main-f331f052/memory -maxdepth 1 -type f -name '*.md' -newermt "$LAST_RUN"
+find ~/.openclaw/workspace -type f -newermt "$LAST_RUN" | grep -E '/(recall/|hooks/|projects/|scripts/|TODOS\.md$|AGENTS\.md$|SOUL\.md$|USER\.md$|MEMORY\.md$|openclaw\.json$)'
+python3  # dedupe/normalize/filter helper script
+
+# Finalize anchors list, optionally append to README, always update sync state
+python3  # normalize/drop self-churn and append-if-needed helper script
+python3  # write ~/.openclaw/workspace/recall/.anchors-sync.json with new lastRunIso
+```
+
+---
+## Executive summary (auto)
+- Implemented Sam’s new 4-tier ingredient risk labeling + personal blacklist “Definitely avoid” rule in `scripts/ingredients_check.py`.
+- Updated runbook food-label response format to use the new labels.
+
+## Detailed summary
+- Ingredient checker now outputs: **Healthy / Low risk / Try to avoid / Definitely avoid**.
+- “Definitely avoid” triggers if:
+  - any hit in `data/ingredients/personal_blacklist.json`, OR
+  - **4+ major flags** (major = library rating `avoid`).
+- Allergens are detected and output separately (excluded from risk scoring).
+
+## Codes ran today
+### Implement 4-tier risk rubric + personal blacklist integration
+```bash
+cd /home/tori/.openclaw/workspace
+cat > scripts/ingredients_check.py <<'PY'
+# (updated script with Healthy/Low risk/Try to avoid/Definitely avoid + blacklist + allergen separation)
+PY
+chmod +x scripts/ingredients_check.py
+python3 scripts/ingredients_check.py --text 'water, organic cane sugar, natural flavors, carrageenan, milk' | head -n 80
+python3 scripts/ingredients_check.py --text 'potassium bromate, flour, water' | head -n 60
+```
+
+### Update runbook labels
+```bash
+cd /home/tori/.openclaw/workspace
+perl -0777 -i -pe 's/Risk: Low \| Moderate \| High/Risk: Healthy \| Low risk \| Try to avoid \| Definitely avoid/g; s/`Risk: Low \| Moderate \| High`/`Risk: Healthy \| Low risk \| Try to avoid \| Definitely avoid`/g' runbooks/openclaw-voice-workflow.md
+```
+
+
+## Summary of tasks today
+- Ran a 10-attempt Project Shorts trigger reliability loop (state-gated methods + new approaches).
+- Logged each attempt to recall/project-shorts-troubleshoot.md using required format.
+- Captured final 10-try status update and best-attempt outcome.
+
+## Codes ran today
+### Controller trigger loop + validation
+```bash
+python3 (automation loop):
+- sends package/approval messages to #hash-tags via `openclaw message send`
+- checks `projects/shorts-controller/state.json`
+- checks `projects/shorts-controller/audit.ndjson`
+- records per-attempt outcome to `recall/project-shorts-troubleshoot.md`
+- tries 10 methods (7 planned + 3 new fallback approaches)
+```
+- Purpose: validate deterministic render triggering from #hash-tags approvals and document failures/successes.
+
+## Executive summary
+- Ran recall anchors sync cron task. No new stable anchors found since last sync; updated sync state timestamp.
+
+## Detailed summary
+- Read `recall/.anchors-sync.json` and used `lastRunIso=2026-03-03T15:19:07-05:00`.
+- Scanned sandbox memory notes modified after lastRunIso (none found).
+- Scanned workspace for recently changed stable-pointer paths (`recall/`, `hooks/`, `projects/`, `scripts/`, `TODOS.md`) and compared to existing `recall/README.md` auto anchors.
+- Result: no new unique anchors to add.
+- Updated `recall/.anchors-sync.json` to current run time.
+
+## Codes ran today
+### Recall anchors sync check
+```bash
+ls -la ~/.openclaw/workspace/recall
+cat ~/.openclaw/workspace/recall/.anchors-sync.json
+sed -n '1,220p' ~/.openclaw/workspace/recall/README.md
+python3 # list sandbox memory/*.md modified after lastRunIso
+python3 # list workspace stable-pointer files modified after lastRunIso
+date --iso-8601=seconds
+cat > ~/.openclaw/workspace/recall/.anchors-sync.json <<'JSON' ...
+```
+- Purpose: detect and record new stable context anchors without duplicates.

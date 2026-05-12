@@ -1,0 +1,24 @@
+# 2026-04-23
+
+
+## Codes ran today
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tune benchmark switched the STT profile to `fast_tiny` because it became the fastest valid profile for the latest voice sample, keeping voice latency optimized.
+- \ — auto-tune benchmark switched the STT profile to \ because it became the fastest valid profile for the latest voice sample, keeping voice latency optimized.
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tune benchmark switched the STT profile to `quality_small` because it became the fastest valid profile for the latest voice sample, keeping voice latency optimized.
+
+## Day summary
+- Main focus:
+- Important outcomes:
+- Current risks:
+- Next priority:
+
+## Incidents
+
+### backup-maintenance
+- Problem: Needed reliable config/workspace backups.
+- Cause: Routine validation required a verified Windows D: target.
+- Change made: Created archives, copied them to the backup target, and verified latest archive.
+- Result: PASS
+- Current state: Backup workflow is operational when /mnt/d is mounted.
+- Next step: No immediate action unless verify starts failing.
+- Files/paths: /home/tori/.openclaw, /home/tori/.openclaw/workspace, /mnt/d/openclaw-backups

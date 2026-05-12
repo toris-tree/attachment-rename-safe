@@ -1,0 +1,121 @@
+# 2026-03-13
+
+## Executive summary
+- Ran STT auto-tune monitor (cron): autotune_stt.sh executed successfully; STT profile remained unchanged.
+- Later STT auto-tune run updated .stt_profile.env (best=fast_tiny / WHISPER_MODEL=tiny, FAST_MODE=1).
+
+## Detailed summary
+- STT autotune reviewed latest inbound audio sample and benchmarked tiny/small configurations; best profile stayed as existing (no update).
+
+## Codes ran today
+### STT auto-tune monitor (cron:f88fdeb1-a5c0-43a1-aa60-bd5490c78666)
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+# Run STT benchmarking + update .stt_profile.env if a faster valid profile is found
+
+sed -n '1,200p' /home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+# Inspect script logic to determine how it reports profile changes
+
+tail -n 5 /home/tori/.openclaw/workspace/memory/stt-autotune.log
+# Confirm latest run status (updated vs unchanged)
+
+
+bash -lc '/home/tori/.openclaw/workspace/scripts/autotune_stt.sh; echo EXIT:$?'
+# Verify exit status (EXIT:0 expected)
+
+tail -n 3 /home/tori/.openclaw/workspace/memory/stt-autotune.log
+# Confirm most recent status line
+```
+\n## Receipt ingest debug (Signal group) — Fri Mar 13 07:48:42 EDT 2026
+- User report: receipt image in Signal group 'tori images' did not trigger receipt ingest.
+\n### Codes ran today
+\n#### OpenClaw status/logs
+```bash
+openclaw status
+openclaw logs --help
+openclaw logs --limit 400 --plain --local-time | tail -n 200
+```
+\n### Observed ingest router output
+- Controller reported SKIP reason=not_label_text for multiple messageIds (suggests attachments/images are being ignored unless message has label text).
+\n#### Router/ingest debug snippet (from user)
+```text
+{"ts":"2026-03-13T01:10:48.300Z","event":"SKIP","reason":"not_label_text","messageId":"1773364246049"}
+{"ts":"2026-03-13T01:45:43.047Z","event":"SKIP","reason":"not_label_text","messageId":"1773366340811"}
+{"ts":"2026-03-13T11:33:44.466Z","event":"SKIP","reason":"not_label_text","messageId":"1773401621811"}
+```
+\n## Router/receipt ingest troubleshooting — Fri Mar 13 08:13:12 EDT 2026
+- Observed router classified a clear receipt OCR as ingredients (messageId 1773403880096).
+- Likely cause: router worker process had been running since Mar 11 and did not pick up newer classify logic; restarted service.
+\n### Codes ran today
+\n#### Inspect router classification logs
+```bash
+ls -lt /home/tori/.openclaw/workspace/projects/router/done | head -n 10
+tail -n 20 /tmp/router-worker.log
+jq -r ".mediaPath" /home/tori/.openclaw/workspace/projects/router/done/1773403880096.json
+python3 - <<"PY" ... vision_ocr_gcv.py + regex test ... PY
+```
+\n#### Restart router worker
+```bash
+systemctl --user restart openclaw-router-worker.service
+systemctl --user status openclaw-router-worker.service --no-pager -n 20
+```
+\n### Receipt caption override debugging
+- Found caption arriving as 'NO_REPLY' in router job json; root cause was suppression hooks overwriting ctx.body/content before router enqueue read caption.
+- Adjusted suppression to only set bodyForAgent=ANNOUNCE_SKIP (leave ctx.body intact).
+- Adjusted router enqueue to set caption from ctx.body only.
+\n#### Files changed
+- hooks/zz-signal-group-automation-only/index.js
+- hooks/signal-group-router-enqueue/index.js
+- scripts/router_worker.py (caption-based force-route)
+
+## Healthcheck snapshots
+- 2026-03-13 09:00:20 EDT | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 26ms · auth token · AsusA17 (172.17.249. │ | Summary: 1 critical · 2 warn · 1 info | │ Update │ available · pnpm · npm update 2026.3.12 │ | │ Signal │ ON │ OK │ configured · accounts 2/2 │
+
+### Daily 9AM priorities + health summary (cron:0773e06e-d8b8-4027-a3d5-363cadd32848)
+```bash
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+# Append one-line OpenClaw status snapshot to today's memory
+
+sed -n '1,200p' /home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+# Inspect the healthcheck script logic
+
+sed -n '1,200p' /home/tori/.openclaw/workspace/memory/2026-03-13.md
+# Read today's memory file to extract priorities
+
+openclaw status
+# Identify critical/warn items for the morning summary
+```
+
+### Weekly backup verification (cron) — 2026-03-13 10:00:18 EDT
+
+Purpose: Verify backup archives exist and the latest archive is readable/listable.
+
+Commands:
+
+```bash
+/home/tori/.openclaw/workspace/scripts/verify_backups.sh
+ls -lh /mnt/d/openclaw-backups | tail -n 20
+```
+
+Result: PASS (latest archive found: /mnt/d/openclaw-backups/voice-workflow-20260226-075633.tgz)
+\n## Veryfi OCR DM implementation — Fri Mar 13 13:22:22 EDT 2026
+- Implemented Veryfi DM enqueue hook + veryfi worker service.
+- Enabled hook veryfi-dm-enqueue and verified gateway registered it.
+\n### Codes ran today
+\n#### Veryfi hook + worker setup
+```bash
+mkdir -p hooks/veryfi-dm-enqueue projects/veryfi/{inbox,inprogress,done,failed}
+cat > hooks/veryfi-dm-enqueue/{HOOK.md,index.js}
+cat > scripts/veryfi_worker.mjs
+cat > ~/.config/systemd/user/openclaw-veryfi-worker.service
+systemctl --user daemon-reload
+systemctl --user enable --now openclaw-veryfi-worker.service
+openclaw config set hooks.internal.entries["veryfi-dm-enqueue"].enabled true
+systemctl --user restart openclaw-gateway.service
+```
+
+### STT auto-tune monitor (cron:f88fdeb1-a5c0-43a1-aa60-bd5490c78666) — 2026-03-13 16:27 EDT
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+# Profile changed: updated .stt_profile.env to WHISPER_MODEL=tiny, WHISPER_BEAM_SIZE=1, FAST_MODE=1 (best=fast_tiny per memory/stt-autotune.log)
+```

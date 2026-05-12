@@ -1,0 +1,501 @@
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-05 04:16 EDT. Read lastRunIso `2026-05-05T02:16:00Z`, scanned sandbox memory plus workspace stable-pointer paths modified after that time, added 13 new README anchor bullet(s), deduped exact existing bullets, and updated `recall/.anchors-sync.json` to `2026-05-05T08:16:00Z`.
+- New anchors: `~/.openclaw/workspace/automation/CHANGELOG.jsonl`, `~/.openclaw/workspace/projects/market-signal-assistant/config/alert_policy.json`, `~/.openclaw/workspace/projects/market-signal-assistant/config/state_priority_matrix.json`, `~/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json`, `~/.openclaw/workspace/projects/market-signal-assistant/live/signal_policy.py`, `~/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py`, `~/.openclaw/workspace/projects/market-signal-assistant/live/state_machine.py`, `~/.openclaw/workspace/projects/market-signal-assistant/live/brief_formatter.py`, `~/.openclaw/workspace/projects/market-signal-assistant/live/data_health.py`, `~/.openclaw/workspace/projects/market-signal-assistant/live/data_provider_consensus.py`, `~/.openclaw/workspace/projects/market-signal-assistant/live/providers/http_client.py`, `~/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py`, `~/.openclaw/workspace/projects/market-signal-assistant/discovery/tradability_filter.py`.
+
+## Codes ran today
+- Recall anchors sync: context/state reads, mandatory recent activity scans, candidate verification, README pointer-only anchor update, sync-state update, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+# Read SOUL.md, USER.md, MEMORY.md, memory/2026-05-05.md, memory/2026-05-04.md, recall/README.md, and recall/.anchors-sync.json.
+# Scanned ~/.openclaw/sandboxes/agent-main-f331f052/memory/*.md modified after lastRunIso.
+# Scanned workspace recall/hooks/projects/TODOS.md/scripts/automation/guardrails paths modified after lastRunIso.
+# Reviewed recent daily-memory stable path references without exposing secrets/tokens.
+# Verified selected candidate anchor files exist.
+python3 /tmp/recall_anchors_sync_20260505_0416.py
+sed -n '/^## Context anchors (auto)/,$p' recall/README.md | sed -n '1,120p'
+cat recall/.anchors-sync.json
+```
+
+- Recall anchors verification: confirmed final auto-anchor section is deduped, secret-filtered, and state advanced.
+```bash
+cd /home/tori/.openclaw/workspace
+python3 - <<'PY'
+from pathlib import Path
+text=Path('recall/README.md').read_text()
+section=text.split('## Context anchors (auto)',1)[1]
+bullets=[l for l in section.splitlines() if l.startswith('- ')]
+print('auto_bullets', len(bullets))
+print('duplicate_bullets', len(bullets)-len(set(bullets)))
+secretish=[b for b in bullets if any(s in b.lower() for s in ['token','password','secret','private key','bottoken'])]
+print('secretish_bullets', len(secretish))
+print(Path('recall/.anchors-sync.json').read_text().strip())
+PY
+```
+
+## Summary of tasks today
+- Investigated Market Signal Assistant alerts for NVDA showing blocked/weakening in RISK_ON. Latest NVDA snapshots were `DATA_BLOCKED` because data health was `STALE`, provider conflict was true, tradability was unknown, GDELT had event/news risk, and treasury had long-rate stress while SPY/QQQ were bullish.
+- Fixed alert copy in `projects/market-signal-assistant/scripts/pending_signal_alerts.py` so data-unavailable holdings do not get mislabeled as hard-risk blocked or signal weakening. The grouped alert now says `DATA_UNAVAILABLE` and `Market data is stale or unavailable in RISK_ON; no action suggested.` when all reviewed holdings are data-blocked.
+- Added `tests/test_pending_signal_alerts.py` covering data-unavailable priority and grouped alert wording.
+- Logged missing local `sqlite3`/`pytest` tooling workaround in `.learnings/ERRORS.md`.
+
+## Codes ran today
+- MSA alert diagnosis: inspect policy/code paths, latest NVDA state vectors, and alert formatter behavior.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+pwd
+grep -R "hard risk\|risk_on\|NVDA\|blocked" -n config live | head -80
+sed -n '1,240p' live/signal_policy.py
+grep -R "hard_risk\|entry_blocked\|risk" -n live config | head -160
+find . -maxdepth 3 -type f \( -name '*.db' -o -name '*.sqlite' -o -name '*state*json' -o -name '*alert*json' -o -name '*.log' \) | sort | head -120
+python3 - <<'PY'
+# Used Python stdlib sqlite3 to inspect state/engine_state.sqlite after sqlite3 CLI was unavailable.
+# Printed latest NVDA snapshots, signal_state/reasons/codes, macro/news/event/provider/tradability context.
+PY
+sed -n '1,230p' live/brief_formatter.py
+grep -R "signals weakening\|weakening\|hard risk checks\|hard risk" -n . --exclude-dir=__pycache__ --exclude='*.pyc'
+sed -n '1,280p' scripts/pending_signal_alerts.py
+python3 scripts/pending_signal_alerts.py
+python3 - <<'PY'
+# Imported scripts/pending_signal_alerts.py and printed current holding sell_review results plus grouped alert preview.
+PY
+```
+
+- MSA alert wording fix, tests, verification, and learning log.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+# Edited scripts/pending_signal_alerts.py: data unavailable now takes priority over blocked/weakening copy; DATA_BLOCKED heading renders as DATA_UNAVAILABLE; all-data-unavailable context no longer says signals weakening.
+# Added tests/test_pending_signal_alerts.py for NVDA-style DATA_BLOCKED copy and grouped context.
+pytest -q tests/test_pending_signal_alerts.py
+python3 -m pytest -q tests/test_pending_signal_alerts.py
+python3 -m py_compile scripts/pending_signal_alerts.py tests/test_pending_signal_alerts.py
+python3 - <<'PY'
+# Directly executed the two test functions because pytest is not installed.
+PY
+python3 - <<'PY'
+# Previewed current grouped holdings alert after fix.
+PY
+cd /home/tori/.openclaw/workspace
+mkdir -p .learnings
+cat >> .learnings/ERRORS.md <<'EOF_INNER'
+# Logged missing sqlite3/pytest tooling and Python stdlib workaround.
+EOF_INNER
+git diff -- projects/market-signal-assistant/scripts/pending_signal_alerts.py projects/market-signal-assistant/tests/test_pending_signal_alerts.py .learnings/ERRORS.md | sed -n '1,260p'
+```
+
+## Summary of tasks today
+- Tightened MSA grouped holding alerts further so if many holdings are `DATA_BLOCKED`, the report collapses them into one summary line instead of listing one data-unavailable item per ticker.
+- Verified the current grouped holding alert would now show: `8 holdings affected (AMZN, C, GOOGL, KO, NVDA, PG, T, TSLA): Market data is stale or unavailable.`
+- Checked `scripts/extreme_golden_list.py morning-brief`; that morning brief path currently reports holdings/candidates and did not itself emit data-unavailable lines.
+
+## Codes ran today
+- Morning report / alert copy check and mass data-unavailable collapse.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+find reports -maxdepth 1 -type f -printf '%TY-%Tm-%Td %TH:%TM %p\n' | sort -r | head -20
+grep -R "morning\|daily\|brief\|report" -n scripts sentinel live --exclude-dir=__pycache__ --exclude='*.pyc' | head -160
+python3 scripts/extreme_golden_list.py morning-brief | python3 -c 'import sys,json; d=json.load(sys.stdin); print(json.dumps({"generated_at":d.get("generated_at"),"holdings_count":len(d.get("sections",{}).get("current_holdings",[])),"candidates_count":len(d.get("sections",{}).get("extreme_golden_candidates_not_owned",[])),"sample_holdings":d.get("sections",{}).get("current_holdings",[])[:3]}, indent=2)[:4000])'
+# Edited scripts/pending_signal_alerts.py to collapse >3 DATA_BLOCKED holding rows into one summary line.
+# Updated tests/test_pending_signal_alerts.py with collapsed-row coverage.
+python3 -m py_compile scripts/pending_signal_alerts.py tests/test_pending_signal_alerts.py
+python3 - <<'PY'
+# Directly executed all test_* functions in tests/test_pending_signal_alerts.py.
+PY
+python3 - <<'PY'
+# Previewed grouped holdings alert after collapse change.
+PY
+```
+
+## Summary of tasks today
+- Changed MSA holding alerts to use each holding's latest usable non-data-blocked snapshot when the newest refresh is `DATA_BLOCKED`, instead of reporting `DATA_UNAVAILABLE` for the holding.
+- Added explicit `fallback_snapshot_max_age_minutes: 240` to `projects/market-signal-assistant/config/alert_policy.json`.
+- Verified `scripts/pending_signal_alerts.py` now emits last-usable-snapshot wording like `(using last usable snapshot from 10:31Z)` rather than a block of `DATA_UNAVAILABLE` rows.
+
+## Codes ran today
+- Implement latest usable snapshot fallback for MSA holding alerts and verify output.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+python3 - <<'PY'
+# Inspected latest and latest usable non-DATA_BLOCKED snapshots for NVDA/holdings in state/engine_state.sqlite.
+PY
+# Edited scripts/pending_signal_alerts.py: added snapshot decode/data-unavailable helpers, fallback lookup within 240 minutes, and fallback labels in alert rows.
+# Edited config/alert_policy.json: added fallback_snapshot_max_age_minutes=240.
+python3 -m py_compile scripts/pending_signal_alerts.py tests/test_pending_signal_alerts.py
+python3 - <<'PY'
+# Directly executed all test_* functions in tests/test_pending_signal_alerts.py.
+PY
+python3 - <<'PY'
+# Previewed holding review output using latest usable snapshots.
+PY
+python3 scripts/pending_signal_alerts.py
+```
+
+## Summary of tasks today
+- After discussion with Sam, implemented the MSA alert policy split:
+  - Morning report remains daily 8:30 AM premarket / previous-close context.
+  - Extreme Golden alerts are regular-market-hours only.
+  - Live MSA alerts run throughout the day, but outside regular market hours/weekends they only emit material event/news alerts affecting active holdings.
+- Added regular-market-hours gates to `pending_signal_alerts.py` and `pending_extreme_golden_alerts.py`.
+- Updated MSA alert config with explicit market-hours/material-event policy flags.
+- Updated OpenClaw cron metadata: Extreme Golden cron now runs only weekdays 9:00-15:59 ET and still script-gates before 9:30; live alerts keep all-hours cadence for off-hours material-event checks, with timeout raised to 300s.
+- Verified current off-hours `pending_signal_alerts.py` output now contains only `MATERIAL_EVENT` rows (NVDA/TSLA), not normal signal weakening/golden alerts.
+
+## Codes ran today
+- Implement MSA market-hours/material-event alert split, verify, and update crons.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+# Read scripts/pending_signal_alerts.py, scripts/pending_extreme_golden_alerts.py, and config/alert_policy.json.
+# Edited pending_signal_alerts.py: added regular market hours gate; regular-hours normal buy/holding alerts; off-hours active-holding material-event-only alerts; material event grouping.
+# Edited pending_extreme_golden_alerts.py: fail-close outside regular market hours.
+# Edited alert_policy.json: added material_event_cooldown_minutes, live/off-hours/extreme-golden policy flags.
+# Updated tests/test_pending_signal_alerts.py with market-hours and material-event coverage.
+python3 -m py_compile scripts/pending_signal_alerts.py scripts/pending_extreme_golden_alerts.py tests/test_pending_signal_alerts.py
+python3 - <<'PY'
+# Directly executed all test_* functions in tests/test_pending_signal_alerts.py.
+PY
+python3 scripts/pending_extreme_golden_alerts.py --limit 1
+python3 scripts/pending_signal_alerts.py
+# Used OpenClaw cron tool to update:
+# - MSA Extreme Golden Telegram alerts schedule/description/prompt to regular-market-hours policy.
+# - MSA live Telegram alerts description/prompt and timeout=300 for all-hours material-event capability.
+```
+
+## Summary of tasks today
+- Added directional indicators to MSA material-event alerts: 🟢 likely positive, 🔴 likely negative, 🟡 direction unclear. The heuristic is conservative and uses headline/reason keywords, not a trade recommendation.
+- Verified preview output currently labels NVDA earnings as 🟢 likely positive and TSLA merger as 🔴 likely negative based on available headline/reason text.
+
+## Codes ran today
+- Add material-event direction tags and verify alert preview.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+sed -n '1,140p' live/news_context.py
+python3 - <<'PY'
+# Inspected latest NVDA/TSLA news and event contexts from state/engine_state.sqlite.
+PY
+# Edited scripts/pending_signal_alerts.py: added positive/negative keyword heuristic and direction icon/label formatting for MATERIAL_EVENT rows.
+# Updated tests/test_pending_signal_alerts.py for direction tags.
+python3 -m py_compile scripts/pending_signal_alerts.py tests/test_pending_signal_alerts.py
+python3 - <<'PY'
+# Directly executed all test_* functions in tests/test_pending_signal_alerts.py.
+PY
+python3 scripts/pending_signal_alerts.py
+python3 - <<'PY'
+# Bypassed cooldown for local preview by importing pending_signal_alerts and formatting current material_event_review rows.
+PY
+```
+
+## Summary of tasks today
+- STT auto-tune monitor warning at 2026-05-05 08:28:43 EDT: `autotune_stt.sh` exited 0 and profile was unchanged, but the last 3 scheduled runs could not benchmark because no audio sample was found. Latest STT log: `[2026-05-05 08:28:20 EDT] no audio sample found`.
+
+## Codes ran today
+- STT auto-tune repeated no-sample detection and cron-state correction. Why: surface a repeated maintenance failure after 3 runs and keep failure counters accurate.
+```bash
+cd /home/tori/.openclaw/workspace
+tail -n 8 memory/stt-autotune.log 2>/dev/null || true
+# Updated runtime/local/stt-autotune-cron-state.json consecutive_unusable_samples from recent autotune log tail.
+```
+
+## Summary of tasks today
+- Fixed MSA morning holdings brief so it uses latest usable non-`DATA_BLOCKED` stored snapshots instead of reporting premarket live-scan `DATA_UNAVAILABLE` rows.
+- Added `cli/monitor_holdings.py --latest-usable --max-age-hours` to read completed-session snapshots from `state/engine_state.sqlite`.
+- Updated `cli/morning_holdings_brief.py` to use latest usable snapshots for active holdings and watchlist-not-held rows.
+- Verified the morning brief preview no longer says market data stale/unavailable and includes snapshot timestamps for holdings/watchlist.
+- Logged the morning-brief/live-scan mismatch in `.learnings/ERRORS.md`.
+
+## Codes ran today
+- Diagnose and fix morning brief data-unavailable issue.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+grep -R "premarket holdings brief\|latest completed\|previous close\|morning brief\|Data unavailable\|market data is stale" -n . --exclude-dir=__pycache__ --exclude='*.pyc' | head -200
+sed -n '1,260p' cli/morning_holdings_brief.py
+sed -n '1,220p' cli/monitor_holdings.py
+# Edited cli/monitor_holdings.py: added latest usable snapshot query from state/engine_state.sqlite and --latest-usable mode.
+# Edited cli/morning_holdings_brief.py: use monitor_holdings --latest-usable and latest usable watchlist snapshots.
+python3 -m py_compile cli/monitor_holdings.py cli/morning_holdings_brief.py
+python3 cli/monitor_holdings.py --latest-usable --max-age-hours 96 | sed -n '1,120p'
+python3 cli/morning_holdings_brief.py | sed -n '1,220p'
+cd /home/tori/.openclaw/workspace
+cat >> .learnings/ERRORS.md <<'EOF_INNER'
+# Logged ERR-20260505-MSA-MORNING-BRIEF-LIVE-SCAN.
+EOF_INNER
+```
+
+## Summary of tasks today
+- Ran the scheduled 9AM daily assistant maintenance summary for 2026-05-05. `daily_healthcheck.sh` completed successfully. Overall status: warnings (gateway reachable on local loopback, Signal OK/configured, OpenClaw update available to `2026.5.4`, security summary unavailable).
+- Reviewed today's memory for priorities. Top actionable items: apply/check OpenClaw update path, investigate healthcheck/security-summary warning, and resolve repeated STT auto-tune no-audio-sample warnings.
+- Note: attempted to read the packaged healthcheck skill path, but the read tool sandbox rejected paths outside `/home/tori/.openclaw/workspace`; continued with the requested workspace healthcheck script and logged the tool gotcha.
+
+## Codes ran today
+- 9AM daily assistant maintenance: required healthcheck execution, latest healthcheck status/log inspection, today's memory priority extraction, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+cat logs/healthcheck/latest.status 2>/dev/null || true
+latest=$(ls -t logs/healthcheck/*.log 2>/dev/null | head -1 || true)
+[ -n "$latest" ] && { echo "--- $latest"; sed -n '1,240p' "$latest"; }
+# Read memory/2026-05-05.md, memory/2026-05-04.md, MEMORY.md; extracted priorities manually from today's entries.
+python3 - <<'PY_INNER'
+# Appended this daily maintenance note and a learning about packaged skill path sandboxing.
+PY_INNER
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-05 10:18 EDT. Read lastRunIso `2026-05-05T08:16:00Z`, scanned sandbox memory plus workspace stable-pointer paths modified after that time, added 0 new README anchor bullet(s), deduped exact existing bullets, secret-filtered anchors, and updated `recall/.anchors-sync.json` to `2026-05-05T14:18:00Z`.
+- New anchors: none.
+
+## Codes ran today
+- Recall anchors sync: context/state reads, mandatory sandbox-memory scan, workspace stable-pointer scan, README pointer-only update, sync-state update, verification, and daily-memory append.
+```bash
+cd /home/tori/.openclaw/workspace
+# Read memory/2026-05-05.md, memory/2026-05-04.md, MEMORY.md, recall/README.md, and recall/.anchors-sync.json.
+# Scanned ~/.openclaw/sandboxes/agent-main-f331f052/memory/*.md modified after lastRunIso.
+# Scanned workspace recall/hooks/projects/TODOS.md/scripts/automation/guardrails/key pointer paths modified after lastRunIso.
+python3 /tmp/recall_anchors_sync_20260505_1018.py
+```
+
+## Summary of tasks today
+- Reviewed MSA after Sam reported only stale/data-unavailable results around 14:55 ET.
+- Root cause: `provider_conflict` was derived from overall provider health. GDELT/news had historical flakiness, so the whole provider layer was `FLAKY`; that global flakiness was being treated as a hard data-health blocker for every ticker even though Yahoo price data was current and OK.
+- Fixed `live/data_provider_consensus.py` so only flaky price providers (`yahoo_chart`/`stooq`) hard-block price/signal data health. Optional/news provider flakiness remains visible in provider health but no longer makes price data unavailable.
+- Added `tests/test_data_provider_consensus.py` covering news-provider flakiness not blocking price consensus and flaky price provider blocking.
+- Verified fresh scan: all 11 symbols now have `data_health=OK`; latest DB rows show no provider conflict. Current states: TSLA `BLOCKED/TRIGGERED`; KO `WATCHLIST/TRIGGERED`; others watchlist/watch.
+
+## Codes ran today
+- Diagnose and fix MSA all-stale/data-unavailable issue.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+python3 - <<'PY'
+# Inspected latest 80 state_snapshots, provider health, data provider config, and alert policy.
+PY
+sed -n '1,220p' live/data_health.py
+sed -n '1,260p' live/providers/http_client.py
+find state/provider_cache -type f -printf '%TY-%Tm-%Td %TH:%TM:%TS %p\n' | sort -r | head -30
+sed -n '1,240p' live/market_signal.py
+find live -type f | grep -E 'yahoo|stooq|price'
+sed -n '1,280p' live/providers/yahoo.py
+sed -n '1,260p' live/price_context.py
+sed -n '1,240p' live/data_provider_consensus.py
+python3 - <<'PY'
+# Printed compute_provider_consensus for NVDA/TSLA/AMZN; confirmed provider_conflict=True came from overall health=FLAKY despite price providers OK.
+PY
+sed -n '1,260p' live/provider_health.py
+grep -R "provider_conflict" -n tests live scripts | head -80
+# Edited live/data_provider_consensus.py to make provider_conflict price-provider scoped.
+# Added tests/test_data_provider_consensus.py.
+python3 -m py_compile live/data_provider_consensus.py tests/test_data_provider_consensus.py
+python3 - <<'PY'
+# Directly executed data provider consensus tests.
+PY
+python3 - <<'PY'
+# Verified compute_provider_consensus now returns provider_conflict=False for NVDA/TSLA/AMZN while overall health still shows FLAKY due to GDELT.
+PY
+python3 live/cli.py ticker NVDA --brief | sed -n '1,120p'
+python3 live/cli.py scan > /tmp/msa_scan_$(date +%s).json
+python3 - <<'PY'
+# Summarized scan output: rows=11; all data_health=OK; conflict=False; current symbol states.
+PY
+python3 scripts/pending_signal_alerts.py | sed -n '1,160p'
+python3 - <<'PY'
+# Confirmed latest DB rows after fix: all symbols data_health=OK and provider_conflict=False.
+PY
+```
+
+## Summary of tasks today
+- Reviewed the MSA alerts Sam received after the data-health fix.
+- Found that earlier bad alerts were recorded as `holding-risk:*:DATA_BLOCKED` notices, mainly at 15:18Z for AMZN/C/GOOGL/KO/NVDA/PG and 18:16Z for T/TSLA. Those were polluted by the provider-conflict bug.
+- Corrected current scan/alert output now shows price data available (`data_health=OK`) and generated normal holding-risk output: TSLA blocked; AMZN/C/GOOGL/KO/NVDA/PG/T watchlist/weakening.
+- Resent corrected MSA alert summary to Telegram MSA live alert group `-5180476946` with explicit note that earlier DATA_BLOCKED/stale alerts were due to GDELT/news-provider flakiness being treated as global provider conflict. Telegram message id: 533.
+
+## Codes ran today
+- Inspect alert runtime state and resend corrected MSA summary.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+python3 - <<'PY'
+# Read runtime/local/market-signal-alerts/state.json and runtime/local/msa-extreme-golden-alerts/state.json.
+# Identified bad DATA_BLOCKED notices and current corrected pending_signal_alerts output.
+PY
+python3 scripts/pending_signal_alerts.py
+# Used OpenClaw message tool to send corrected MSA alert summary to Telegram target -5180476946; messageId=533.
+```
+
+## Summary of tasks today
+- Enabled official SEC filings feed for MSA using Sam-approved contact User-Agent `MarketSignalAssistant/0.1 observe-only contact=tori.oc2660@gmail.com`.
+- Updated provider config handling so SEC User-Agent can be stored as a non-secret config value for cron reliability, while still allowing `MSA_SEC_USER_AGENT` env override.
+- Enabled `sec_submissions` in `projects/market-signal-assistant/config/data_providers.json`; left `sec_companyfacts` disabled until fundamentals are needed.
+- Verified SEC submissions fetch works for NVDA and TSLA: both returned `status=OK`, CIKs, and recent filing classifications.
+- Note: SEC text classification is official-source but currently keyword-based and broad; next refinement should reduce false positives by focusing on recent 8-K item types/exhibits before treating 10-Q boilerplate words as hard material events.
+
+## Codes ran today
+- Configure and verify SEC filings feed for MSA.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+sed -n '1,220p' live/sec_filings_context.py live/providers/sec.py config/data_providers.json
+grep -R "MSA_SEC_USER_AGENT\|data_providers\|os.environ\|dotenv\|\.env" -n . --exclude-dir=__pycache__ --exclude='*.pyc' | head -120
+sed -n '1,120p' docs/data_providers.md
+# Edited live/providers/http_client.py: user_agent config value now satisfies user_agent_env requirement and env var still overrides.
+# Edited config/data_providers.json: enabled sec_submissions with SEC contact User-Agent; left sec_companyfacts disabled.
+# Edited docs/data_providers.md to document config-based SEC User-Agent.
+python3 -m py_compile live/providers/http_client.py live/sec_filings_context.py live/providers/sec.py
+python3 - <<'PY'
+# Verified ProviderConfig enables sec_submissions and prints configured User-Agent.
+PY
+python3 - <<'PY'
+# Called compute_sec_filings_context for NVDA and TSLA; confirmed status=OK, CIKs, flags, and recent filings.
+PY
+python3 live/cli.py ticker NVDA --brief | sed -n '1,100p'
+python3 live/cli.py ticker TSLA --brief | sed -n '1,100p'
+```
+
+## Summary of tasks today
+- Tightened MSA SEC filing handling to reduce false material-event alerts.
+- Changed SEC logic so 10-Q/10-K keyword hits are context-only, not hard event blockers.
+- Changed old 8-K keyword hits to context-only; only recent 8-Ks within 3 days can contribute hard event flags.
+- Changed GDELT/news event mentions to context-only: they no longer set `binary_event_window` and no longer hard-block a setup when combined with rate stress.
+- Verified current scan after refinement: all symbols are data OK and no holdings are SEC/news hard-blocked from stale/old filing text; TSLA is now WATCHLIST/TRIGGERED instead of BLOCKED from noisy event terms.
+
+## Codes ran today
+- Refine SEC/GDELT event blocking to avoid false alerts.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+python3 - <<'PY'
+# Inspected SEC filing contexts for NVDA/TSLA/AMZN/T/PL/RKLB to identify 10-Q/10-K boilerplate and old 8-K keyword hits causing hard flags.
+PY
+# Edited live/sec_filings_context.py: 10-Q/10-K flags context-only; old 8-K flags context-only; only recent 8-K within 3 days can hard flag.
+# Added/updated tests/test_sec_filings_context.py.
+# Edited live/event_context.py: GDELT news becomes context-only and does not set binary_event_window.
+# Added tests/test_event_context.py.
+# Edited live/signal_policy.py: rate-stress hard block now uses official/corporate binary_event_window, not GDELT news mentions.
+python3 -m py_compile live/sec_filings_context.py live/event_context.py live/signal_policy.py tests/test_sec_filings_context.py tests/test_event_context.py
+python3 - <<'PY'
+# Directly executed test_sec_filings_context.py and test_event_context.py tests.
+PY
+python3 - <<'PY'
+# Verified SEC hard/context flags for AMZN/T/PL/RKLB/TSLA/NVDA.
+PY
+python3 live/cli.py scan > /tmp/msa_scan_sec_refined2.json
+python3 - <<'PY'
+# Summarized current scan: all symbols data OK; event_window false; noisy old SEC/GDELT terms no longer hard-block.
+PY
+```
+
+## Summary of tasks today
+- Fixed Signal `thoughts on TICKER` hook behavior by changing `projects/market-signal-assistant/cli/thoughts.py` to call `python3 live/cli.py ticker <TICKER> --brief` directly.
+- Root cause: `cli/thoughts.py` previously ran `live/cli.py scan` and only searched the current watchlist/holdings scan output, so non-watchlist tickers returned `TICKER: not in current watchlist` instead of a ticker-specific brief.
+- Added `tests/test_thoughts_cli.py` proving thoughts uses `live/cli.py ticker TICKER --brief` without a watchlist requirement.
+- Verified `python3 cli/thoughts.py AAPL` now returns an AAPL ticker brief instead of “not in current watchlist.”
+
+## Codes ran today
+- Diagnose and fix Signal thoughts-on-ticker hook command path.
+```bash
+cd /home/tori/.openclaw/workspace
+grep -R "thoughts on\|not in current watchlist\|live/cli.py ticker\|ticker .*brief\|watchlist" -n hooks scripts runtime/local projects/market-signal-assistant/hooks projects/market-signal-assistant/scripts --exclude-dir=node_modules --exclude-dir=__pycache__ --exclude='*.pyc' | head -240
+cat hooks/market-thoughts-hook/HOOK.md
+find hooks/market-thoughts-hook projects/market-signal-assistant/hooks -maxdepth 3 -type f -print
+cat hooks/market-thoughts-hook/index.js
+cat projects/market-signal-assistant/hooks/openclaw-market-thoughts/index.js
+cat projects/market-signal-assistant/hooks/openclaw-market-assistant/index.js
+cat projects/market-signal-assistant/cli/thoughts.py
+cat projects/market-signal-assistant/live/cli.py
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+# Rewrote cli/thoughts.py to run: python3 live/cli.py ticker <ticker> --brief.
+# Added tests/test_thoughts_cli.py.
+python3 -m py_compile cli/thoughts.py tests/test_thoughts_cli.py
+python3 - <<'PY'
+# Directly executed tests/test_thoughts_cli.py.
+PY
+python3 cli/thoughts.py AAPL | sed -n '1,80p'
+```
+
+## Summary of tasks today
+- Sam retested Signal `Thoughts on TSLL?` and still got `TSLL: not in current watchlist`.
+- Found root cause: the active loaded plugin is `plugins/market-thoughts-router/index.js`, not only `projects/market-signal-assistant/cli/thoughts.py`. The plugin had its own DB-only `thoughts()` implementation that read latest watchlist/holding snapshots and returned `not in current watchlist` for new tickers.
+- Patched the active plugin so `thoughts(ticker)` runs `/usr/bin/python3 live/cli.py ticker <ticker> --brief` from the MSA project root, matching desired behavior for any ticker.
+- Verified plugin syntax with `node --check` and verified `python3 live/cli.py ticker TSLL --brief` returns a TSLL brief.
+- Gateway restart/reload is still needed for the already-loaded plugin process to pick up this JS change.
+
+## Codes ran today
+- Diagnose and patch active Signal market-thoughts plugin.
+```bash
+cd /home/tori/.openclaw/workspace
+sessions_list # attempted to locate Signal session; only current webchat visible
+find . -path './node_modules' -prune -o -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' \) -print | xargs grep -n "THOUGHTS_CLAIMED\|market-thoughts-router\|not in current watchlist\|run_scan" 2>/dev/null | head -200
+sed -n '320,470p' plugins/market-thoughts-router/index.js
+sed -n '1,120p' plugins/market-thoughts-router/index.js
+# Edited plugins/market-thoughts-router/index.js: import execFileSync; define ROOT; thoughts(ticker) now runs /usr/bin/python3 live/cli.py ticker <ticker> --brief.
+node --check plugins/market-thoughts-router/index.js
+cd projects/market-signal-assistant
+python3 live/cli.py ticker TSLL --brief | sed -n '1,80p'
+```
+
+## Summary of tasks today
+- Ran scheduled recall anchors sync at 2026-05-05 16:18 EDT. Read lastRunIso `2026-05-05T14:18:00Z`, scanned sandbox memory and workspace stable-pointer paths modified after that time, added 3 new README anchor bullet(s), deduped/secret-filtered the auto section, and updated `recall/.anchors-sync.json` to `2026-05-05T20:18:43Z`.
+- New anchors: `~/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py` — project context pointer; `~/.openclaw/workspace/projects/market-signal-assistant/live/event_context.py` — project context pointer; `~/.openclaw/workspace/projects/market-signal-assistant/live/sec_filings_context.py` — project context pointer.
+
+## Codes ran today
+- Recall anchors sync: mandatory state fallback, recent memory scan, stable path scan, pointer-only README update, state update, and verification.
+```bash
+cd /home/tori/.openclaw/workspace
+# Read recall/.anchors-sync.json, recall/README.md, memory/2026-05-05.md, memory/2026-05-04.md, and MEMORY.md.
+# Scanned ~/.openclaw/sandboxes/agent-main-f331f052/memory/*.md modified after lastRunIso.
+# Scanned workspace recall/hooks/projects/TODOS.md/scripts/automation/guardrails paths modified after lastRunIso.
+python3 /tmp/recall_anchors_sync_20260505_1618.py
+python3 - <<'PY'
+# Verified auto-anchor duplicate count, secret-like bullet count, new state, and newly added bullets.
+PY
+```
+
+## Summary of tasks today
+- Ran scheduled STT auto-tune monitor at 2026-05-05 20:28:18 EDT. `autotune_stt.sh` exited 0; profile unchanged (`# Auto-tuned STT profile WHISPER_MODEL=small WHISPER_BEAM_SIZE=5 FAST_MODE=0 `). Latest STT log: `[2026-05-05 20:27:58 EDT] no audio sample found`. Consecutive command failures: 0; consecutive unusable/no-sample STT runs: 6.
+
+## Codes ran today
+- STT auto-tune scheduled run, profile-change check, latest log review, and cron-state update to keep voice transcription latency optimized automatically. Profile unchanged; no profile-change action required. Repeated no-sample condition reached 6 consecutive runs, so it should be surfaced once per cron instruction.
+```bash
+cd /home/tori/.openclaw/workspace
+before_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+before_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+start_iso=$(date -Is)
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+status=$?
+after_hash=$(sha256sum .stt_profile.env 2>/dev/null | awk '{print $1}' || true)
+after_profile=$(tr '\n' ' ' < .stt_profile.env 2>/dev/null || true)
+latest_log=$(tail -n 1 memory/stt-autotune.log 2>/dev/null || true)
+printf 'STATUS=%s\nSTART_ISO=%s\nBEFORE_HASH=%s\nAFTER_HASH=%s\nBEFORE_PROFILE=%s\nAFTER_PROFILE=%s\nLATEST_LOG=%s\n' "$status" "$start_iso" "$before_hash" "$after_hash" "$before_profile" "$after_profile" "$latest_log"
+python3 - <<'PY_INNER'
+# Updated runtime/local/stt-autotune-cron-state.json with run metadata and counters;
+# appended this daily-memory note because commands are logged and repeated no-sample condition reached the notification threshold.
+PY_INNER
+```
+
+## Summary of tasks today
+- Ran a one-day MSA/Sentinel review after Sam reported dissatisfaction with alerts.
+- Evidence found: Sentinel timer ran every ~15 minutes and produced 95 reports today, but every report failed with `tests_failed`; the recurring failing test imports stale modules `live.context.price_context` / `live.context.data_provider_consensus` that do not exist in the current tree.
+- Sentinel did collect metrics/drift signals, but it did not meaningfully self-improve today: no new proposals were generated today, the systemd service exited failed every cycle, and there was no escalation path back to Sam/me.
+- Alert quality issues observed: repeated DATA_BLOCKED/blocked/watchlist holding-risk alerts, noisy “signal weakened” summaries without thresholds, off-hours material-event alerts sourced from GDELT terms, and one stale Signal thoughts handler path.
+- Recommendation: make Sentinel health itself alert/escalate, fix stale tests, separate telemetry from user-facing alerts, require official-source material events for off-hours interruption, and add a gated proposal/apply workflow with human escalation.
+
+## Codes ran today
+- Review MSA alert state, Sentinel runs, systemd timer, and stale failing tests.
+```bash
+cd /home/tori/.openclaw/workspace/projects/market-signal-assistant
+git log --oneline --since='2026-05-05 00:00' -- projects/market-signal-assistant plugins/market-thoughts-router | head -40
+python3 - <<'PY'
+# Read runtime/local/market-signal-alerts/state.json and print notice timeline.
+PY
+find reports -maxdepth 1 -type f -name 'cycle-*.json' -printf '%TY-%Tm-%Td %TH:%TM:%TS %p\n' | sort -r | head -30
+python3 sentinel/status.py
+find proposals reviews outcomes apply-gate sentinel -maxdepth 2 -type f -printf '%TY-%Tm-%Td %TH:%TM:%TS %p\n' | sort -r | head -80
+python3 - <<'PY'
+# Summarized latest reports/cycle-*.json tests/scan/metrics.
+PY
+systemctl --user cat market-signal-sentinel.service
+systemctl --user cat market-signal-sentinel.timer
+journalctl --user -u market-signal-sentinel.service --since '2026-05-05 00:00' --no-pager -n 80
+python3 - <<'PY'
+# Counted today's Sentinel reports/findings/states.
+PY
+cat config/alert_policy.json
+python3 cli/monitor_holdings.py | sed -n '1,160p'
+cd /home/tori/.openclaw/workspace
+git log --oneline --since='2026-05-05 00:00' -- projects/market-signal-assistant plugins/market-thoughts-router | head -40
+git status --short -- projects/market-signal-assistant plugins/market-thoughts-router memory/2026-05-05.md
+sed -n '1,120p' projects/market-signal-assistant/tests/test_provider_context_fail_closed.py
+```

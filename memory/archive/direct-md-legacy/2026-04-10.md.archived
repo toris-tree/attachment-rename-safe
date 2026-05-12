@@ -1,0 +1,6 @@
+# 2026-04-10
+
+
+## Codes ran today
+- `/home/tori/.openclaw/workspace/scripts/verify_backups.sh && ls -lh /mnt/d/openclaw-backups` — weekly backup verification reminder: verified the backup script completed successfully and confirmed archives exist in `/mnt/d/openclaw-backups` via `ls -lh`, including latest workspace archive `/mnt/d/openclaw-backups/openclaw-workspace.auto.20260408_095054.tar.gz`.
+- `/home/tori/.openclaw/workspace/scripts/autotune_stt.sh` — auto-tune updated the STT profile after benchmarking current modes; `quality_small` beat the previous choice on the latest sample, so the active profile was refreshed.

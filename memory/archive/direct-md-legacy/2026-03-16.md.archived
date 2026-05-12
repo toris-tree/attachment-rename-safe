@@ -1,0 +1,174 @@
+# 2026-03-16
+
+## Executive summary
+- STT auto-tune maintenance running for the day.
+
+## Detailed summary
+- Daily memory file initialized.
+
+## Codes ran today
+
+
+### STT auto-tune maintenance (cron) — 00:28 EDT
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+tail -n 5 memory/stt-autotune.log
+sed -n '1,40p' .stt_profile.env
+```
+Purpose: execute the scheduled STT auto-tune pass and verify whether the selected profile changed.
+Result: succeeded; latest log entry remained `unchanged best=quality_small ms=4397`; profile stayed `WHISPER_MODEL=small`, `WHISPER_BEAM_SIZE=5`, `FAST_MODE=0`; no profile-change memory append needed.
+
+## Recall anchors sync cron
+- Executive summary: Synced stable context anchors into `recall/README.md` and updated `recall/.anchors-sync.json`.
+- Detailed summary: Read prior sync state (or defaulted to 7d), scanned recent sandbox memory and workspace stable paths, appended only new pointer-level bullets under the auto anchors section, and advanced the sync timestamp.
+- Codes ran today:
+  - Recall anchors sync
+    ```bash
+    set -euo pipefail
+    NOW_ISO="2026-03-16T08:16:00Z"
+    STATE="$HOME/.openclaw/workspace/recall/.anchors-sync.json"
+    README="$HOME/.openclaw/workspace/recall/README.md"
+    WORKSPACE="$HOME/.openclaw/workspace"
+    MEMDIR="$HOME/.openclaw/sandboxes/agent-main-f331f052/memory"
+    TMPDIR=$(mktemp -d)
+    trap 'rm -rf "$TMPDIR"' EXIT
+    ... python scan/update script ...
+    ```
+    Purpose: sync stable recall anchors and persist the last run timestamp.
+- Trigger snippet: "[cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5 Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+
+### STT auto-tune maintenance (cron follow-up) — 08:28 EDT
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+tail -n 5 memory/stt-autotune.log
+```
+Purpose: execute the scheduled STT auto-tune pass and verify whether the tuner changed profiles or hit repeated failures.
+Result: succeeded; latest log entry remained `unchanged best=quality_small ms=4541`; no profile-change append and no repeated-failure alert needed.
+
+## Executive summary
+- Generated weekly #tech-trend digest with 5 non-repeated free AI tools (video editing/image/video creation), then updated tracker timestamps.
+
+## Detailed summary
+- Queried tracker and web sources (GitHub + pricing pages), selected tools not suggested in the last 6 months, and prepared concise pros/cons/source bullets under Discord length limit.
+
+## Codes ran today
+### Tracker + source discovery
+```bash
+cat ~/.openclaw/workspace/recall/tech-trend-tool-tracker.json
+python - <<'PY' ... DuckDuckGo/Bing/GitHub/API/source checks ... PY
+```
+Purpose: Read existing suggestions and verify candidate tools/sources/free availability.
+
+### Tracker update
+```bash
+python - <<'PY' ... update tech-trend-tool-tracker.json lastSuggested ... PY
+```
+Purpose: Record included tools with `lastSuggested=2026-03-16T08:45:00-04:00`.
+
+### Trigger snippet
+- "Weekly free AI tools digest for #tech-trend... cap at 5 total... skip repeats <6 months... update tracker..."
+
+### Weekly ingredient library refresh (cron) — 09:01 EDT
+```bash
+python3 /home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py
+python3 /home/tori/.openclaw/workspace/scripts/crossref_ingredients.py
+```
+Purpose: refresh the OpenFoodFacts additive cache and regenerate the ingredient cross-reference against the local library and Wikipedia.
+Result: first cache-refresh attempt timed out on the network; bounded retry succeeded. Cache now reports 636 additives fetched at 2026-03-16T13:01:50.148198+00:00. Cross-reference completed with 200 entries, 175 OpenFoodFacts matches, and 168 Wikipedia matches.
+
+### Trigger snippet
+- "[cron:d3d14d7f-15ad-4974-9e49-2fb6614f1989 Weekly ingredient library refresh] Run this weekly maintenance in /home/tori/.openclaw/workspace..."
+
+
+## Healthcheck snapshots
+- 2026-03-16 09:04:17 EDT | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · unreachable (missing scope: operator.read) │ | Summary: 0 critical · 2 warn · 1 info | │ Update │ pnpm · npm latest 2026.3.13 │ | │ Signal │ ON │ OK │ configured · accounts 2/2 │
+
+## Daily 9AM priorities + health summary (cron) — 09:03 EDT
+- Executive summary: Ran the daily workspace health check, reviewed today's memory, and prepared a concise morning status with top actionable priorities.
+- Detailed summary: Loaded workspace context files and today's/yesterday's memory, executed `scripts/daily_healthcheck.sh`, noted a healthy overall state with warnings around Gateway operator-read visibility and package updates, then extracted the most actionable priorities from today's logged work.
+- Codes ran today:
+  - Context load + healthcheck
+    ```bash
+    set -euo pipefail
+    TODAY=2026-03-16
+    YESTERDAY=2026-03-15
+    mkdir -p memory
+    for f in "SOUL.md" "USER.md" "MEMORY.md" "memory/$TODAY.md" "memory/$YESTERDAY.md"; do
+      if [ -f "$f" ]; then
+        printf '\n===== %s =====\n' "$f"
+        sed -n '1,220p' "$f"
+      else
+        printf '\n===== %s (missing) =====\n' "$f"
+      fi
+    done
+    printf '\n===== RUN daily_healthcheck.sh =====\n'
+    /home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh
+    ```
+    Purpose: load required context and run the scheduled daily health summary.
+    Result: healthcheck completed; snapshot indicated 0 critical issues, 2 warnings, 1 info, with Gateway operator-read visibility warning and package update notice.
+- Trigger snippet: "[cron:0773e06e-d8b8-4027-a3d5-363cadd32848 Daily 9AM priorities + health summary] Run daily assistant maintenance in /home/tori/.openclaw/workspace."
+
+## Recall anchors sync (cron) — 16:16 EDT
+- Executive summary: Updated `recall/README.md` with new stable pointer-level anchors and refreshed `recall/.anchors-sync.json`.
+- Detailed summary: Read the prior sync state, scanned recent sandbox memory plus changed stable workspace pointer paths, corrected an over-broad first pass that included transient queue artifacts, kept only terse durable anchors, and advanced the sync timestamp to `2026-03-16T20:16:00Z`.
+- Codes ran today:
+  - Recall anchor scan + prune
+    ```bash
+    python3 - <<'PY'
+    # read recall/.anchors-sync.json (fallback: now-7d)
+    # scan ~/.openclaw/sandboxes/agent-main-f331f052/memory/*.md newer than lastRunIso
+    # scan changed stable workspace paths under recall/, hooks/, projects/, scripts/, self_improving_agent/, TODOS.md
+    # append only non-duplicate pointer bullets under "## Context anchors (auto)"
+    # prune transient timestamped queue/job files from the auto section
+    # write updated recall/README.md and recall/.anchors-sync.json
+    PY
+    sed -n '1,220p' /home/tori/.openclaw/workspace/recall/README.md
+    cat /home/tori/.openclaw/workspace/recall/.anchors-sync.json
+    ```
+    Purpose: sync recall anchors while keeping the README terse and pointer-only.
+- Trigger snippet: "[cron:87cb7cff-cfd0-4f6c-a87c-bd0f153c77c5 Recall anchors sync] Update ~/.openclaw/workspace/recall/README.md with any new stable context anchors since last run."
+
+### STT auto-tune maintenance (cron follow-up) — 20:28 EDT
+```bash
+/home/tori/.openclaw/workspace/scripts/autotune_stt.sh
+tail -n 12 memory/stt-autotune.log
+sed -n '1,40p' .stt_profile.env
+```
+Purpose: execute the scheduled 20:28 EDT STT auto-tune pass and verify whether the tuner changed profiles or hit repeated failures.
+Result: succeeded; latest log entry remained `unchanged best=quality_small ms=4500`; profile stayed `WHISPER_MODEL=small`, `WHISPER_BEAM_SIZE=5`, `FAST_MODE=0`; no profile-change memory append and no repeated-failure alert needed.
+
+
+## Day summary
+- Main focus:
+- Important outcomes:
+- Current risks:
+- Next priority:
+
+## Incidents
+
+### backup-maintenance
+- Problem: Needed reliable config/workspace backups.
+- Cause: Routine validation required a verified Windows D: target.
+- Change made: Created archives, copied them to the backup target, and verified latest archive.
+- Result: PASS
+- Current state: Backup workflow is operational when /mnt/d is mounted.
+- Next step: No immediate action unless verify starts failing.
+- Files/paths: /home/tori/.openclaw, /home/tori/.openclaw/workspace, /mnt/d/openclaw-backups
+
+### backup-maintenance
+- Problem: Needed to verify that the backup target remained readable and populated.
+- Cause: Routine validation was required to confirm the latest archive still exists.
+- Change made: Verified the backup target and confirmed the latest available archive.
+- Result: PASS
+- Current state: Backup target is readable and contains at least one archive.
+- Next step: No immediate action unless the latest archive becomes stale or missing.
+- Files/paths: /mnt/d/openclaw-backups, /mnt/d/openclaw-backups/openclaw-workspace.auto.20260314_083131.tar.gz
+
+### test-incident
+- Problem: Testing incident promotion.
+- Cause: Manual validation.
+- Change made: Created a test incident entry.
+- Result: PASS
+- Current state: Promotion path works.
+- Next step: Delete test entry if not needed.
+- Files/paths: ~/.openclaw/workspace
