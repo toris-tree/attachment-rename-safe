@@ -61,6 +61,20 @@ Routing intent:
 - `qwen2.5vl:7b` → screenshots / vision
 - `qwen-local-default-64k:latest` → long-context fallback
 
+Memory QA:
+- Do not trust local-model summaries blindly.
+- Validate structure, length, sources, and retrieval scope deterministically.
+- Use `qwen-local-default-64k:latest` only for important or suspicious memory reviews.
+- Never spend extra tokens QAing routine raw-log summaries unless they are being promoted into root `MEMORY.md`.
+- For all memory writes, use deterministic checks for: structure, size, secret scan, duplicate scan, pointer existence, index scope, and embedding backend status.
+- Use `qwen3:4b` only to classify candidate promotions into root `MEMORY.md`.
+- Never send full raw logs to QA.
+- Never use hosted QA.
+- Never use Gemini for memory QA.
+- Never use `qwen-local-default-64k:latest` unless explicitly requested for a major memory repair.
+- Abort promotion to root `MEMORY.md` if QA fails.
+- Daily summaries may remain in daily memory if they pass deterministic checks.
+
 ## OpenAI OAuth seat shortcuts
 
 Use these shell shortcuts to launch OpenClaw under a specific OAuth profile if the active seat hits usage/depletion/API-limit errors:

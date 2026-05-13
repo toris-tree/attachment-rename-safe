@@ -36,6 +36,10 @@ Capture what matters. Decisions, context, things to remember. Skip the secrets u
 - Write significant events, thoughts, decisions, opinions, lessons learned
 - This is your curated memory — the distilled essence, not raw logs
 - Over time, review your daily files and update MEMORY.md with what's worth keeping
+- Before promoting anything into root `MEMORY.md`, pass deterministic memory QA first: structure, size, secret scan, duplicate scan, pointer existence, index scope, and embedding backend status.
+- If deterministic QA fails, abort the promotion.
+- Use `qwen3:4b` only to classify candidate promotions after deterministic QA passes.
+- Never send full raw logs into QA, and never use hosted QA/Gemini as a fallback.
 
 ### 📝 Write It Down - No "Mental Notes"!
 
