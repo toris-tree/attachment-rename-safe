@@ -367,17 +367,34 @@ def format_intraday(mark: bool = False, audience: str = "manager") -> str:
     messages: list[str] = []
     ts = now_iso()
 
+    prior_add_streaks = state.get("add_streaks", {}) if isinstance(state.get("add_streaks"), dict) else {}
+    add_streaks: dict[str, dict[str, Any]] = {}
+    for r in add:
+        ticker = r["ticker"]
+        prior = prior_add_streaks.get(ticker, {}) if isinstance(prior_add_streaks.get(ticker), dict) else {}
+        count = int(prior.get("count", 0)) + 1
+        add_streaks[ticker] = {"count": count, "confidence": r["confidence"], "last_seen_at": ts}
+
     fresh_adds = []
     for r in add:
+        streak = int(add_streaks.get(r["ticker"], {}).get("count", 0))
+        if streak < 2:
+            continue
         key = f"add:{r['ticker']}:{int(n(r.get('confidence')))}"
         if key not in state.get("notices", {}):
             fresh_adds.append(r)
             if mark:
-                state.setdefault("notices", {})[key] = {"notified_at": ts, "ticker": r["ticker"], "confidence": r["confidence"]}
+                state.setdefault("notices", {})[key] = {
+                    "notified_at": ts,
+                    "ticker": r["ticker"],
+                    "confidence": r["confidence"],
+                    "streak": streak,
+                }
     if fresh_adds and audience == "manager":
         lines = ["MSA → Tori internal review: possible watchlist adds"]
         for r in fresh_adds:
-            lines.append(f"- {r['ticker']} — {r['confidence']}%: {'; '.join(r.get('reasons') or [])}")
+            streak = int(add_streaks.get(r["ticker"], {}).get("count", 0))
+            lines.append(f"- {r['ticker']} — {r['confidence']}% after {streak} qualifying checks: {'; '.join(r.get('reasons') or [])}")
         lines.append("Internal only: no alert to Sam unless Tori decides it affects entry decision quality.")
         messages.append("\n".join(lines))
 
@@ -429,6 +446,7 @@ def format_intraday(mark: bool = False, audience: str = "manager") -> str:
     state["last_top5"] = [{k: r[k] for k in ("ticker", "confidence", "status") if k in r} for r in top[:5]]
     state["last_holding_entry_reviews"] = [{k: r[k] for k in ("ticker", "confidence", "status", "holding_thesis") if k in r} for r in holding_entry_reviews()]
     state["last_watchlist"] = sorted(wl)
+    state["add_streaks"] = add_streaks
     if mark:
         write_json(STATE, state)
     return "\n\n---\n\n".join(messages)
