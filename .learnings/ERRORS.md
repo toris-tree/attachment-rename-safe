@@ -3,6 +3,34 @@
 Command failures, exceptions, and unexpected behaviors.
 
 ---
+## [ERR-20260514-001] read_tool_outside_workspace_skill_path
+
+**Logged**: 2026-05-14T07:35:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+Reading a skill file outside the workspace with the `read` tool failed because the tool is sandboxed to `~/.openclaw/workspace` paths.
+
+### Error
+```text
+Path escapes sandbox root (~/.openclaw/workspace): ~/.openclaw/plugin-skills/browser-automation/SKILL.md
+```
+
+### Context
+- Operation attempted: load the `browser-automation` skill before using Canvas for the E*TRADE reauth page.
+- The skill path provided by the injected skill list points outside the workspace sandbox.
+- Work continued safely by loading the workspace-local `self-improvement` skill and using direct tool evidence instead.
+
+### Suggested Fix
+Either allow read access to registered skill paths outside the workspace sandbox or mirror external skill files into the workspace when they are injected as mandatory-readable locations.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/plugin-skills/browser-automation/SKILL.md
+
+---
 ## [ERR-20260512-002] local_memory_embeddings_unavailable
 
 **Logged**: 2026-05-12T16:38:00-04:00
@@ -64,6 +92,34 @@ Use the supported config surface for protected Gemini skill removal if one exist
 ### Metadata
 - Reproducible: yes
 - Related Files: /home/tori/.openclaw/openclaw.json
+
+---
+## [ERR-20260513-001] edit_tool_duplicate_match_daily_memory
+
+**Logged**: 2026-05-13T22:20:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+A daily-memory append attempt failed because the chosen `edit.oldText` snippet appeared multiple times in the file and was not unique.
+
+### Error
+```text
+Found 3 occurrences of the text in /home/tori/.openclaw/workspace/memory/daily/2026-05-13.md. The text must be unique. Please provide more context to make it unique.
+```
+
+### Context
+- Operation attempted: append the latest recall-sync log block to `memory/daily/2026-05-13.md` using `edit`.
+- The targeted trailing sentence already existed in multiple earlier recall-sync entries from the same day.
+- This is a tooling-selection issue rather than a user-facing failure.
+
+### Suggested Fix
+When appending to repeated daily-memory sections, anchor the edit with a larger unique trailing block or use a dedicated append-safe write path.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/memory/daily/2026-05-13.md
 
 ---
 ## [ERR-20260314-001] backup_verification_contract
