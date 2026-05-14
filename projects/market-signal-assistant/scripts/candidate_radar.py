@@ -305,12 +305,23 @@ def format_morning() -> str:
     cfg = load_json(CONFIG, {})
     ranked = ranked_candidates()
     threshold = n(cfg.get("strong_entry_threshold", 70))
+    strong_threshold = n(cfg.get("escalate_entry_threshold", 75), 75)
     top = [r for r in ranked if n(r.get("confidence")) >= threshold][:5]
     exits = holding_exits()
     lines = [f"MSA Opening Watch — {datetime.now().strftime('%a %b %-d, %Y')}"]
-    lines.append("Strong entry candidates to watch at/after the open:")
+    section_label = (
+        "Strong entry candidates to watch at/after the open:"
+        if threshold >= strong_threshold
+        else "Entry watch candidates to monitor at/after the open:"
+    )
+    none_label = (
+        "- No strong entry candidates right now."
+        if threshold >= strong_threshold
+        else "- No entry watch candidates cleared the morning watch threshold."
+    )
+    lines.append(section_label)
     if not top:
-        lines.append("- No strong entry candidates right now.")
+        lines.append(none_label)
     for i, row in enumerate(top, 1):
         reasons = "; ".join(row.get("reasons") or ["ranking only; needs confirmation"])
         cautions = "; ".join(row.get("cautions") or [])
@@ -320,7 +331,8 @@ def format_morning() -> str:
         if cautions:
             line += f". Caution: {cautions}"
         lines.append(line)
-    lines.append(f"Strong candidates meeting >= {int(threshold)}% confidence: {len(top)}.")
+    qualifier = "Strong candidates" if threshold >= strong_threshold else "Watch candidates"
+    lines.append(f"{qualifier} meeting >= {int(threshold)}% confidence: {len(top)}.")
     if len(top) < 5:
         lines.append("Below-threshold movers omitted to keep the list decision-useful.")
     lines.append("")
