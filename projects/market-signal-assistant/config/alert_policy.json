@@ -3,6 +3,7 @@
   "max_priority_alerts_per_ticker_per_day": 1,
   "repeat_only_if_state_improves": true,
   "cooldown_minutes": 240,
+  "episode_gap_minutes": 90,
   "max_data_age_minutes": 20,
   "fallback_snapshot_max_age_minutes": 240,
   "material_event_cooldown_minutes": 240,

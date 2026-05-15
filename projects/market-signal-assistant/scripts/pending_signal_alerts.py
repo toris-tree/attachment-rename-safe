@@ -18,7 +18,7 @@ import sys
 sys.path.insert(0, str(ROOT))
 from common import ENGINE_DB, connect  # noqa: E402
 
-BUY_ALERT_STATES = {'ACTIONABLE'}
+BUY_ALERT_STATES = {'ACTIONABLE', 'CONFIRMED'}
 HOLDING_ALERT_STATES = {'MATERIAL_EVENT'}
 HOLDING_ALERT_STATUSES = {'MATERIAL_EVENT', 'EXIT_BIAS'}
 SENTINEL_REPORTS = ROOT / 'reports'
@@ -219,7 +219,65 @@ def canonical_signal_state(row: dict[str, Any]) -> str:
         return 'SUPPRESSED'
     if final == 'ACTIONABLE_GOLDEN':
         return 'ACTIONABLE'
+    if final == 'CONFIRMED':
+        return 'CONFIRMED'
     return 'WATCHLIST'
+
+
+def notice_status(
+    state: dict[str, Any],
+    key: str,
+    observed_at: str,
+    cooldown_minutes: int,
+    episode_gap_minutes: int | None = None,
+) -> str:
+    notices = state.setdefault('notices', {})
+    prior = notices.get(key, {})
+    if prior.get('observed_at') == observed_at:
+        return 'duplicate_snapshot'
+
+    observed_dt = parse_iso(observed_at)
+    last_observed_dt = parse_iso(prior.get('last_observed_at') or prior.get('observed_at'))
+    if episode_gap_minutes and observed_dt and last_observed_dt:
+        gap_minutes = (observed_dt - last_observed_dt).total_seconds() / 60
+        if 0 <= gap_minutes <= episode_gap_minutes:
+            return 'same_episode'
+        if gap_minutes > episode_gap_minutes:
+            return 'notify'
+
+    last_notified = parse_iso(prior.get('notified_at'))
+    if last_notified:
+        age = (datetime.now(timezone.utc) - last_notified).total_seconds() / 60
+        if age < cooldown_minutes:
+            return 'cooldown'
+    return 'notify'
+
+
+def record_notice_observation(
+    state: dict[str, Any],
+    key: str,
+    observed_at: str,
+    decision: str,
+    notified: bool = False,
+) -> None:
+    notices = state.setdefault('notices', {})
+    prior = notices.get(key, {})
+    if decision == 'notify' or not prior.get('episode_started_at'):
+        episode_started_at = observed_at
+    else:
+        episode_started_at = prior.get('episode_started_at')
+    updated = dict(prior)
+    updated.update({
+        'state_key': key,
+        'episode_started_at': episode_started_at,
+        'last_observed_at': observed_at,
+        'last_decision': decision,
+        'last_decision_at': now_iso(),
+    })
+    if notified:
+        updated['observed_at'] = observed_at
+        updated['notified_at'] = now_iso()
+    notices[key] = updated
 
 
 def sell_review(row: dict[str, Any]) -> dict[str, Any]:
@@ -371,7 +429,8 @@ def format_buy(row: dict[str, Any], source: str) -> str:
     sv = row.get('state_vector', {}) or {}
     why = sv.get('why_now') or []
     confidence = sv.get('signal_confidence') or sv.get('confidence')
-    bits = [f"{row['symbol']} — ACTIONABLE ({source})"]
+    display_state = str(row.get('final_state') or sv.get('final_state') or canonical_signal_state(row))
+    bits = [f"{row['symbol']} — {display_state} ({source})"]
     bits.append(f"Market: {row.get('regime_state')} | Confidence: {confidence}")
     if why:
         bits.append('Why now: ' + '; '.join(map(str, why[:3])))
@@ -485,6 +544,7 @@ def latest_sentinel_review(state: dict[str, Any], mark: bool = False) -> str:
 def build_alerts(mark: bool = False) -> str:
     policy = load_json(ROOT / 'config' / 'alert_policy.json', {})
     cooldown = int(policy.get('cooldown_minutes', 240))
+    episode_gap = int(policy.get('episode_gap_minutes', 90))
     max_data_age = int(policy.get('max_data_age_minutes', 30))
     fallback_max_age = int(policy.get('fallback_snapshot_max_age_minutes', 240))
     if bool(policy.get('refresh_before_alerts', True)):
@@ -528,10 +588,11 @@ def build_alerts(mark: bool = False) -> str:
             source = 'holding+watchlist' if sym in holdings and sym in watchlist else ('holding' if sym in holdings else 'watchlist')
             if signal_state in BUY_ALERT_STATES:
                 key = f'buy:{sym}:{signal_state}'
-                if should_notify(state, key, observed_at, cooldown):
+                decision = notice_status(state, key, observed_at, cooldown, episode_gap_minutes=episode_gap)
+                if mark:
+                    record_notice_observation(state, key, observed_at, decision, notified=decision == 'notify')
+                if decision == 'notify':
                     messages.append(format_buy(row, source))
-                    if mark:
-                        mark_notified(state, key, observed_at)
 
     holding_reviews: list[dict[str, Any]] = []
     for sym in holdings:
@@ -560,10 +621,11 @@ def build_alerts(mark: bool = False) -> str:
             if not review:
                 continue
         if review['status'] in HOLDING_ALERT_STATUSES and review['signal_state'] in HOLDING_ALERT_STATES:
-            if should_notify(state, key, observed_at, cooldown_for_review):
+            decision = notice_status(state, key, observed_at, cooldown_for_review, episode_gap_minutes=episode_gap)
+            if mark:
+                record_notice_observation(state, key, observed_at, decision, notified=decision == 'notify')
+            if decision == 'notify':
                 holding_reviews.append(review)
-                if mark:
-                    mark_notified(state, key, observed_at)
 
     if holding_reviews:
         messages.append(format_grouped_holding_alert(holding_reviews))

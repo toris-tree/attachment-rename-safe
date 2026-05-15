@@ -2,7 +2,7 @@
   "id": "msa-live-signal-alerts",
   "status": "supplemental",
   "mode": "observe-only",
-  "purpose": "Every 15 minutes, checks Market Signal Assistant latest snapshots for ACTIONABLE_GOLDEN opportunities and holding sell/trim warnings, then sends Sam a Signal message only when a new cooldown-passing alert exists.",
+  "purpose": "Every 15 minutes, checks Market Signal Assistant latest snapshots for first-hit ACTIONABLE_GOLDEN/CONFIRMED episodes and strong holding/manual-review alerts, then sends Sam a Telegram alert only when a new episode clears delivery rules.",
   "owner": "tori",
   "trigger": [
     "openclaw-cron:deb3069c-af99-47b1-9cfc-aab0ac02fefa"
@@ -22,5 +22,5 @@
   ],
   "conflicts_with": [],
   "supersedes": [],
-  "notes": "Supplemental delivery layer only. Does not run scans, trade, mutate MSA config, or call broker APIs. Delivery is Signal-only to Sam and only when pending_signal_alerts.py emits text; quiet checks send nothing. Scans remain owned by protected market-signal-assistant and its existing market-signal-sentinel.timer."
+  "notes": "Supplemental delivery layer only. Does not run scans, trade, mutate MSA config, or call broker APIs. Normal decision alerts go to Telegram MSA notification chat and only when pending_signal_alerts.py emits text; Signal is reserved for urgent/blocking escalation. Quiet checks send nothing. Scans remain owned by protected market-signal-assistant and its existing market-signal-sentinel.timer."
 }

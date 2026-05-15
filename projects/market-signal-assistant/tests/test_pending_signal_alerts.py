@@ -2,10 +2,13 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 from scripts.pending_signal_alerts import (
+    canonical_signal_state,
     format_grouped_holding_alert,
     is_regular_market_hours,
     latest_sentinel_review,
     material_event_review,
+    notice_status,
+    record_notice_observation,
     sell_review,
     summarize_reason,
 )
@@ -196,3 +199,23 @@ def test_latest_sentinel_review_escalates_gated_findings(tmp_path, monkeypatch):
     assert 'Sentinel needs review' in msg
     assert 'tests_failed' in msg
     assert state['notices']
+
+
+def test_confirmed_maps_to_confirmed_signal_state():
+    row = {'final_state': 'CONFIRMED', 'state_vector': {}}
+    assert canonical_signal_state(row) == 'CONFIRMED'
+
+
+def test_notice_status_suppresses_same_episode_until_gap_passes():
+    state = {'notices': {}}
+
+    first = notice_status(state, 'buy:BILL:ACTIONABLE', '2026-05-12T01:21:57Z', 240, episode_gap_minutes=90)
+    assert first == 'notify'
+    record_notice_observation(state, 'buy:BILL:ACTIONABLE', '2026-05-12T01:21:57Z', first, notified=True)
+
+    second = notice_status(state, 'buy:BILL:ACTIONABLE', '2026-05-12T02:10:45Z', 240, episode_gap_minutes=90)
+    assert second == 'same_episode'
+    record_notice_observation(state, 'buy:BILL:ACTIONABLE', '2026-05-12T02:10:45Z', second, notified=False)
+
+    third = notice_status(state, 'buy:BILL:ACTIONABLE', '2026-05-12T04:10:45Z', 240, episode_gap_minutes=90)
+    assert third == 'notify'

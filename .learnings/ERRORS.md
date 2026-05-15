@@ -3,6 +3,33 @@
 Command failures, exceptions, and unexpected behaviors.
 
 ---
+## [ERR-20260515-001] pytest_not_installed_workspace
+
+**Logged**: 2026-05-15T01:37:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tests
+
+### Summary
+Targeted MSA test verification via `python3 -m pytest` failed because `pytest` is not installed in this workspace runtime.
+
+### Error
+```text
+/usr/bin/python3: No module named pytest
+```
+
+### Context
+- Operation attempted: run `projects/market-signal-assistant/tests/test_pending_signal_alerts.py` after patching live-alert episode logic.
+- Fallback verification used `py_compile`, direct import/assert smoke checks, and live script execution instead.
+
+### Suggested Fix
+If pytest-based regression runs are expected in this workspace, add `pytest` to the project/runtime or document the preferred no-pytest verification path.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/market-signal-assistant/tests/test_pending_signal_alerts.py
+
+---
 ## [ERR-20260514-001] read_tool_outside_workspace_skill_path
 
 **Logged**: 2026-05-14T07:35:00-04:00
@@ -92,6 +119,35 @@ Use the supported config surface for protected Gemini skill removal if one exist
 ### Metadata
 - Reproducible: yes
 - Related Files: /home/tori/.openclaw/openclaw.json
+
+---
+## [ERR-20260514-002] edit_tool_exact_match_daily_memory_growth
+
+**Logged**: 2026-05-14T10:20:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+A daily-memory append attempt failed because the `edit` tool could not find the targeted trailing text after the file had grown beyond the previously inspected tail.
+
+### Error
+```text
+Could not find the exact text in /home/tori/.openclaw/workspace/memory/daily/2026-05-14.md. The old text must match exactly including all whitespace and newlines.
+```
+
+### Context
+- Operation attempted: append the latest recall-sync log block to `memory/daily/2026-05-14.md` using a short trailing anchor.
+- The file contains many repeated sections and the initial read did not include the final unique tail needed for an exact match.
+- Work continued by re-reading the file and anchoring the append to a unique final line.
+
+### Suggested Fix
+When appending to large daily-memory files, read the current tail first and anchor `edit` on the latest unique final line instead of a guessed snippet.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/memory/daily/2026-05-14.md
+- See Also: ERR-20260513-001
 
 ---
 ## [ERR-20260513-001] edit_tool_duplicate_match_daily_memory
