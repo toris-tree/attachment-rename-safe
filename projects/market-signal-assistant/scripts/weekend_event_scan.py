@@ -142,6 +142,10 @@ def main() -> int:
         if checked >= args.max_symbols:
             break
     if alerts:
+        print(f"Generated: {now_iso()}")
+        print(f"SEC freshness status: <= {MAX_AGE_DAYS} days only")
+        print("News freshness status: latest provider headlines/context when available")
+        print("Verdict: fresh if recent filings/headlines exist; otherwise no actionable weekend event output")
         print("MSA weekend/news watch — material events found")
         print("This is news/SEC context only, not a 15-minute market scan and not a trade instruction.")
         print("\n".join(alerts[:12]))

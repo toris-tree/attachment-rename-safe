@@ -1,6 +1,6 @@
 {
   "id": "msa-extreme-golden-telegram-alerts",
-  "status": "supplemental",
+  "status": "retired",
   "mode": "observe-only",
   "purpose": "Every 15 minutes, checks Market Signal Assistant Extreme Golden append-only alert outbox and sends Sam a Telegram group message only when a new manual-review-required research-only Extreme Golden alert exists.",
   "owner": "tori",
@@ -20,6 +20,8 @@
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_extreme_golden_alerts.py"
   ],
   "conflicts_with": [],
-  "supersedes": [],
-  "notes": "Supplemental delivery layer only. Does not run scans, trade, mutate MSA config, or call broker APIs. Delivery is Telegram group MSA Alerts only, using chat id -1003746606971, and only when pending_extreme_golden_alerts.py emits text. Quiet checks send nothing. Extreme Golden candidates remain research-only and manual-review-required."
+  "supersedes": [
+    "msa-market-alert-delivery"
+  ],
+  "notes": "Retired after Phase 1 deterministic MSA refactor on 2026-05-17. The overlapping model-wrapped cron delivery path was disabled after cutover to the systemd-based no-model scan+delivery stack. Preserve only for rollback reference."
 }

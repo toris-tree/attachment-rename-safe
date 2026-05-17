@@ -1,101 +1,37 @@
 {
   "version": 2,
-  "updated_at": "2026-05-11T01:13:15.269623+00:00",
+  "updated_at": "2026-05-17T20:44:18.028789+00:00",
   "automations": [
     {
-      "id": "ingredients-worker",
-      "status": "protected",
-      "mode": "protected",
-      "purpose": "Processes ingredients OCR workflow",
+      "id": "bill-email-detector",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Read new inbox emails in scehpa@gmail.com that appear to be bills/statements, extract bill date or due date, company, category, and amount, then append normalized rows into the Bills tab of the budget spreadsheet.",
       "owner": "tori",
       "trigger": [
-        "systemd:openclaw-ingredients-worker.service"
+        "cron:user:bill-email-detector"
       ],
       "reads_from": [
-        "/home/tori/.openclaw/media/inbound",
-        "/home/tori/.openclaw/delivery-queue"
+        "/home/tori/.openclaw/workspace/.secrets",
+        "/home/tori/.openclaw/workspace/config",
+        "/home/tori/.openclaw/workspace/runtime/local/bill-email-detector"
       ],
       "writes_to": [
-        "/home/tori/.openclaw/workspace/data/ingredients",
-        "/home/tori/.openclaw/workspace/logs",
-        "/home/tori/.openclaw/workspace/state",
-        "/home/tori/.openclaw/logs"
+        "/home/tori/.openclaw/workspace/archive/one-off-files/bill-email-detector",
+        "/home/tori/.openclaw/workspace/runtime/local/bill-email-detector"
       ],
-      "services_used": [
-        "openclaw-ingredients-worker.service"
-      ],
+      "services_used": [],
       "path_dependencies": [
-        "/home/tori/.openclaw/workspace/scripts/ingredients_worker.mjs",
-        "/home/tori/.openclaw/workspace/hooks/ingredients-checker",
-        "/home/tori/.openclaw/tools",
-        "/home/tori/.openclaw/media"
+        "/home/tori/.openclaw/workspace/.secrets/bill-email-detector.env",
+        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py",
+        "/home/tori/.openclaw/workspace/scripts/bill_email_detector.py",
+        "/home/tori/.openclaw/workspace/scripts/new_automation.sh",
+        "/home/tori/.openclaw/workspace/scripts/run_bill_email_detector.sh"
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Existing active worker. New automations must not override or duplicate its writes/triggers. Registry cleanup 2026-05-04: removed broad workspace-root path dependency to reduce false-positive overlaps; concrete scripts/hooks remain listed."
-    },
-    {
-      "id": "veryfi-worker",
-      "status": "protected",
-      "mode": "protected",
-      "purpose": "Processes Veryfi OCR receipt workflow",
-      "owner": "tori",
-      "trigger": [
-        "systemd:openclaw-veryfi-worker.service"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/media/inbound",
-        "/home/tori/.openclaw/delivery-queue"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/data",
-        "/home/tori/.openclaw/workspace/logs",
-        "/home/tori/.openclaw/workspace/state",
-        "/home/tori/.openclaw/logs"
-      ],
-      "services_used": [
-        "openclaw-veryfi-worker.service"
-      ],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/scripts/veryfi_worker.mjs",
-        "/home/tori/.openclaw/workspace/hooks/veryfi-dm-enqueue",
-        "/home/tori/.openclaw/workspace/hooks/receipt-ingest",
-        "/home/tori/.openclaw/workspace/hooks/receipt-approve",
-        "/home/tori/.openclaw/workspace/hooks/receipt-total-override"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Protected existing receipt automation. Registry cleanup 2026-05-04: removed broad workspace-root path dependency to reduce false-positive overlaps; concrete scripts/hooks remain listed."
-    },
-    {
-      "id": "receipt-worker",
-      "status": "protected",
-      "mode": "protected",
-      "purpose": "Receipt ingest/processing worker",
-      "owner": "tori",
-      "trigger": [
-        "systemd:openclaw-receipt-worker.service"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/media/inbound",
-        "/home/tori/.openclaw/delivery-queue"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/data",
-        "/home/tori/.openclaw/workspace/logs",
-        "/home/tori/.openclaw/workspace/state"
-      ],
-      "services_used": [
-        "openclaw-receipt-worker.service"
-      ],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/systemd/openclaw-receipt-worker.service",
-        "/home/tori/.openclaw/workspace/scripts/receipt_ingest_worker.mjs",
-        "/home/tori/.openclaw/workspace/scripts/ingest_receipt.py"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Protected receipt flow."
+      "notes": "Supplemental direct cron automation for Gmail-to-Sheets bill capture. Runs the local wrapper script under user cron, reads scehpa@gmail.com inbox, appends normalized rows into spreadsheet 1W5R1kjA7vuao5Og_Fifk-1nHPtQzDYC7-PTVJt0w3P8 tab Bills, marks successfully processed bill emails as read, archives run summaries locally, and avoids interference with receipt_ingest. Installed runtime schedule: user crontab with CRON_TZ=America/New_York; expr=15 8 * * *; command=/home/tori/.openclaw/workspace/scripts/run_bill_email_detector.sh; log=/home/tori/.openclaw/workspace/logs/bill-email-detector.cron.log.",
+      "approved_write_prefixes": []
     },
     {
       "id": "cron-healthcheck-and-backups",
@@ -129,35 +65,490 @@
       "notes": "Protected maintenance routines."
     },
     {
-      "id": "signal-group-router",
-      "status": "protected",
-      "mode": "protected",
-      "purpose": "Routes Signal group events into downstream automations",
+      "id": "daily-9am-no-model-report",
+      "status": "retired",
+      "mode": "supplemental",
+      "purpose": "One-week no-model replacement trial for the old Daily 9AM priorities + health summary agentTurn cron. Runs existing healthcheck, extracts daily-memory priorities deterministically, and sends Sam a Signal summary without consuming Codex/model usage.",
       "owner": "tori",
       "trigger": [
-        "hook:signal-group-router-enqueue",
-        "hook:zz-signal-group-automation-only"
+        "systemd-user-timer:daily-9am-no-model-report.timer"
       ],
       "reads_from": [
-        "/home/tori/.openclaw/media/inbound",
-        "/home/tori/.openclaw/devices",
-        "/home/tori/.openclaw/telegram",
-        "/home/tori/.openclaw/delivery-queue"
+        "/home/tori/.openclaw/workspace/memory",
+        "/home/tori/.openclaw/workspace/logs/healthcheck"
       ],
       "writes_to": [
-        "/home/tori/.openclaw/delivery-queue",
-        "/home/tori/.openclaw/workspace/logs",
-        "/home/tori/.openclaw/logs"
+        "/home/tori/.openclaw/workspace/runtime/local/daily-9am-no-model-report"
       ],
-      "services_used": [],
+      "services_used": [
+        "signal",
+        "openclaw-message-cli"
+      ],
       "path_dependencies": [
-        "/home/tori/.openclaw/workspace/hooks/signal-group-router-enqueue",
-        "/home/tori/.openclaw/workspace/hooks/zz-signal-group-automation-only",
-        "/home/tori/.openclaw/tools/signal-cli"
+        "/home/tori/.openclaw/workspace/scripts/daily_9am_no_model_report.py",
+        "/home/tori/.openclaw/workspace/scripts/daily_9am_no_model_report.sh",
+        "/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh",
+        "/home/tori/.config/systemd/user/daily-9am-no-model-report.service",
+        "/home/tori/.config/systemd/user/daily-9am-no-model-report.timer",
+        "/home/tori/.nvm/versions/node/v22.22.0/bin/openclaw"
+      ],
+      "conflicts_with": [],
+      "supersedes": [
+        "openclaw-cron:0773e06e-d8b8-4027-a3d5-363cadd32848"
+      ],
+      "notes": "Retired for MSA scope on 2026-05-17 during Phase 1 deterministic market-alert refactor. The timer was disabled so MSA no longer emits a separate 9AM summary path. Old OpenClaw cron 0773e06e-d8b8-4027-a3d5-363cadd32848 remains preserved only for rollback.",
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/runtime/local/daily-9am-no-model-report"
+      ]
+    },
+    {
+      "id": "gateway-watchdog",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Supplemental no-token watchdog for the user-systemd OpenClaw gateway. Periodically checks gateway service/rpc health and restarts openclaw-gateway.service if unhealthy.",
+      "owner": "tori",
+      "trigger": [
+        "systemd:user:openclaw-gateway-watchdog.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.config/systemd/user/openclaw-gateway.service",
+        "/home/tori/.openclaw/workspace/docs",
+        "/home/tori/.openclaw/workspace/runtime",
+        "/tmp/openclaw"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/gateway-watchdog"
+      ],
+      "services_used": [
+        "openclaw-gateway-watchdog.service",
+        "openclaw-gateway-watchdog.timer"
+      ],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/gateway_watchdog.sh",
+        "/home/tori/.openclaw/workspace/systemd/openclaw-gateway-watchdog.service",
+        "/home/tori/.openclaw/workspace/systemd/openclaw-gateway-watchdog.timer"
+      ],
+      "observes_services": [
+        "openclaw-gateway.service"
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Protected message routing path."
+      "notes": "Supplemental only. User-systemd scope only. Checks openclaw-gateway.service health with systemctl --user and local gateway probe; if unhealthy, restarts only openclaw-gateway.service. No LLM usage. No notifications in v1. All writes isolated under runtime/local/gateway-watchdog.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "immich-tcp-watchdog",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Supplemental TCP watchdog for local Immich host 10.0.0.178:2283. Alerts Telegram only after 3 consecutive failures on 5-minute schedule and sends one recovery message when service returns.",
+      "owner": "tori",
+      "trigger": [
+        "cron:user:immich-tcp-watchdog"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/runtime/local/immich-tcp-watchdog",
+        "/home/tori/.openclaw/workspace/scripts"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/immich-tcp-watchdog"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/openclaw.mjs",
+        "/home/tori/.openclaw/workspace/scripts/immich_tcp_watchdog.sh"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental only. Checks TCP connectivity to 10.0.0.178:2283 every 5 minutes via user cron. Sends Telegram alert after 3 consecutive failures (~15 minutes). Sends single recovery notification on first successful check after DOWN.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "ingredients-worker",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Processes ingredients OCR workflow",
+      "owner": "tori",
+      "trigger": [
+        "systemd:openclaw-ingredients-worker.service"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/media/inbound",
+        "/home/tori/.openclaw/delivery-queue"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/data/ingredients",
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/workspace/state",
+        "/home/tori/.openclaw/logs"
+      ],
+      "services_used": [
+        "openclaw-ingredients-worker.service"
+      ],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/ingredients_worker.mjs",
+        "/home/tori/.openclaw/workspace/hooks/ingredients-checker",
+        "/home/tori/.openclaw/tools",
+        "/home/tori/.openclaw/media"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Existing active worker. New automations must not override or duplicate its writes/triggers. Registry cleanup 2026-05-04: removed broad workspace-root path dependency to reduce false-positive overlaps; concrete scripts/hooks remain listed."
+    },
+    {
+      "id": "market-holdings-assistant",
+      "status": "retired",
+      "mode": "retired",
+      "purpose": "Signal-only holdings route for Market Signal Assistant: local holdings add/deactivate, holdings review, and daily 8:30 AM ET premarket brief.",
+      "owner": "tori",
+      "trigger": [
+        "hook:plugins/market-thoughts-router:message:preprocessed:signal:holdings_commands",
+        "openclaw-cron:ad0773dc-b28c-4527-9457-5dd4ca802745"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/holdings.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/morning_holdings_brief.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings",
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router"
+      ],
+      "notes": "Guardrails: Signal-only message handling; no trading/broker execution; holdings commands mutate only local holdings.json; sold/remove deactivates rather than deleting; daily brief is observe-only and delivery-only to Sam Signal. Holdings do not mutate protected config/watchlist.json; scans combine active holdings + watchlist at runtime. `thoughts on TICKER` remains documented separately under `market-thoughts-hook`, but both routes share the active `plugins/market-thoughts-router` module. Retired in registry cleanup 2026-05-04; replaced by market-signal-signal-router. Runtime code was not removed.",
+      "superseded_by": "market-signal-signal-router"
+    },
+    {
+      "id": "market-link-reply",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Processes market link reply workflow",
+      "owner": "tori",
+      "trigger": [
+        "hook:market-link-reply"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/config",
+        "/home/tori/.openclaw/workspace/state"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/state/market_links.json",
+        "/home/tori/.openclaw/workspace/logs"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/hooks/market-link-reply"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Protected hook."
+    },
+    {
+      "id": "market-signal-assistant",
+      "status": "protected",
+      "mode": "observe-only",
+      "purpose": "Deterministic, append-only market signal system that classifies opportunities by regime-first state vectors, suppresses weak/bad-regime setups, promotes repeated strong confirmations, and uses Sentinel to detect drift and propose safe fixes without direct mutation.",
+      "owner": "tori",
+      "trigger": [
+        "manual:python3 -m unittest discover -s tests -v",
+        "manual:python3 live/cli.py scan",
+        "manual:python3 scripts/apply_gate_v5.py evaluate --proposal <proposal>",
+        "manual:python3 scripts/apply_gate_v5.py execute --proposal <proposal> --allow-controlled-apply",
+        "manual:python3 scripts/proposal_engine_v3.py --latest --root .",
+        "manual:python3 scripts/review_controller_v4.py <review|stage|outcome|learning-summary>",
+        "manual:python3 scripts/sentinel_hardened.py --input <scan-json> --root .",
+        "manual:python3 sentinel/cli.py status",
+        "systemd-user-service:market-signal-sentinel.service",
+        "systemd-user-timer:market-signal-sentinel.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/outcomes",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/proposals",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reviews",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/evaluator.sqlite",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/market_data.sqlite"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/apply-gate",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/backups/apply-gate",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/outcomes",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/proposals",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reports",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reviews",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/meta_db.sqlite",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.config/systemd/user/market-signal-sentinel.service",
+        "/home/tori/.config/systemd/user/market-signal-sentinel.timer",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/state_priority_matrix.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/regime_governor.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/state_machine.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/state_resolver.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/apply_gate_v5.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/proposal_engine_v3.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/review_controller_v4.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/sentinel_hardened.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/validate_sentinel_artifacts.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/cli.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/run_cycle.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Safety constraints: deterministic/no randomness, observe-only/no execution, append-only/auditable history, regime-first, no silent degradation. Current correct behavior: weak setups WATCH/TRIGGERED; strong setups in bad regimes suppressed; strong setups in improving regimes CONFIRMED; repeated strong signals become ACTIONABLE_GOLDEN (example RKLB: GOLDEN + TRANSITION + ACCEPTABLE twice => ACTIONABLE_GOLDEN). Next work: config-driven invariants, proposal engine, safe apply layer, drift detection, and later outcome feedback loop. Updated 2026-05-04: Sentinel V2-V5 layers added: hardened reports/proposals, dry-run patch candidates, human review/outcome controller, and controlled apply gate. Apply gate remains blocked unless explicit human review, minimum successful history, explicit apply_plan.json, safe config/invariant class, and --allow-controlled-apply are present; no broker/trading execution. Registry cleanup 2026-05-04: path dependencies intentionally list concrete services/scripts rather than the project root; runtime ownership remains protected/observe-only.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "market-signal-signal-router",
+      "status": "supplemental",
+      "mode": "observe-only",
+      "purpose": "Unified Signal-facing Market Signal Assistant router: `thoughts on TICKER`, holdings add/deactivate/review, watchlist add/remove, and daily 8:30 AM ET premarket holdings/watchlist brief delivery.",
+      "owner": "tori",
+      "trigger": [
+        "hook:plugins/market-thoughts-router:message:preprocessed:signal:holdings_commands",
+        "hook:plugins/market-thoughts-router:message:preprocessed:signal:thoughts_on_ticker",
+        "openclaw-cron:ad0773dc-b28c-4527-9457-5dd4ca802745"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/holdings.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/morning_holdings_brief.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [
+        "market-holdings-assistant",
+        "market-thoughts-hook"
+      ],
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings",
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router"
+      ],
+      "notes": "Registry cleanup 2026-05-04: replaces the split `market-thoughts-hook` and `market-holdings-assistant` registry records with one accurate owner for the active `plugins/market-thoughts-router` module. Guardrails: Signal-only message handling; no trading/broker execution; no auto-apply; holdings mutate local holdings.json; sold/remove deactivates rather than deleting; watchlist commands only mutate config/watchlist.json; adding a holding removes that ticker from watchlist to prevent duplicate holdings/watchlist brief lines; daily brief and replies are observe-only/not financial advice."
+    },
+    {
+      "id": "market-thoughts-hook",
+      "status": "retired",
+      "mode": "retired",
+      "purpose": "Signal-only `thoughts on TICKER` route for Market Signal Assistant; returns concise observe-only/non-trading summaries.",
+      "owner": "tori",
+      "trigger": [
+        "hook:market-thoughts-hook:message:preprocessed:signal:thoughts_on_ticker"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Guardrails: Signal-only message handling; no broker calls; no trading execution; no auto-apply; output includes observe-only/not-financial-advice. Market scan DB writes remain owned by protected registry id `market-signal-assistant`; this route only owns its isolated audit log. Registry cleanup 2026-05-04: paths now point at the active plugin module instead of legacy hook labels. Retired in registry cleanup 2026-05-04; replaced by market-signal-signal-router. Runtime code was not removed.",
+      "approved_write_prefixes": [],
+      "superseded_by": "market-signal-signal-router"
+    },
+    {
+      "id": "msa-extreme-golden-telegram-alerts",
+      "status": "retired",
+      "mode": "observe-only",
+      "purpose": "Every 15 minutes, checks Market Signal Assistant Extreme Golden append-only alert outbox and sends Sam a Telegram group message only when a new manual-review-required research-only Extreme Golden alert exists.",
+      "owner": "tori",
+      "trigger": [
+        "openclaw-cron:c158754e-b061-4c21-a7ec-6997540c6a2a"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/alerts_outbox.jsonl"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/msa-extreme-golden-alerts"
+      ],
+      "services_used": [
+        "telegram"
+      ],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_extreme_golden_alerts.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [
+        "msa-market-alert-delivery"
+      ],
+      "notes": "Retired after Phase 1 deterministic MSA refactor on 2026-05-17. The overlapping model-wrapped cron delivery path was disabled after cutover to the systemd-based no-model scan+delivery stack. Preserve only for rollback reference."
+    },
+    {
+      "id": "msa-live-signal-alerts",
+      "status": "retired",
+      "mode": "observe-only",
+      "purpose": "Every 15 minutes, checks Market Signal Assistant latest snapshots for first-hit ACTIONABLE_GOLDEN/CONFIRMED episodes and strong holding/manual-review alerts, then sends Sam a Telegram alert only when a new episode clears delivery rules.",
+      "owner": "tori",
+      "trigger": [
+        "openclaw-cron:deb3069c-af99-47b1-9cfc-aab0ac02fefa"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_signal_alerts.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [
+        "msa-market-alert-delivery"
+      ],
+      "notes": "Retired after Phase 1 deterministic MSA refactor on 2026-05-17. The overlapping model-wrapped cron delivery path was disabled after cutover to the systemd-based no-model scan+delivery stack. Preserve only for rollback reference."
+    },
+    {
+      "id": "msa-market-alert-delivery",
+      "status": "supplemental",
+      "mode": "observe-only",
+      "purpose": "Deterministic no-model market-hours delivery layer that reads standard and Extreme Golden pending outboxes, applies priority/cooldown/dedupe, and sends only eligible Telegram alerts without waking a coding agent on empty runs.",
+      "owner": "tori",
+      "trigger": [
+        "systemd-user-timer:msa-market-alert-delivery.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/alerts_outbox.jsonl"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/delivery"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.config/systemd/user/msa-market-alert-delivery.service",
+        "/home/tori/.config/systemd/user/msa-market-alert-delivery.timer",
+        "/home/tori/.openclaw/workspace/scripts/msa_market_alert_delivery.sh",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/deliver_pending_market_alerts.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [
+        "msa-live-signal-alerts",
+        "msa-extreme-golden-telegram-alerts"
+      ],
+      "notes": "Supplemental deterministic delivery only. It does not trade, mutate scoring thresholds, or run model/agent calls for empty cycles. It is the sole live market-alert delivery path after cutover.",
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/delivery"
+      ]
+    },
+    {
+      "id": "msa-market-alert-scan",
+      "status": "supplemental",
+      "mode": "observe-only",
+      "purpose": "Deterministic no-model market-hours scanner that runs one fresh MSA scan per cycle, saves one atomic snapshot, emits standard alert episodes on state crossings, and updates the Extreme Golden outbox from the same snapshot without sending user messages itself.",
+      "owner": "tori",
+      "trigger": [
+        "systemd-user-timer:msa-market-alert-scan.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/scan",
+        "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/standard_alerts_outbox.jsonl",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/alerts_outbox.jsonl",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/candidates.jsonl",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/events.jsonl"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.config/systemd/user/msa-market-alert-scan.service",
+        "/home/tori/.config/systemd/user/msa-market-alert-scan.timer",
+        "/home/tori/.openclaw/workspace/scripts/msa_market_alert_scan.sh",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/build_signal_alert_outbox.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/extreme_golden_list.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental deterministic scanner only. It does not trade, mutate scoring thresholds, or send user messages. It shares one fresh scan snapshot across standard alert episode building and Extreme Golden candidate/outbox updates.",
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/scan",
+        "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/standard_alerts_outbox.jsonl",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden"
+      ]
+    },
+    {
+      "id": "msa-sentinel-escalation-check",
+      "status": "supplemental",
+      "mode": "observe-only",
+      "purpose": "No-model deterministic Sentinel escalation delivery layer. Runs pending_sentinel_escalations.py every 15 minutes and sends Telegram only when Sentinel emits escalation text, replacing the old main-session wake wrapper while preserving Sentinel collection and review-first gating.",
+      "owner": "tori",
+      "trigger": [
+        "systemd-user-timer:msa-sentinel-escalation-check.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/sentinel_v2_policy.json",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reports",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/runtime",
+        "/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/escalations",
+        "/home/tori/.openclaw/workspace/runtime/local/msa-sentinel-escalation-check"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.config/systemd/user/msa-sentinel-escalation-check.service",
+        "/home/tori/.config/systemd/user/msa-sentinel-escalation-check.timer",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_sentinel_escalations.py",
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/v2_review.py",
+        "/home/tori/.openclaw/workspace/scripts/msa_sentinel_escalation_check.sh"
+      ],
+      "conflicts_with": [],
+      "supersedes": [
+        "openclaw-cron:b490dc74-4c5f-40ab-87c7-1d9e29b64304"
+      ],
+      "notes": "Supplemental delivery/check wrapper only. It does not run Sentinel collection, trade, call brokers, mutate MSA configs/watchlists/holdings, auto-apply proposals, or alter market-signal-sentinel.timer. Old OpenClaw main-session cron b490dc74-4c5f-40ab-87c7-1d9e29b64304 is disabled but preserved for rollback. Quiet checks consume zero model usage and send nothing. Delivery invokes OpenClaw message CLI as an external client only; this automation does not own, configure, or reserve the shared Telegram provider/service or OpenClaw CLI binary.",
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/escalations",
+        "/home/tori/.openclaw/workspace/runtime/local/msa-sentinel-escalation-check"
+      ]
     },
     {
       "id": "owner-calendar-and-gcal-watch",
@@ -193,29 +584,97 @@
       "notes": "Protected calendar automation surface."
     },
     {
-      "id": "market-link-reply",
+      "id": "receipt-worker",
       "status": "protected",
       "mode": "protected",
-      "purpose": "Processes market link reply workflow",
+      "purpose": "Receipt ingest/processing worker",
       "owner": "tori",
       "trigger": [
-        "hook:market-link-reply"
+        "systemd:openclaw-receipt-worker.service"
       ],
       "reads_from": [
-        "/home/tori/.openclaw/workspace/config",
-        "/home/tori/.openclaw/workspace/state"
+        "/home/tori/.openclaw/media/inbound",
+        "/home/tori/.openclaw/delivery-queue"
       ],
       "writes_to": [
-        "/home/tori/.openclaw/workspace/state/market_links.json",
-        "/home/tori/.openclaw/workspace/logs"
+        "/home/tori/.openclaw/workspace/data",
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/workspace/state"
       ],
-      "services_used": [],
+      "services_used": [
+        "openclaw-receipt-worker.service"
+      ],
       "path_dependencies": [
-        "/home/tori/.openclaw/workspace/hooks/market-link-reply"
+        "/home/tori/.openclaw/workspace/systemd/openclaw-receipt-worker.service",
+        "/home/tori/.openclaw/workspace/scripts/receipt_ingest_worker.mjs",
+        "/home/tori/.openclaw/workspace/scripts/ingest_receipt.py"
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Protected hook."
+      "notes": "Protected receipt flow."
+    },
+    {
+      "id": "safe-test-automation",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Test supplemental automation flow",
+      "owner": "tori",
+      "trigger": [
+        "manual:safe-test-automation"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/docs"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/archive/one-off-files/safe-test-automation.txt"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/new_automation.sh"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental only",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "service-watchdog",
+      "status": "supplemental",
+      "mode": "supplemental",
+      "purpose": "Supplemental detect-and-report watchdog for user-systemd-backed receipt ingest and ingredients checker health. Signal is explicitly deferred from v1.",
+      "owner": "tori",
+      "trigger": [
+        "systemd:user:openclaw-service-watchdog.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/workspace/projects/ingredients",
+        "/home/tori/.openclaw/workspace/projects/receipts",
+        "/home/tori/.openclaw/workspace/runtime",
+        "/home/tori/.openclaw/workspace/state",
+        "/tmp/ingredients-worker.log",
+        "/tmp/receipt-worker.log"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/service-watchdog"
+      ],
+      "services_used": [
+        "openclaw-service-watchdog.service",
+        "openclaw-service-watchdog.timer"
+      ],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/service_watchdog.py",
+        "/home/tori/.openclaw/workspace/systemd/openclaw-service-watchdog.service",
+        "/home/tori/.openclaw/workspace/systemd/openclaw-service-watchdog.timer"
+      ],
+      "observes_services": [
+        "openclaw-receipt-worker.service",
+        "openclaw-ingredients-worker.service"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental only. Reads user-systemd health and workflow artifacts for receipt ingest and ingredients checker. Detect-and-report only. No restarts, no queue mutation, no hook edits, no protected-path ownership changes. All v1 writes are isolated under runtime/local/service-watchdog. Signal and synthetic Signal probing are explicitly deferred from v1 because no stable safe health primitive is yet confirmed.",
+      "approved_write_prefixes": []
     },
     {
       "id": "shorts-workflow-controller",
@@ -280,272 +739,6 @@
       "notes": "Protected SIA runtime. New automations must be supplemental and not contradict SIA memory/runtime."
     },
     {
-      "id": "test-supplemental-note",
-      "status": "candidate",
-      "mode": "candidate",
-      "purpose": "Writes a harmless note file in an approved supplemental area",
-      "owner": "tori",
-      "trigger": [
-        "manual:test"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/docs"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/archive/one-off-files/test-note.txt"
-      ],
-      "services_used": [],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Supplemental only",
-      "approved_write_prefixes": []
-    },
-    {
-      "id": "safe-test-automation",
-      "status": "candidate",
-      "mode": "candidate",
-      "purpose": "Test supplemental automation flow",
-      "owner": "tori",
-      "trigger": [
-        "manual:safe-test-automation"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/docs"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/archive/one-off-files/safe-test-automation.txt"
-      ],
-      "services_used": [],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/scripts/new_automation.sh"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Supplemental only",
-      "approved_write_prefixes": []
-    },
-    {
-      "id": "trip-mode-italy",
-      "status": "candidate",
-      "mode": "candidate",
-      "purpose": "Temporary Italy trip context layer for itinerary, food notes, and bounded nearby suggestions",
-      "owner": "tori",
-      "trigger": [
-        "manual:trip-food",
-        "manual:trip-mode",
-        "manual:trip-nearby",
-        "manual:trip-status"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/travel/italy-2026-04"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/travel/italy-2026-04/cache",
-        "/home/tori/.openclaw/workspace/travel/italy-2026-04/out"
-      ],
-      "services_used": [],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/travel"
-      ],
-      "approved_write_prefixes": [
-        "/home/tori/.openclaw/workspace/travel"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Supplemental temporary trip context only; saved trip pack is authoritative and live lookup is bounded"
-    },
-    {
-      "id": "bill-email-detector",
-      "status": "candidate",
-      "mode": "candidate",
-      "purpose": "Read new inbox emails in scehpa@gmail.com that appear to be bills/statements, extract bill date or due date, company, category, and amount, then append normalized rows into the Bills tab of the budget spreadsheet.",
-      "owner": "tori",
-      "trigger": [
-        "cron:user:bill-email-detector"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/.secrets",
-        "/home/tori/.openclaw/workspace/config",
-        "/home/tori/.openclaw/workspace/runtime/local/bill-email-detector"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/archive/one-off-files/bill-email-detector",
-        "/home/tori/.openclaw/workspace/runtime/local/bill-email-detector"
-      ],
-      "services_used": [],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/.secrets/bill-email-detector.env",
-        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py",
-        "/home/tori/.openclaw/workspace/scripts/bill_email_detector.py",
-        "/home/tori/.openclaw/workspace/scripts/new_automation.sh",
-        "/home/tori/.openclaw/workspace/scripts/run_bill_email_detector.sh"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Supplemental direct cron automation for Gmail-to-Sheets bill capture. Runs the local wrapper script under user cron, reads scehpa@gmail.com inbox, appends normalized rows into spreadsheet 1W5R1kjA7vuao5Og_Fifk-1nHPtQzDYC7-PTVJt0w3P8 tab Bills, marks successfully processed bill emails as read, archives run summaries locally, and avoids interference with receipt_ingest. Installed runtime schedule: user crontab with CRON_TZ=America/New_York; expr=15 8 * * *; command=/home/tori/.openclaw/workspace/scripts/run_bill_email_detector.sh; log=/home/tori/.openclaw/workspace/logs/bill-email-detector.cron.log.",
-      "approved_write_prefixes": []
-    },
-    {
-      "id": "signal-wife-immich-reminder",
-      "status": "candidate",
-      "mode": "candidate",
-      "purpose": "Send a fixed daily Signal DM reminder to +17578175818 at 6:30 AM America/New_York to check the Immich app On This Day album.",
-      "owner": "tori",
-      "trigger": [
-        "cron:user:signal-wife-immich-reminder"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/.secrets",
-        "/home/tori/.openclaw/workspace/scripts"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/runtime/local/signal-wife-immich-reminder"
-      ],
-      "services_used": [],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py",
-        "/home/tori/.openclaw/workspace/scripts/new_automation.sh",
-        "/home/tori/.openclaw/workspace/scripts/send_wife_immich_reminder.sh",
-        "/home/tori/.openclaw/workspace/scripts/signal_send_util.mjs"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Supplemental direct user-cron automation. Sends fixed Signal DM to +17578175818 daily including weekends at 06:30 America/New_York: \"Check Immich App for 'On This Day..' album for historic photos!\" Runtime path: /home/tori/.openclaw/workspace/runtime/local/signal-wife-immich-reminder.",
-      "approved_write_prefixes": []
-    },
-    {
-      "id": "service-watchdog",
-      "status": "supplemental",
-      "mode": "supplemental",
-      "purpose": "Supplemental detect-and-report watchdog for user-systemd-backed receipt ingest and ingredients checker health. Signal is explicitly deferred from v1.",
-      "owner": "tori",
-      "trigger": [
-        "systemd:user:openclaw-service-watchdog.timer"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/logs",
-        "/home/tori/.openclaw/workspace/projects/ingredients",
-        "/home/tori/.openclaw/workspace/projects/receipts",
-        "/home/tori/.openclaw/workspace/runtime",
-        "/home/tori/.openclaw/workspace/state",
-        "/tmp/ingredients-worker.log",
-        "/tmp/receipt-worker.log"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/runtime/local/service-watchdog"
-      ],
-      "services_used": [
-        "openclaw-service-watchdog.service",
-        "openclaw-service-watchdog.timer"
-      ],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/scripts/service_watchdog.py",
-        "/home/tori/.openclaw/workspace/systemd/openclaw-service-watchdog.service",
-        "/home/tori/.openclaw/workspace/systemd/openclaw-service-watchdog.timer"
-      ],
-      "observes_services": [
-        "openclaw-receipt-worker.service",
-        "openclaw-ingredients-worker.service"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Supplemental only. Reads user-systemd health and workflow artifacts for receipt ingest and ingredients checker. Detect-and-report only. No restarts, no queue mutation, no hook edits, no protected-path ownership changes. All v1 writes are isolated under runtime/local/service-watchdog. Signal and synthetic Signal probing are explicitly deferred from v1 because no stable safe health primitive is yet confirmed.",
-      "approved_write_prefixes": []
-    },
-    {
-      "id": "signal-dm-voice-reply",
-      "status": "candidate",
-      "mode": "candidate",
-      "purpose": "Supplemental Signal DM voice-note reply path. Detect inbound Signal direct-message audio and mark the next reply for voice delivery using isolated runtime state. No group behavior, no routing changes, no restart logic.",
-      "owner": "tori",
-      "trigger": [
-        "hook:signal-dm-voice-reply"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/media/inbound",
-        "/home/tori/.openclaw/openclaw.json",
-        "/home/tori/.openclaw/workspace/out",
-        "/home/tori/.openclaw/workspace/runtime",
-        "/home/tori/.openclaw/workspace/scripts/signal_send_util.mjs"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/runtime/local/signal-dm-voice-reply"
-      ],
-      "services_used": [],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/hooks/signal-dm-voice-reply",
-        "/home/tori/.openclaw/workspace/scripts/signal_send_util.mjs"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Supplemental only. Signal direct messages only. Matches observed inbound Signal DM voice notes arriving as message:preprocessed with mediaType audio/aac and mediaPath present. v1 behavior: mark next outbound Signal DM reply for voice delivery using isolated runtime state. No group routing changes. No synthetic probes. No restart logic. No protected-path ownership changes.",
-      "approved_write_prefixes": []
-    },
-    {
-      "id": "gateway-watchdog",
-      "status": "candidate",
-      "mode": "candidate",
-      "purpose": "Supplemental no-token watchdog for the user-systemd OpenClaw gateway. Periodically checks gateway service/rpc health and restarts openclaw-gateway.service if unhealthy.",
-      "owner": "tori",
-      "trigger": [
-        "systemd:user:openclaw-gateway-watchdog.timer"
-      ],
-      "reads_from": [
-        "/home/tori/.config/systemd/user/openclaw-gateway.service",
-        "/home/tori/.openclaw/workspace/docs",
-        "/home/tori/.openclaw/workspace/runtime",
-        "/tmp/openclaw"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/runtime/local/gateway-watchdog"
-      ],
-      "services_used": [
-        "openclaw-gateway-watchdog.service",
-        "openclaw-gateway-watchdog.timer"
-      ],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/scripts/gateway_watchdog.sh",
-        "/home/tori/.openclaw/workspace/systemd/openclaw-gateway-watchdog.service",
-        "/home/tori/.openclaw/workspace/systemd/openclaw-gateway-watchdog.timer"
-      ],
-      "observes_services": [
-        "openclaw-gateway.service"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Supplemental only. User-systemd scope only. Checks openclaw-gateway.service health with systemctl --user and local gateway probe; if unhealthy, restarts only openclaw-gateway.service. No LLM usage. No notifications in v1. All writes isolated under runtime/local/gateway-watchdog.",
-      "approved_write_prefixes": []
-    },
-    {
-      "id": "immich-tcp-watchdog",
-      "status": "candidate",
-      "mode": "candidate",
-      "purpose": "Supplemental TCP watchdog for local Immich host 10.0.0.178:2283. Alerts Telegram only after 3 consecutive failures on 5-minute schedule and sends one recovery message when service returns.",
-      "owner": "tori",
-      "trigger": [
-        "cron:user:immich-tcp-watchdog"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/runtime/local/immich-tcp-watchdog",
-        "/home/tori/.openclaw/workspace/scripts"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/runtime/local/immich-tcp-watchdog"
-      ],
-      "services_used": [],
-      "path_dependencies": [
-        "/home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/openclaw.mjs",
-        "/home/tori/.openclaw/workspace/scripts/immich_tcp_watchdog.sh"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Supplemental only. Checks TCP connectivity to 10.0.0.178:2283 every 5 minutes via user cron. Sends Telegram alert after 3 consecutive failures (~15 minutes). Sends single recovery notification on first successful check after DOWN.",
-      "approved_write_prefixes": []
-    },
-    {
       "id": "sia-low-token-bridge",
       "status": "candidate",
       "mode": "candidate",
@@ -603,298 +796,179 @@
       "approved_write_prefixes": []
     },
     {
-      "id": "market-signal-assistant",
+      "id": "signal-dm-voice-reply",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Supplemental Signal DM voice-note reply path. Detect inbound Signal direct-message audio and mark the next reply for voice delivery using isolated runtime state. No group behavior, no routing changes, no restart logic.",
+      "owner": "tori",
+      "trigger": [
+        "hook:signal-dm-voice-reply"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/media/inbound",
+        "/home/tori/.openclaw/openclaw.json",
+        "/home/tori/.openclaw/workspace/out",
+        "/home/tori/.openclaw/workspace/runtime",
+        "/home/tori/.openclaw/workspace/scripts/signal_send_util.mjs"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/signal-dm-voice-reply"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/hooks/signal-dm-voice-reply",
+        "/home/tori/.openclaw/workspace/scripts/signal_send_util.mjs"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental only. Signal direct messages only. Matches observed inbound Signal DM voice notes arriving as message:preprocessed with mediaType audio/aac and mediaPath present. v1 behavior: mark next outbound Signal DM reply for voice delivery using isolated runtime state. No group routing changes. No synthetic probes. No restart logic. No protected-path ownership changes.",
+      "approved_write_prefixes": []
+    },
+    {
+      "id": "signal-group-router",
       "status": "protected",
-      "mode": "observe-only",
-      "purpose": "Deterministic, append-only market signal system that classifies opportunities by regime-first state vectors, suppresses weak/bad-regime setups, promotes repeated strong confirmations, and uses Sentinel to detect drift and propose safe fixes without direct mutation.",
+      "mode": "protected",
+      "purpose": "Routes Signal group events into downstream automations",
       "owner": "tori",
       "trigger": [
-        "manual:python3 -m unittest discover -s tests -v",
-        "manual:python3 live/cli.py scan",
-        "manual:python3 scripts/apply_gate_v5.py evaluate --proposal <proposal>",
-        "manual:python3 scripts/apply_gate_v5.py execute --proposal <proposal> --allow-controlled-apply",
-        "manual:python3 scripts/proposal_engine_v3.py --latest --root .",
-        "manual:python3 scripts/review_controller_v4.py <review|stage|outcome|learning-summary>",
-        "manual:python3 scripts/sentinel_hardened.py --input <scan-json> --root .",
-        "manual:python3 sentinel/cli.py status",
-        "systemd-user-service:market-signal-sentinel.service",
-        "systemd-user-timer:market-signal-sentinel.timer"
+        "hook:signal-group-router-enqueue",
+        "hook:zz-signal-group-automation-only"
       ],
       "reads_from": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/outcomes",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/proposals",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reviews",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/evaluator.sqlite",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/market_data.sqlite"
+        "/home/tori/.openclaw/media/inbound",
+        "/home/tori/.openclaw/devices",
+        "/home/tori/.openclaw/telegram",
+        "/home/tori/.openclaw/delivery-queue"
       ],
       "writes_to": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/apply-gate",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/backups/apply-gate",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/outcomes",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/proposals",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reports",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reviews",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/meta_db.sqlite",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state"
+        "/home/tori/.openclaw/delivery-queue",
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/logs"
       ],
       "services_used": [],
       "path_dependencies": [
-        "/home/tori/.config/systemd/user/market-signal-sentinel.service",
-        "/home/tori/.config/systemd/user/market-signal-sentinel.timer",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/state_priority_matrix.json",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/regime_governor.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/state_machine.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/state_resolver.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/apply_gate_v5.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/proposal_engine_v3.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/review_controller_v4.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/sentinel_hardened.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/validate_sentinel_artifacts.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/cli.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/run_cycle.py"
+        "/home/tori/.openclaw/workspace/hooks/signal-group-router-enqueue",
+        "/home/tori/.openclaw/workspace/hooks/zz-signal-group-automation-only",
+        "/home/tori/.openclaw/tools/signal-cli"
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Safety constraints: deterministic/no randomness, observe-only/no execution, append-only/auditable history, regime-first, no silent degradation. Current correct behavior: weak setups WATCH/TRIGGERED; strong setups in bad regimes suppressed; strong setups in improving regimes CONFIRMED; repeated strong signals become ACTIONABLE_GOLDEN (example RKLB: GOLDEN + TRANSITION + ACCEPTABLE twice => ACTIONABLE_GOLDEN). Next work: config-driven invariants, proposal engine, safe apply layer, drift detection, and later outcome feedback loop. Updated 2026-05-04: Sentinel V2-V5 layers added: hardened reports/proposals, dry-run patch candidates, human review/outcome controller, and controlled apply gate. Apply gate remains blocked unless explicit human review, minimum successful history, explicit apply_plan.json, safe config/invariant class, and --allow-controlled-apply are present; no broker/trading execution. Registry cleanup 2026-05-04: path dependencies intentionally list concrete services/scripts rather than the project root; runtime ownership remains protected/observe-only.",
+      "notes": "Protected message routing path."
+    },
+    {
+      "id": "signal-wife-immich-reminder",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Send a fixed daily Signal DM reminder to +17578175818 at 6:30 AM America/New_York to check the Immich app On This Day album.",
+      "owner": "tori",
+      "trigger": [
+        "cron:user:signal-wife-immich-reminder"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/.secrets",
+        "/home/tori/.openclaw/workspace/scripts"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/signal-wife-immich-reminder"
+      ],
+      "services_used": [],
+      "path_dependencies": [
+        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py",
+        "/home/tori/.openclaw/workspace/scripts/new_automation.sh",
+        "/home/tori/.openclaw/workspace/scripts/send_wife_immich_reminder.sh",
+        "/home/tori/.openclaw/workspace/scripts/signal_send_util.mjs"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental direct user-cron automation. Sends fixed Signal DM to +17578175818 daily including weekends at 06:30 America/New_York: \"Check Immich App for 'On This Day..' album for historic photos!\" Runtime path: /home/tori/.openclaw/workspace/runtime/local/signal-wife-immich-reminder.",
       "approved_write_prefixes": []
     },
     {
-      "id": "market-thoughts-hook",
-      "status": "retired",
-      "mode": "retired",
-      "purpose": "Signal-only `thoughts on TICKER` route for Market Signal Assistant; returns concise observe-only/non-trading summaries.",
+      "id": "test-supplemental-note",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Writes a harmless note file in an approved supplemental area",
       "owner": "tori",
       "trigger": [
-        "hook:market-thoughts-hook:message:preprocessed:signal:thoughts_on_ticker"
+        "manual:test"
       ],
       "reads_from": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+        "/home/tori/.openclaw/workspace/docs"
       ],
       "writes_to": [
-        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
+        "/home/tori/.openclaw/workspace/archive/one-off-files/test-note.txt"
       ],
       "services_used": [],
       "path_dependencies": [
-        "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py"
+        "/home/tori/.openclaw/workspace/scripts/automation_preflight.py"
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Guardrails: Signal-only message handling; no broker calls; no trading execution; no auto-apply; output includes observe-only/not-financial-advice. Market scan DB writes remain owned by protected registry id `market-signal-assistant`; this route only owns its isolated audit log. Registry cleanup 2026-05-04: paths now point at the active plugin module instead of legacy hook labels. Retired in registry cleanup 2026-05-04; replaced by market-signal-signal-router. Runtime code was not removed.",
-      "approved_write_prefixes": [],
-      "superseded_by": "market-signal-signal-router"
-    },
-    {
-      "id": "market-holdings-assistant",
-      "status": "retired",
-      "mode": "retired",
-      "purpose": "Signal-only holdings route for Market Signal Assistant: local holdings add/deactivate, holdings review, and daily 8:30 AM ET premarket brief.",
-      "owner": "tori",
-      "trigger": [
-        "hook:plugins/market-thoughts-router:message:preprocessed:signal:holdings_commands",
-        "openclaw-cron:ad0773dc-b28c-4527-9457-5dd4ca802745"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
-        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
-      ],
-      "services_used": [],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/holdings.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/morning_holdings_brief.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "approved_write_prefixes": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings",
-        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router"
-      ],
-      "notes": "Guardrails: Signal-only message handling; no trading/broker execution; holdings commands mutate only local holdings.json; sold/remove deactivates rather than deleting; daily brief is observe-only and delivery-only to Sam Signal. Holdings do not mutate protected config/watchlist.json; scans combine active holdings + watchlist at runtime. `thoughts on TICKER` remains documented separately under `market-thoughts-hook`, but both routes share the active `plugins/market-thoughts-router` module. Retired in registry cleanup 2026-05-04; replaced by market-signal-signal-router. Runtime code was not removed.",
-      "superseded_by": "market-signal-signal-router"
-    },
-    {
-      "id": "msa-live-signal-alerts",
-      "status": "supplemental",
-      "mode": "observe-only",
-      "purpose": "Every 15 minutes, checks Market Signal Assistant latest snapshots for ACTIONABLE_GOLDEN opportunities and holding sell/trim warnings, then sends Sam a Signal message only when a new cooldown-passing alert exists.",
-      "owner": "tori",
-      "trigger": [
-        "openclaw-cron:deb3069c-af99-47b1-9cfc-aab0ac02fefa"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts"
-      ],
-      "services_used": [],
-      "path_dependencies": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_signal_alerts.py"
-      ],
-      "conflicts_with": [],
-      "supersedes": [],
-      "notes": "Supplemental delivery layer only. Does not run scans, trade, mutate MSA config, or call broker APIs. Delivery is Signal-only to Sam and only when pending_signal_alerts.py emits text; quiet checks send nothing. Scans remain owned by protected market-signal-assistant and its existing market-signal-sentinel.timer.",
+      "notes": "Supplemental only",
       "approved_write_prefixes": []
     },
     {
-      "id": "market-signal-signal-router",
-      "status": "supplemental",
-      "mode": "observe-only",
-      "purpose": "Unified Signal-facing Market Signal Assistant router: `thoughts on TICKER`, holdings add/deactivate/review, watchlist add/remove, and daily 8:30 AM ET premarket holdings/watchlist brief delivery.",
+      "id": "trip-mode-italy",
+      "status": "candidate",
+      "mode": "candidate",
+      "purpose": "Temporary Italy trip context layer for itinerary, food notes, and bounded nearby suggestions",
       "owner": "tori",
       "trigger": [
-        "hook:plugins/market-thoughts-router:message:preprocessed:signal:holdings_commands",
-        "hook:plugins/market-thoughts-router:message:preprocessed:signal:thoughts_on_ticker",
-        "openclaw-cron:ad0773dc-b28c-4527-9457-5dd4ca802745"
+        "manual:trip-food",
+        "manual:trip-mode",
+        "manual:trip-nearby",
+        "manual:trip-status"
       ],
       "reads_from": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+        "/home/tori/.openclaw/workspace/travel/italy-2026-04"
       ],
       "writes_to": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
-        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router/events.jsonl"
+        "/home/tori/.openclaw/workspace/travel/italy-2026-04/cache",
+        "/home/tori/.openclaw/workspace/travel/italy-2026-04/out"
       ],
       "services_used": [],
       "path_dependencies": [
-        "/home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/holdings.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/monitor_holdings.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/morning_holdings_brief.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/cli/thoughts.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/market_signal.py"
-      ],
-      "conflicts_with": [],
-      "supersedes": [
-        "market-holdings-assistant",
-        "market-thoughts-hook"
+        "/home/tori/.openclaw/workspace/travel"
       ],
       "approved_write_prefixes": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/watchlist.json",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings",
-        "/home/tori/.openclaw/workspace/runtime/local/market-thoughts-router"
+        "/home/tori/.openclaw/workspace/travel"
       ],
-      "notes": "Registry cleanup 2026-05-04: replaces the split `market-thoughts-hook` and `market-holdings-assistant` registry records with one accurate owner for the active `plugins/market-thoughts-router` module. Guardrails: Signal-only message handling; no trading/broker execution; no auto-apply; holdings mutate local holdings.json; sold/remove deactivates rather than deleting; watchlist commands only mutate config/watchlist.json; adding a holding removes that ticker from watchlist to prevent duplicate holdings/watchlist brief lines; daily brief and replies are observe-only/not financial advice."
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental temporary trip context only; saved trip pack is authoritative and live lookup is bounded"
     },
     {
-      "id": "msa-extreme-golden-telegram-alerts",
-      "status": "supplemental",
-      "mode": "observe-only",
-      "purpose": "Every 15 minutes, checks Market Signal Assistant Extreme Golden append-only alert outbox and sends Sam a Telegram group message only when a new manual-review-required research-only Extreme Golden alert exists.",
+      "id": "veryfi-worker",
+      "status": "protected",
+      "mode": "protected",
+      "purpose": "Processes Veryfi OCR receipt workflow",
       "owner": "tori",
       "trigger": [
-        "openclaw-cron:c158754e-b061-4c21-a7ec-6997540c6a2a"
+        "systemd:openclaw-veryfi-worker.service"
       ],
       "reads_from": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/alerts_outbox.jsonl"
+        "/home/tori/.openclaw/media/inbound",
+        "/home/tori/.openclaw/delivery-queue"
       ],
       "writes_to": [
-        "/home/tori/.openclaw/workspace/runtime/local/msa-extreme-golden-alerts"
+        "/home/tori/.openclaw/workspace/data",
+        "/home/tori/.openclaw/workspace/logs",
+        "/home/tori/.openclaw/workspace/state",
+        "/home/tori/.openclaw/logs"
       ],
       "services_used": [
-        "telegram"
+        "openclaw-veryfi-worker.service"
       ],
       "path_dependencies": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_extreme_golden_alerts.py"
+        "/home/tori/.openclaw/workspace/scripts/veryfi_worker.mjs",
+        "/home/tori/.openclaw/workspace/hooks/veryfi-dm-enqueue",
+        "/home/tori/.openclaw/workspace/hooks/receipt-ingest",
+        "/home/tori/.openclaw/workspace/hooks/receipt-approve",
+        "/home/tori/.openclaw/workspace/hooks/receipt-total-override"
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Supplemental delivery layer only. Does not run scans, trade, mutate MSA config, or call broker APIs. Delivery is Telegram group MSA Alerts only, using chat id -1003746606971, and only when pending_extreme_golden_alerts.py emits text. Quiet checks send nothing. Extreme Golden candidates remain research-only and manual-review-required.",
-      "approved_write_prefixes": []
-    },
-    {
-      "id": "daily-9am-no-model-report",
-      "status": "supplemental",
-      "mode": "supplemental",
-      "purpose": "One-week no-model replacement trial for the old Daily 9AM priorities + health summary agentTurn cron. Runs existing healthcheck, extracts daily-memory priorities deterministically, and sends Sam a Signal summary without consuming Codex/model usage.",
-      "owner": "tori",
-      "trigger": [
-        "systemd-user-timer:daily-9am-no-model-report.timer"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/logs/healthcheck",
-        "/home/tori/.openclaw/workspace/memory"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/runtime/local/daily-9am-no-model-report"
-      ],
-      "services_used": [
-        "openclaw-message-cli",
-        "signal"
-      ],
-      "path_dependencies": [
-        "/home/tori/.config/systemd/user/daily-9am-no-model-report.service",
-        "/home/tori/.config/systemd/user/daily-9am-no-model-report.timer",
-        "/home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/openclaw.mjs",
-        "/home/tori/.openclaw/workspace/scripts/daily_9am_no_model_report.py",
-        "/home/tori/.openclaw/workspace/scripts/daily_9am_no_model_report.sh",
-        "/home/tori/.openclaw/workspace/scripts/daily_healthcheck.sh"
-      ],
-      "conflicts_with": [],
-      "supersedes": [
-        "openclaw-cron:0773e06e-d8b8-4027-a3d5-363cadd32848"
-      ],
-      "notes": "Supplemental one-week trial beginning 2026-05-10. Replaces only the model-waking delivery wrapper for the daily 9AM Signal summary; it does not mutate healthcheck logic, backup logic, protected receipt/ingredients workers, hooks, queues, or MSA state. Old OpenClaw cron 0773e06e-d8b8-4027-a3d5-363cadd32848 is disabled but preserved for rollback. Review reminder scheduled for 2026-05-17 09:15 ET.",
-      "approved_write_prefixes": [
-        "/home/tori/.openclaw/workspace/runtime/local/daily-9am-no-model-report"
-      ]
-    },
-    {
-      "id": "msa-sentinel-escalation-check",
-      "status": "supplemental",
-      "mode": "observe-only",
-      "purpose": "No-model deterministic Sentinel escalation delivery layer. Runs pending_sentinel_escalations.py every 15 minutes and sends Telegram only when Sentinel emits escalation text, replacing the old main-session wake wrapper while preserving Sentinel collection and review-first gating.",
-      "owner": "tori",
-      "trigger": [
-        "systemd-user-timer:msa-sentinel-escalation-check.timer"
-      ],
-      "reads_from": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config/sentinel_v2_policy.json",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/reports",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/runtime",
-        "/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts"
-      ],
-      "writes_to": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/escalations",
-        "/home/tori/.openclaw/workspace/runtime/local/msa-sentinel-escalation-check"
-      ],
-      "services_used": [],
-      "path_dependencies": [
-        "/home/tori/.config/systemd/user/msa-sentinel-escalation-check.service",
-        "/home/tori/.config/systemd/user/msa-sentinel-escalation-check.timer",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_sentinel_escalations.py",
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/v2_review.py",
-        "/home/tori/.openclaw/workspace/scripts/msa_sentinel_escalation_check.sh"
-      ],
-      "conflicts_with": [],
-      "supersedes": [
-        "openclaw-cron:b490dc74-4c5f-40ab-87c7-1d9e29b64304"
-      ],
-      "notes": "Supplemental delivery/check wrapper only. It does not run Sentinel collection, trade, call brokers, mutate MSA configs/watchlists/holdings, auto-apply proposals, or alter market-signal-sentinel.timer. Old OpenClaw main-session cron b490dc74-4c5f-40ab-87c7-1d9e29b64304 is disabled but preserved for rollback. Quiet checks consume zero model usage and send nothing. Delivery invokes OpenClaw message CLI as an external client only; this automation does not own, configure, or reserve the shared Telegram provider/service or OpenClaw CLI binary.",
-      "approved_write_prefixes": [
-        "/home/tori/.openclaw/workspace/projects/market-signal-assistant/sentinel/escalations",
-        "/home/tori/.openclaw/workspace/runtime/local/msa-sentinel-escalation-check"
-      ]
+      "notes": "Protected existing receipt automation. Registry cleanup 2026-05-04: removed broad workspace-root path dependency to reduce false-positive overlaps; concrete scripts/hooks remain listed."
     }
   ],
   "approved_write_prefixes": [

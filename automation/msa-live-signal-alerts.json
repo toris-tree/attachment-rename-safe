@@ -1,6 +1,6 @@
 {
   "id": "msa-live-signal-alerts",
-  "status": "supplemental",
+  "status": "retired",
   "mode": "observe-only",
   "purpose": "Every 15 minutes, checks Market Signal Assistant latest snapshots for first-hit ACTIONABLE_GOLDEN/CONFIRMED episodes and strong holding/manual-review alerts, then sends Sam a Telegram alert only when a new episode clears delivery rules.",
   "owner": "tori",
@@ -21,6 +21,8 @@
     "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_signal_alerts.py"
   ],
   "conflicts_with": [],
-  "supersedes": [],
-  "notes": "Supplemental delivery layer only. Does not run scans, trade, mutate MSA config, or call broker APIs. Normal decision alerts go to Telegram MSA notification chat and only when pending_signal_alerts.py emits text; Signal is reserved for urgent/blocking escalation. Quiet checks send nothing. Scans remain owned by protected market-signal-assistant and its existing market-signal-sentinel.timer."
+  "supersedes": [
+    "msa-market-alert-delivery"
+  ],
+  "notes": "Retired after Phase 1 deterministic MSA refactor on 2026-05-17. The overlapping model-wrapped cron delivery path was disabled after cutover to the systemd-based no-model scan+delivery stack. Preserve only for rollback reference."
 }

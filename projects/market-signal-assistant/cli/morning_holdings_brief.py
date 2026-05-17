@@ -12,7 +12,22 @@ WATCHLIST = ROOT / "config" / "watchlist.json"
 HOLDINGS = ROOT / "holdings" / "holdings.json"
 
 
-def refresh_before_brief() -> None:
+def freshness_header(rows: list[dict]) -> str:
+    observed = sorted(str(r.get("observed_at") or "") for r in rows if isinstance(r, dict) and r.get("observed_at"))
+    latest = observed[-1] if observed else "unknown"
+    stale = "fresh" if observed else "stale-blocked"
+    return "\n".join([
+        "Freshness contract:",
+        f"- Observed/scanned timestamp: {latest}",
+        f"- Price freshness status: {'fresh' if observed else 'missing'}",
+        "- News freshness status: context-dependent",
+        "- SEC freshness status: context-dependent",
+        f"- Verdict: {stale}",
+        "",
+    ])
+
+
+def refresh_before_brief() -> list[dict]:
     policy = load_json(ROOT / "config" / "alert_policy.json", {})
     if not bool(policy.get("refresh_before_morning_brief", True)):
         return
@@ -25,9 +40,10 @@ def refresh_before_brief() -> None:
     if p.returncode != 0:
         raise SystemExit("Morning brief blocked: fresh market scan failed; refusing to send stale data.\n" + (p.stderr or p.stdout))
     try:
-        json.loads(p.stdout or "[]")
+        rows = json.loads(p.stdout or "[]")
     except json.JSONDecodeError as exc:
         raise SystemExit(f"Morning brief blocked: fresh market scan returned invalid JSON; refusing to send stale data. {exc}")
+    return rows if isinstance(rows, list) else []
 
 
 def run_monitor() -> str:
@@ -140,6 +156,7 @@ def main() -> int:
     # New morning contract: useful discovery first. The old holdings/watchlist
     # dump was too noisy; Sam only wants strong opening candidates and strong
     # holding exit signals.
+    rows = refresh_before_brief()
     p = subprocess.run(
         ["python3", "scripts/candidate_radar.py", "morning"],
         cwd=ROOT,
@@ -149,7 +166,7 @@ def main() -> int:
     )
     if p.returncode != 0:
         raise SystemExit(p.stderr or p.stdout or "Morning candidate radar failed")
-    print((p.stdout or "").strip())
+    print((freshness_header(rows) + (p.stdout or "").strip()).strip())
     return 0
 
 

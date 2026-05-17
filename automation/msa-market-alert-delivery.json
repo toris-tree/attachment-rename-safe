@@ -1,0 +1,33 @@
+{
+  "id": "msa-market-alert-delivery",
+  "status": "supplemental",
+  "mode": "observe-only",
+  "purpose": "Deterministic no-model market-hours delivery layer that reads standard and Extreme Golden pending outboxes, applies priority/cooldown/dedupe, and sends only eligible Telegram alerts without waking a coding agent on empty runs.",
+  "owner": "tori",
+  "trigger": [
+    "systemd-user-timer:msa-market-alert-delivery.timer"
+  ],
+  "reads_from": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/alerts_outbox.jsonl"
+  ],
+  "writes_to": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/delivery"
+  ],
+  "services_used": [],
+  "path_dependencies": [
+    "/home/tori/.config/systemd/user/msa-market-alert-delivery.service",
+    "/home/tori/.config/systemd/user/msa-market-alert-delivery.timer",
+    "/home/tori/.openclaw/workspace/scripts/msa_market_alert_delivery.sh",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/deliver_pending_market_alerts.py"
+  ],
+  "conflicts_with": [],
+  "supersedes": [
+    "msa-live-signal-alerts",
+    "msa-extreme-golden-telegram-alerts"
+  ],
+  "notes": "Supplemental deterministic delivery only. It does not trade, mutate scoring thresholds, or run model/agent calls for empty cycles. It is the sole live market-alert delivery path after cutover.",
+  "approved_write_prefixes": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/delivery"
+  ]
+}

@@ -10,6 +10,7 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_STATE = Path('/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts/state.json')
+DET_RUNTIME_DIR = Path('/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts')
 REPORTS_DIR = ROOT / 'reports'
 HIGH_VALUE_STATES = ('ACTIONABLE_GOLDEN', 'CONFIRMED')
 
@@ -21,6 +22,50 @@ from scripts.pending_signal_alerts import load_json, parse_iso  # noqa: E402
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace('+00:00', 'Z')
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    for line in path.read_text(encoding='utf-8').splitlines():
+        if not line.strip():
+            continue
+        try:
+            obj = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(obj, dict):
+            rows.append(obj)
+    return rows
+
+
+def runtime_metrics() -> dict[str, Any]:
+    scan_state = load_json(DET_RUNTIME_DIR / 'scanner_state.json', {})
+    delivery_state = load_json(DET_RUNTIME_DIR / 'delivery_state.json', {})
+    standard_outbox = read_jsonl(DET_RUNTIME_DIR / 'standard_alerts_outbox.jsonl')
+    extreme_outbox = read_jsonl(ROOT / 'data' / 'extreme-golden' / 'alerts_outbox.jsonl')
+    delivered = delivery_state.get('delivered_by_key', {}) if isinstance(delivery_state.get('delivered_by_key'), dict) else {}
+
+    delays = []
+    for row in standard_outbox:
+        observed = parse_iso(row.get('observed_at'))
+        sent = parse_iso((delivered.get(row.get('event_key', ''), {}) or {}).get('sent_at'))
+        if observed and sent:
+            delays.append((sent - observed).total_seconds())
+
+    return {
+        'token_usage_mode': 'deterministic-no-model-empty-runs',
+        'standard_outbox_events': len(standard_outbox),
+        'extreme_outbox_events': len([r for r in extreme_outbox if r.get('type') == 'instant_notification']),
+        'delivered_events': len(delivered),
+        'stale_data_skips': len(scan_state.get('stale_data_skips', []) if isinstance(scan_state.get('stale_data_skips'), list) else []),
+        'duplicate_or_cooldown_suppressions': max(0, len(standard_outbox) - len(delivered)),
+        'avg_alert_delay_seconds': round(sum(delays) / len(delays), 2) if delays else None,
+        'max_alert_delay_seconds': round(max(delays), 2) if delays else None,
+        'false_positives': 'proposal-review-required',
+        'missed_opportunities': 'proposal-review-required',
+    }
 
 
 def _signal_notice_key(symbol: str, final_state: str) -> str | None:
@@ -141,6 +186,7 @@ def build_report(days: int = 7, episode_gap_minutes: int = 90) -> dict[str, Any]
         'episodes': episodes,
         'alert_suppression_counts': alert_reason_counts,
         'symbols': dict(symbol_rollup),
+        'phase1_runtime_metrics': runtime_metrics(),
     }
 
 
@@ -168,6 +214,11 @@ def format_report(report: dict[str, Any]) -> str:
     lines.extend(['', 'Alert recorder suppression counts:'])
     for row in report.get('alert_suppression_counts', []):
         lines.append(f"- {row['alert_type']} / {row['suppressed_reason']}: {row['count']}")
+    metrics = report.get('phase1_runtime_metrics', {})
+    if metrics:
+        lines.extend(['', 'Phase 1 runtime metrics:'])
+        for key, value in metrics.items():
+            lines.append(f"- {key}: {value}")
     return '\n'.join(lines)
 
 

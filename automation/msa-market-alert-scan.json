@@ -1,0 +1,39 @@
+{
+  "id": "msa-market-alert-scan",
+  "status": "supplemental",
+  "mode": "observe-only",
+  "purpose": "Deterministic no-model market-hours scanner that runs one fresh MSA scan per cycle, saves one atomic snapshot, emits standard alert episodes on state crossings, and updates the Extreme Golden outbox from the same snapshot without sending user messages itself.",
+  "owner": "tori",
+  "trigger": [
+    "systemd-user-timer:msa-market-alert-scan.timer"
+  ],
+  "reads_from": [
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/config",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/holdings/holdings.json",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite"
+  ],
+  "writes_to": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/scan",
+    "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/standard_alerts_outbox.jsonl",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/alerts_outbox.jsonl",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/candidates.jsonl",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden/events.jsonl"
+  ],
+  "services_used": [],
+  "path_dependencies": [
+    "/home/tori/.config/systemd/user/msa-market-alert-scan.service",
+    "/home/tori/.config/systemd/user/msa-market-alert-scan.timer",
+    "/home/tori/.openclaw/workspace/scripts/msa_market_alert_scan.sh",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/build_signal_alert_outbox.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/extreme_golden_list.py",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/live/cli.py"
+  ],
+  "conflicts_with": [],
+  "supersedes": [],
+  "notes": "Supplemental deterministic scanner only. It does not trade, mutate scoring thresholds, or send user messages. It shares one fresh scan snapshot across standard alert episode building and Extreme Golden candidate/outbox updates.",
+  "approved_write_prefixes": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/scan",
+    "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/standard_alerts_outbox.jsonl",
+    "/home/tori/.openclaw/workspace/projects/market-signal-assistant/data/extreme-golden"
+  ]
+}
