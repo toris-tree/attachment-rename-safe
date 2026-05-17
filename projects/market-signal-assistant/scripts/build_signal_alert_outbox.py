@@ -31,6 +31,7 @@ from pending_signal_alerts import (  # noqa: E402
     sell_review,
     write_json,
 )
+from state_layer_utils import read_jsonl as read_jsonl_rows, with_common_fields  # noqa: E402
 
 
 def read_snapshot(path: Path) -> list[dict[str, Any]]:
@@ -48,6 +49,20 @@ def append_jsonl(path: Path, rows: list[dict[str, Any]]) -> None:
             f.write(json.dumps(row, sort_keys=True) + '\n')
 
 
+def latest_candidate_rows(path: Path) -> dict[str, dict[str, Any]]:
+    latest: dict[str, dict[str, Any]] = {}
+    for row in read_jsonl_rows(path):
+        ticker = str(row.get('ticker') or '').upper()
+        if not ticker:
+            continue
+        prev = latest.get(ticker)
+        ts = str(row.get('updated_at') or row.get('created_at') or '')
+        prev_ts = str(prev.get('updated_at') or prev.get('created_at') or '') if prev else ''
+        if prev is None or ts >= prev_ts:
+            latest[ticker] = row
+    return latest
+
+
 def log_line(path: Path, text: str) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open('a', encoding='utf-8') as f:
@@ -56,6 +71,14 @@ def log_line(path: Path, text: str) -> None:
 
 def hash_id(payload: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(payload, sort_keys=True).encode('utf-8')).hexdigest()[:16]
+
+
+def latest_close(row: dict[str, Any]) -> float | None:
+    sv = row.get('state_vector', {}) or {}
+    contexts = sv.get('contexts', {}) if isinstance(sv.get('contexts'), dict) else {}
+    price = contexts.get('price', {}) if isinstance(contexts.get('price'), dict) else {}
+    value = price.get('latest_close')
+    return float(value) if isinstance(value, (int, float)) else None
 
 
 def price_freshness(row: dict[str, Any], max_age_minutes: int) -> tuple[str, str]:
@@ -137,7 +160,7 @@ def format_holding_message(symbol: str, review: dict[str, Any], freshness: dict[
     return '\n'.join(lines)
 
 
-def build_entries(rows: list[dict[str, Any]], outbox: Path, state_path: Path, log_path: Path, max_age_minutes: int, news_max_age_hours: int, sec_max_age_days: int, delivery_target: str, dry_run: bool = False) -> dict[str, Any]:
+def build_entries(rows: list[dict[str, Any]], outbox: Path, state_path: Path, log_path: Path, max_age_minutes: int, news_max_age_hours: int, sec_max_age_days: int, delivery_target: str, dry_run: bool = False, candidate_state_path: Path | None = None, source_snapshot_id: str | None = None) -> dict[str, Any]:
     state = load_json(state_path, {'open_alerts': {}, 'last_scan_at': None, 'stale_data_skips': []})
     previous = state.get('open_alerts', {}) if isinstance(state.get('open_alerts'), dict) else {}
     current: dict[str, str] = {}
@@ -145,9 +168,10 @@ def build_entries(rows: list[dict[str, Any]], outbox: Path, state_path: Path, lo
     stale_skips: list[dict[str, Any]] = []
     holdings = set(load_active_holdings())
     watchlist = set(load_watchlist())
+    lifecycle = latest_candidate_rows(candidate_state_path) if candidate_state_path and candidate_state_path.exists() else {}
     rows_by_symbol = {str(r.get('symbol') or '').upper(): r for r in rows if str(r.get('symbol') or '').strip()}
 
-    def enqueue(family: str, symbol: str, signature_obj: dict[str, Any], priority: int, message: str, freshness: dict[str, str], cooldown_minutes: int = 240) -> None:
+    def enqueue(family: str, symbol: str, signature_obj: dict[str, Any], priority: int, message: str, freshness: dict[str, str], cooldown_minutes: int = 240, extra: dict[str, Any] | None = None) -> None:
         key = f'{family}:{symbol}'
         signature = json.dumps(signature_obj, sort_keys=True)
         current[key] = signature
@@ -165,8 +189,9 @@ def build_entries(rows: list[dict[str, Any]], outbox: Path, state_path: Path, lo
             'cooldown_minutes': cooldown_minutes,
             'created_at': now_iso(),
             **freshness,
+            **(extra or {}),
         }
-        queue.append(event)
+        queue.append(with_common_fields(event, 'market_alert_outbox_entry', source_snapshot_id=source_snapshot_id, created_at=event['created_at']))
 
     for symbol in sorted(set(rows_by_symbol) & holdings):
         row = rows_by_symbol[symbol]
@@ -174,22 +199,27 @@ def build_entries(rows: list[dict[str, Any]], outbox: Path, state_path: Path, lo
         event = material_event_review(row)
         if event:
             signature_obj = {'signal_state': event.get('signal_state'), 'reasons': event.get('reasons'), 'direction': event.get('direction_label')}
-            enqueue('material-invalidation', symbol, signature_obj, 2, format_holding_message(symbol, event, freshness, 'Material event / invalidation alert'), freshness)
+            enqueue('material-invalidation', symbol, signature_obj, 2, format_holding_message(symbol, event, freshness, 'Material event / invalidation alert'), freshness, extra={'reference_price': latest_close(row)})
         review = sell_review(row)
         if review.get('status') == 'EXIT_BIAS':
             signature_obj = {'status': review.get('status'), 'reasons': review.get('reasons'), 'signal_state': review.get('signal_state')}
-            enqueue('exit-reduce-avoid', symbol, signature_obj, 1, format_holding_message(symbol, review, freshness, 'Exit / reduce / avoid alert'), freshness)
+            enqueue('exit-reduce-avoid', symbol, signature_obj, 1, format_holding_message(symbol, review, freshness, 'Exit / reduce / avoid alert'), freshness, extra={'reference_price': latest_close(row)})
         signal_state = canonical_signal_state(row)
         if freshness['freshness_verdict'] == 'stale-blocked' and signal_state in BUY_ALERT_STATES:
             stale_skips.append({'symbol': symbol, 'reason': 'stale blocked otherwise actionable holding snapshot', **freshness})
             signature_obj = {'kind': 'stale-blocked', 'signal_state': signal_state, 'final_state': row.get('final_state')}
-            enqueue('stale-blocked', symbol, signature_obj, 2, format_holding_message(symbol, {'status': 'STALE_BLOCKED', 'signal_state': signal_state, 'regime': row.get('regime_state'), 'reasons': ['Fresh data unavailable for an otherwise actionable signal']}, freshness, 'Freshness blocked actionable alert'), freshness, cooldown_minutes=60)
+            enqueue('stale-blocked', symbol, signature_obj, 2, format_holding_message(symbol, {'status': 'STALE_BLOCKED', 'signal_state': signal_state, 'regime': row.get('regime_state'), 'reasons': ['Fresh data unavailable for an otherwise actionable signal']}, freshness, 'Freshness blocked actionable alert'), freshness, cooldown_minutes=60, extra={'reference_price': latest_close(row)})
 
     for symbol in sorted(set(rows_by_symbol) - holdings):
         row = rows_by_symbol[symbol]
         signal_state = canonical_signal_state(row)
         if signal_state not in BUY_ALERT_STATES:
             continue
+        lifecycle_row = lifecycle.get(symbol)
+        if lifecycle_row:
+            lifecycle_state = str(lifecycle_row.get('state') or '')
+            if lifecycle_state not in {'golden_entry', 'extreme_golden'} or not bool(lifecycle_row.get('alert_eligible')):
+                continue
         freshness = freshness_block(row, max_age_minutes, news_max_age_hours, sec_max_age_days)
         if freshness['freshness_verdict'] == 'stale-blocked':
             stale_skips.append({'symbol': symbol, 'reason': 'stale blocked otherwise actionable entry signal', **freshness})
@@ -203,7 +233,12 @@ def build_entries(rows: list[dict[str, Any]], outbox: Path, state_path: Path, lo
             f"Verdict: {freshness['freshness_verdict']}",
         ])
         signature_obj = {'signal_state': signal_state, 'final_state': row.get('final_state')}
-        enqueue('golden-entry', symbol, signature_obj, 4, message, freshness)
+        enqueue('golden-entry', symbol, signature_obj, 4, message, freshness, extra={
+            'reference_price': latest_close(row),
+            'candidate_id': lifecycle_row.get('candidate_id') if lifecycle_row else None,
+            'lifecycle_state': lifecycle_row.get('state') if lifecycle_row else None,
+            'current_grade': lifecycle_row.get('current_grade') if lifecycle_row else None,
+        })
 
     state['open_alerts'] = current
     state['last_scan_at'] = now_iso()
@@ -228,6 +263,8 @@ def main() -> int:
     ap.add_argument('--news-max-age-hours', type=int, default=24)
     ap.add_argument('--sec-max-age-days', type=int, default=4)
     ap.add_argument('--delivery-target', default='-5180476946')
+    ap.add_argument('--candidate-state')
+    ap.add_argument('--source-snapshot-id')
     ap.add_argument('--dry-run', action='store_true')
     args = ap.parse_args()
 
@@ -241,6 +278,8 @@ def main() -> int:
         sec_max_age_days=args.sec_max_age_days,
         delivery_target=args.delivery_target,
         dry_run=args.dry_run,
+        candidate_state_path=Path(args.candidate_state) if args.candidate_state else None,
+        source_snapshot_id=args.source_snapshot_id,
     )
     print(json.dumps({'ok': True, **{k: v for k, v in result.items() if k != 'queue'}}, indent=2))
     return 0

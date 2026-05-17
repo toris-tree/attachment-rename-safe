@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RUNTIME_STATE = Path('/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts/state.json')
 DET_RUNTIME_DIR = Path('/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts')
 REPORTS_DIR = ROOT / 'reports'
+PHASE2_STATE_DIR = ROOT / 'state'
 HIGH_VALUE_STATES = ('ACTIONABLE_GOLDEN', 'CONFIRMED')
 
 import sys
@@ -42,9 +43,12 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
 
 def runtime_metrics() -> dict[str, Any]:
     scan_state = load_json(DET_RUNTIME_DIR / 'scanner_state.json', {})
-    delivery_state = load_json(DET_RUNTIME_DIR / 'delivery_state.json', {})
+    delivery_state = load_json(DET_RUNTIME_DIR / 'delivery' / 'delivery_state.json', {})
     standard_outbox = read_jsonl(DET_RUNTIME_DIR / 'standard_alerts_outbox.jsonl')
     extreme_outbox = read_jsonl(ROOT / 'data' / 'extreme-golden' / 'alerts_outbox.jsonl')
+    lifecycle_rows = read_jsonl(PHASE2_STATE_DIR / 'candidate_lifecycle.jsonl')
+    outcome_rows = read_jsonl(PHASE2_STATE_DIR / 'alert_outcomes.jsonl')
+    thesis_qa_rows = read_jsonl(PHASE2_STATE_DIR / 'holdings_thesis_qa.jsonl')
     delivered = delivery_state.get('delivered_by_key', {}) if isinstance(delivery_state.get('delivered_by_key'), dict) else {}
 
     delays = []
@@ -59,6 +63,9 @@ def runtime_metrics() -> dict[str, Any]:
         'standard_outbox_events': len(standard_outbox),
         'extreme_outbox_events': len([r for r in extreme_outbox if r.get('type') == 'instant_notification']),
         'delivered_events': len(delivered),
+        'candidate_lifecycle_events': len(lifecycle_rows),
+        'alert_outcome_rows': len(outcome_rows),
+        'holdings_missing_thesis_qc_rows': len(thesis_qa_rows),
         'stale_data_skips': len(scan_state.get('stale_data_skips', []) if isinstance(scan_state.get('stale_data_skips'), list) else []),
         'duplicate_or_cooldown_suppressions': max(0, len(standard_outbox) - len(delivered)),
         'avg_alert_delay_seconds': round(sum(delays) / len(delays), 2) if delays else None,

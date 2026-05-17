@@ -68,6 +68,10 @@ def standard_entries(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             'cooldown_minutes': int(row.get('cooldown_minutes') or 240),
             'created_at': str(row.get('created_at') or ''),
             'observed_at': str(row.get('observed_at') or ''),
+            'source_snapshot_id': row.get('source_snapshot_id'),
+            'reference_price': row.get('reference_price'),
+            'candidate_id': row.get('candidate_id'),
+            'holding_id': row.get('holding_id'),
             'source': 'standard',
         })
     return out
@@ -93,6 +97,10 @@ def extreme_entries(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             'cooldown_minutes': int(row.get('dedupe_minutes') or 24 * 60),
             'created_at': str(row.get('ts') or ''),
             'observed_at': str(row.get('ts') or ''),
+            'source_snapshot_id': row.get('source_snapshot_id'),
+            'reference_price': row.get('reference_price'),
+            'candidate_id': row.get('candidate_id'),
+            'holding_id': row.get('holding_id'),
             'source': 'extreme',
         })
     return out
@@ -160,6 +168,10 @@ def deliver(standard_outbox: Path, extreme_outbox: Path, state_path: Path, log_p
             'priority': entry['priority'],
             'source': entry['source'],
             'id': entry['id'],
+            'source_snapshot_id': entry.get('source_snapshot_id'),
+            'reference_price': entry.get('reference_price'),
+            'candidate_id': entry.get('candidate_id'),
+            'holding_id': entry.get('holding_id'),
         }
         log_line(log_path, f"sent id={entry['id']} priority={entry['priority']} ({PRIORITY_LABELS.get(entry['priority'], 'unknown')}) source={entry['source']} dry_run={str(dry_run).lower()}")
 

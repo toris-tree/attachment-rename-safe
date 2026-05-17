@@ -8,6 +8,7 @@ DELIVERY_LOCK="$DELIVERY_DIR/delivery.lock"
 SCAN_LOCK="$STATE_DIR/scan.lock"
 LOG="$DELIVERY_DIR/delivery.log"
 OPENCLAW_BIN="${OPENCLAW_BIN:-/home/tori/.nvm/versions/node/v22.22.0/bin/openclaw}"
+PHASE2_STATE_DIR="$ROOT/state"
 DRY_RUN="${1:-}"
 
 mkdir -p "$STATE_DIR" "$DELIVERY_DIR"
@@ -37,5 +38,10 @@ mkdir -p "$STATE_DIR" "$DELIVERY_DIR"
     ARGS+=(--dry-run)
   fi
   python3 scripts/deliver_pending_market_alerts.py "${ARGS[@]}"
+  python3 scripts/alert_outcomes.py seed-from-delivered-alerts \
+    --state-path "$PHASE2_STATE_DIR/alert_outcomes.jsonl" \
+    --delivery-state "$DELIVERY_DIR/delivery_state.json"
+  python3 scripts/alert_outcomes.py update-due \
+    --state-path "$PHASE2_STATE_DIR/alert_outcomes.jsonl"
   printf '%s ok: delivery cycle complete dry_run=%s\n' "$(date -Is)" "${DRY_RUN#--}" >> "$LOG"
 } 9>"$DELIVERY_LOCK"

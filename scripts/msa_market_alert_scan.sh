@@ -11,6 +11,7 @@ META="$STATE_DIR/latest_scan.meta.json"
 TMP_SNAPSHOT="$STATE_DIR/latest_scan.json.tmp"
 OUTBOX="$STATE_DIR/standard_alerts_outbox.jsonl"
 SCANNER_STATE="$SCAN_DIR/scanner_state.json"
+PHASE2_STATE_DIR="$ROOT/state"
 DRY_RUN="${1:-}"
 
 mkdir -p "$STATE_DIR" "$SCAN_DIR"
@@ -46,11 +47,43 @@ meta.write_text(json.dumps(obj, indent=2) + '\n', encoding='utf-8')
 PY
   mv "$TMP_SNAPSHOT" "$SNAPSHOT"
 
+  SNAPSHOT_ID="$(python3 - <<'PY' "$META"
+from pathlib import Path
+import json, sys
+meta = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+saved_at = str(meta.get('saved_at') or 'unknown').replace(':','-')
+print(f"snapshot:{saved_at}")
+PY
+)"
+  SNAPSHOT_AS_OF="$(python3 - <<'PY' "$META"
+from pathlib import Path
+import json, sys
+meta = json.loads(Path(sys.argv[1]).read_text(encoding='utf-8'))
+print(meta.get('saved_at') or '')
+PY
+)"
+
+  python3 scripts/candidate_lifecycle.py update-from-snapshot "$SNAPSHOT" \
+    --state-path "$PHASE2_STATE_DIR/candidate_lifecycle.jsonl" \
+    --max-age-minutes 20 \
+    --as-of "$SNAPSHOT_AS_OF"
+
+  python3 scripts/candidate_lifecycle.py emit-alert-episodes \
+    --state-path "$PHASE2_STATE_DIR/candidate_lifecycle.jsonl" \
+    --out-path "$PHASE2_STATE_DIR/candidate_alert_episodes.jsonl"
+
+  python3 scripts/holdings_thesis_qa.py audit-missing \
+    --thesis-path "$PHASE2_STATE_DIR/holdings_thesis.jsonl" \
+    --qa-path "$PHASE2_STATE_DIR/holdings_thesis_qa.jsonl" \
+    --source-snapshot-id "$SNAPSHOT_ID"
+
   BUILD_ARGS=(
     --snapshot "$SNAPSHOT"
     --outbox "$OUTBOX"
     --state "$SCANNER_STATE"
     --log "$LOG"
+    --candidate-state "$PHASE2_STATE_DIR/candidate_lifecycle.jsonl"
+    --source-snapshot-id "$SNAPSHOT_ID"
   )
   if [[ "$DRY_RUN" == "--dry-run" ]]; then
     BUILD_ARGS+=(--dry-run)

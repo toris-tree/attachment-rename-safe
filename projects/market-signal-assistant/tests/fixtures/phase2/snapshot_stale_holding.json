@@ -1,0 +1,26 @@
+[
+  {
+    "symbol": "NVDA",
+    "observed_at": "2026-05-16T12:00:00Z",
+    "final_state": "ACTIONABLE_GOLDEN",
+    "regime_state": "RISK_ON",
+    "narrative_summary": "NVDA stale holding setup",
+    "state_vector": {
+      "signal_state": "ACTIONABLE",
+      "final_state": "ACTIONABLE_GOLDEN",
+      "regime_state": "RISK_ON",
+      "execution_state": "ACCEPTABLE",
+      "signal_confidence": 0.95,
+      "confidence": 0.95,
+      "blockers": [],
+      "contexts": {
+        "price": {
+          "latest_close": 900.0,
+          "ma20": 870.0,
+          "volume_zscore": 1.1,
+          "relative_strength_20d_vs_qqq": 15.0
+        }
+      }
+    }
+  }
+]

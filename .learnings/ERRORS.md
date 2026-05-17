@@ -1453,3 +1453,34 @@ Patched `openclaw-router-worker.service` to the correct heartbeat runner path an
 ### Metadata
 - Source: user_feedback
 - Related files: hooks/dm-image-router-enqueue/index.js, scripts/router_worker.py, /home/tori/.config/systemd/user/openclaw-router-worker.service
+
+## [ERR-20260517-001] exec-process-poll
+
+**Logged**: 2026-05-17T21:21:00Z
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+### Summary
+Long-running `exec` of chained MSA dry-run shell scripts completed the underlying work but the OpenClaw process handle later reported `SIGKILL` with no buffered stdout.
+
+### Error
+```
+Command still running (session amber-sage, pid 2703848).
+...
+Process exited with signal SIGKILL.
+```
+
+### Context
+- Operation attempted: `/home/tori/.openclaw/workspace/scripts/msa_market_alert_scan.sh --dry-run && /home/tori/.openclaw/workspace/scripts/msa_market_alert_delivery.sh --dry-run`
+- Follow-up log inspection showed both scan and delivery wrote successful dry-run completion lines.
+- Likely tool/session-wrapper issue rather than MSA script failure.
+
+### Suggested Fix
+When validating long-running shell wrappers, confirm outcome from target logs in addition to `process poll`; if needed, split scan and delivery into separate `exec` calls.
+
+### Metadata
+- Reproducible: unknown
+- Related Files: scripts/msa_market_alert_scan.sh, scripts/msa_market_alert_delivery.sh
+
+---

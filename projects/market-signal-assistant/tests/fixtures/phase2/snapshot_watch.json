@@ -1,0 +1,26 @@
+[
+  {
+    "symbol": "PLTR",
+    "observed_at": "2026-05-17T13:30:00Z",
+    "final_state": "WATCH",
+    "regime_state": "RISK_ON",
+    "narrative_summary": "PLTR watch setup",
+    "state_vector": {
+      "signal_state": "WATCHLIST",
+      "final_state": "WATCH",
+      "regime_state": "RISK_ON",
+      "execution_state": "ACCEPTABLE",
+      "signal_confidence": 0.61,
+      "confidence": 0.61,
+      "blockers": [],
+      "contexts": {
+        "price": {
+          "latest_close": 120.0,
+          "ma20": 118.0,
+          "volume_zscore": 1.2,
+          "relative_strength_20d_vs_qqq": 5.0
+        }
+      }
+    }
+  }
+]

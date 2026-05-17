@@ -1,0 +1,26 @@
+[
+  {
+    "symbol": "PLTR",
+    "observed_at": "2026-05-17T15:45:00Z",
+    "final_state": "ACTIONABLE_GOLDEN",
+    "regime_state": "RISK_ON",
+    "narrative_summary": "PLTR actionable golden setup",
+    "state_vector": {
+      "signal_state": "ACTIONABLE",
+      "final_state": "ACTIONABLE_GOLDEN",
+      "regime_state": "RISK_ON",
+      "execution_state": "ACCEPTABLE",
+      "signal_confidence": 0.91,
+      "confidence": 0.91,
+      "blockers": [],
+      "contexts": {
+        "price": {
+          "latest_close": 123.45,
+          "ma20": 119.0,
+          "volume_zscore": 2.8,
+          "relative_strength_20d_vs_qqq": 12.0
+        }
+      }
+    }
+  }
+]
