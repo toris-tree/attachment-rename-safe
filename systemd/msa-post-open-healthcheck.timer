@@ -1,0 +1,12 @@
+[Unit]
+Description=Run deterministic MSA post-open health verification weekdays at 9:45 AM ET
+
+[Timer]
+OnCalendar=Mon..Fri *-*-* 09:45:00
+Timezone=America/New_York
+Persistent=true
+AccuracySec=30s
+Unit=msa-post-open-healthcheck.service
+
+[Install]
+WantedBy=timers.target

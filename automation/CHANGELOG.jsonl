@@ -71,3 +71,4 @@
 {"action": "retire", "id": "msa-live-signal-alerts", "note": "Retired overlapping model-wrapped live alert cron path after deterministic cutover.", "ts": "2026-05-17T20:35:58Z"}
 {"action": "retire", "id": "msa-extreme-golden-telegram-alerts", "note": "Retired overlapping model-wrapped extreme golden cron path after deterministic cutover.", "ts": "2026-05-17T20:35:59Z"}
 {"action": "retire", "id": "daily-9am-no-model-report", "note": "Disabled and retired separate 9AM MSA report path for MSA scope.", "ts": "2026-05-17T20:36:00Z"}
+{"ts": "2026-05-17T21:52:59.791274+00:00", "action": "register", "candidate_id": "msa-post-open-healthcheck", "status": "supplemental", "forced": false}

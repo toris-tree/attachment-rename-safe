@@ -1,0 +1,35 @@
+{
+  "id": "msa-post-open-healthcheck",
+  "status": "supplemental",
+  "mode": "observe-only",
+  "purpose": "Deterministic weekday 9:45 AM ET health verification for the MSA post-open no-model scan/delivery path. Logs every run and sends Sam a concise Signal message only on WARN/FAIL.",
+  "owner": "tori",
+  "trigger": [
+    "systemd-user-timer:msa-post-open-healthcheck.timer"
+  ],
+  "reads_from": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts",
+    "/home/tori/.openclaw/workspace/automation"
+  ],
+  "writes_to": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-post-open-healthcheck"
+  ],
+  "services_used": [
+    "signal",
+    "openclaw-message-cli"
+  ],
+  "path_dependencies": [
+    "/home/tori/.openclaw/workspace/scripts/msa_post_open_healthcheck.py",
+    "/home/tori/.openclaw/workspace/systemd/msa-post-open-healthcheck.service",
+    "/home/tori/.openclaw/workspace/systemd/msa-post-open-healthcheck.timer",
+    "/home/tori/.config/systemd/user/msa-post-open-healthcheck.service",
+    "/home/tori/.config/systemd/user/msa-post-open-healthcheck.timer",
+    "/home/tori/.nvm/versions/node/v22.22.0/bin/openclaw"
+  ],
+  "conflicts_with": [],
+  "supersedes": [],
+  "notes": "Supplemental detect-and-report only. Verifies scan/delivery success after 9:25 AM ET, latest scan freshness, fatal-log absence, legacy cron disablement, and stale-data block visibility. No model calls. No scoring or market-decision mutation.",
+  "approved_write_prefixes": [
+    "/home/tori/.openclaw/workspace/runtime/local/msa-post-open-healthcheck"
+  ]
+}

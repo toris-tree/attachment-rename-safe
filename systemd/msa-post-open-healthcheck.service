@@ -1,0 +1,9 @@
+[Unit]
+Description=Deterministic MSA post-open health verification
+After=network-online.target
+
+[Service]
+Environment=OPENCLAW_BIN=/home/tori/.nvm/versions/node/v22.22.0/bin/openclaw
+Type=oneshot
+WorkingDirectory=/home/tori/.openclaw/workspace
+ExecStart=/usr/bin/env python3 /home/tori/.openclaw/workspace/scripts/msa_post_open_healthcheck.py --send

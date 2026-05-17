@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-05-17T20:44:18.028789+00:00",
+  "updated_at": "2026-05-17T21:52:59.790305+00:00",
   "automations": [
     {
       "id": "bill-email-detector",
@@ -969,6 +969,41 @@
       "conflicts_with": [],
       "supersedes": [],
       "notes": "Protected existing receipt automation. Registry cleanup 2026-05-04: removed broad workspace-root path dependency to reduce false-positive overlaps; concrete scripts/hooks remain listed."
+    },
+    {
+      "id": "msa-post-open-healthcheck",
+      "status": "supplemental",
+      "mode": "observe-only",
+      "purpose": "Deterministic weekday 9:45 AM ET health verification for the MSA post-open no-model scan/delivery path. Logs every run and sends Sam a concise Signal message only on WARN/FAIL.",
+      "owner": "tori",
+      "trigger": [
+        "systemd-user-timer:msa-post-open-healthcheck.timer"
+      ],
+      "reads_from": [
+        "/home/tori/.openclaw/workspace/automation",
+        "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts"
+      ],
+      "writes_to": [
+        "/home/tori/.openclaw/workspace/runtime/local/msa-post-open-healthcheck"
+      ],
+      "services_used": [
+        "openclaw-message-cli",
+        "signal"
+      ],
+      "path_dependencies": [
+        "/home/tori/.config/systemd/user/msa-post-open-healthcheck.service",
+        "/home/tori/.config/systemd/user/msa-post-open-healthcheck.timer",
+        "/home/tori/.nvm/versions/node/v22.22.0/lib/node_modules/openclaw/openclaw.mjs",
+        "/home/tori/.openclaw/workspace/scripts/msa_post_open_healthcheck.py",
+        "/home/tori/.openclaw/workspace/systemd/msa-post-open-healthcheck.service",
+        "/home/tori/.openclaw/workspace/systemd/msa-post-open-healthcheck.timer"
+      ],
+      "conflicts_with": [],
+      "supersedes": [],
+      "notes": "Supplemental detect-and-report only. Verifies scan/delivery success after 9:25 AM ET, latest scan freshness, fatal-log absence, legacy cron disablement, and stale-data block visibility. No model calls. No scoring or market-decision mutation.",
+      "approved_write_prefixes": [
+        "/home/tori/.openclaw/workspace/runtime/local/msa-post-open-healthcheck"
+      ]
     }
   ],
   "approved_write_prefixes": [
