@@ -13,6 +13,7 @@ OUTBOX="$STATE_DIR/standard_alerts_outbox.jsonl"
 SCANNER_STATE="$SCAN_DIR/scanner_state.json"
 PHASE2_STATE_DIR="$ROOT/state"
 DRY_RUN="${1:-}"
+SCAN_TIMEOUT_SECONDS="${MSA_SCAN_TIMEOUT_SECONDS:-480}"
 
 mkdir -p "$STATE_DIR" "$SCAN_DIR"
 
@@ -23,8 +24,8 @@ mkdir -p "$STATE_DIR" "$SCAN_DIR"
   }
 
   cd "$ROOT"
-  if ! python3 live/cli.py scan > "$TMP_SNAPSHOT"; then
-    printf '%s error: live/cli.py scan failed\n' "$(date -Is)" >> "$LOG"
+  if ! timeout "$SCAN_TIMEOUT_SECONDS" python3 live/cli.py scan > "$TMP_SNAPSHOT"; then
+    printf '%s error: live/cli.py scan failed_or_timed_out timeout_seconds=%s\n' "$(date -Is)" "$SCAN_TIMEOUT_SECONDS" >> "$LOG"
     rm -f "$TMP_SNAPSHOT"
     exit 1
   fi

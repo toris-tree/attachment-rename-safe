@@ -10,6 +10,7 @@ LOG="$DELIVERY_DIR/delivery.log"
 OPENCLAW_BIN="${OPENCLAW_BIN:-/home/tori/.nvm/versions/node/v22.22.0/bin/openclaw}"
 PHASE2_STATE_DIR="$ROOT/state"
 DRY_RUN="${1:-}"
+SCAN_LOCK_WAIT_SECONDS="${MSA_DELIVERY_SCAN_LOCK_WAIT_SECONDS:-600}"
 
 mkdir -p "$STATE_DIR" "$DELIVERY_DIR"
 : > "$SCAN_LOCK"
@@ -21,8 +22,8 @@ mkdir -p "$STATE_DIR" "$DELIVERY_DIR"
   }
 
   exec 8>"$SCAN_LOCK"
-  if ! flock -n 8; then
-    printf '%s skip: scanner lock active\n' "$(date -Is)" >> "$LOG"
+  if ! flock -w "$SCAN_LOCK_WAIT_SECONDS" 8; then
+    printf '%s skip: scanner lock active after wait_seconds=%s\n' "$(date -Is)" "$SCAN_LOCK_WAIT_SECONDS" >> "$LOG"
     exit 0
   fi
 

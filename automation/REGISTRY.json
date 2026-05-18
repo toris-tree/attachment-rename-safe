@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "updated_at": "2026-05-17T21:52:59.790305+00:00",
+  "updated_at": "2026-05-18T16:09:20.370612+00:00",
   "automations": [
     {
       "id": "bill-email-detector",
@@ -469,7 +469,7 @@
         "msa-live-signal-alerts",
         "msa-extreme-golden-telegram-alerts"
       ],
-      "notes": "Supplemental deterministic delivery only. It does not trade, mutate scoring thresholds, or run model/agent calls for empty cycles. It is the sole live market-alert delivery path after cutover.",
+      "notes": "Supplemental deterministic delivery only. It does not trade, mutate scoring thresholds, or run model/agent calls for empty cycles. It is the sole live market-alert delivery path after cutover. 2026-05-18 hardening: delivery now waits up to 600s for the scanner lock instead of skipping, and timer cadence shifted to 09:38/09:53 then :08/:23/:38/:53 ET so it runs after scans.",
       "approved_write_prefixes": [
         "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/delivery"
       ]
@@ -506,7 +506,7 @@
       ],
       "conflicts_with": [],
       "supersedes": [],
-      "notes": "Supplemental deterministic scanner only. It does not trade, mutate scoring thresholds, or send user messages. It shares one fresh scan snapshot across standard alert episode building and Extreme Golden candidate/outbox updates.",
+      "notes": "Supplemental deterministic scanner only. It does not trade, mutate scoring thresholds, or send user messages. It shares one fresh scan snapshot across standard alert episode building and Extreme Golden candidate/outbox updates. 2026-05-18 hardening: live scan command is bounded by an 8-minute timeout to prevent holding the scan lock indefinitely.",
       "approved_write_prefixes": [
         "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/scan",
         "/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/standard_alerts_outbox.jsonl",

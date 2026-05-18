@@ -72,3 +72,5 @@
 {"action": "retire", "id": "msa-extreme-golden-telegram-alerts", "note": "Retired overlapping model-wrapped extreme golden cron path after deterministic cutover.", "ts": "2026-05-17T20:35:59Z"}
 {"action": "retire", "id": "daily-9am-no-model-report", "note": "Disabled and retired separate 9AM MSA report path for MSA scope.", "ts": "2026-05-17T20:36:00Z"}
 {"ts": "2026-05-17T21:52:59.791274+00:00", "action": "register", "candidate_id": "msa-post-open-healthcheck", "status": "supplemental", "forced": false}
+{"action": "harden", "id": "msa-market-alert-delivery", "note": "Changed delivery from nonblocking scanner-lock skip to wait up to 600s; shifted delivery timer to 09:38/09:53 and :08/:23/:38/:53 ET after scan cycles.", "ts": "2026-05-18T16:09:20.373581+00:00"}
+{"action": "harden", "id": "msa-market-alert-scan", "note": "Added 480s timeout around live scan command so a stuck provider call cannot hold scan.lock indefinitely.", "ts": "2026-05-18T16:09:20.373601+00:00"}

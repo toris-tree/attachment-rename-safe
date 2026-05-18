@@ -548,3 +548,47 @@ When a provider auth or integration can expire, persist machine-readable status 
 - Last-Seen: 2026-05-11
 
 ---
+## [LRN-20260518-001] correction
+
+**Logged**: 2026-05-18T10:28:30-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+### Summary
+When a user references a report by time window, verify the exact service name before investigating; "post-open 9:45" and "PM market briefing" are distinct flows.
+
+### Details
+I initially checked the PM market briefing path when Sam meant the 9:45 AM post-open healthcheck. The correct target was `msa-post-open-healthcheck.service`, not `market-briefing@pm.service`.
+
+### Suggested Action
+For report-failure requests, confirm the exact timer/service from the user’s wording and nearby schedule before diagnosing cause.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/scripts/msa_post_open_healthcheck.py
+- Tags: correction, service-identification, msa
+
+---
+## [LRN-20260518-002] correction
+
+**Logged**: 2026-05-18T12:09:30-04:00
+**Priority**: high
+**Status**: pending
+**Area**: infra
+
+### Summary
+When I identify an automation race that can recur, I should fix it immediately if the user has asked for operational recovery, not just report it as a future cleanup item.
+
+### Details
+MSA delivery repeatedly skipped because it collided with the scan lock. I summarized it as “next cleanup” even though it was an obvious production automation defect. Sam correctly called out that it should have been fixed as common sense.
+
+### Suggested Action
+For live automation incidents, after confirming the root cause, apply a small safe hardening change in the same turn when the user has authorized recovery: adjust schedules, add timeouts, or convert skip-on-lock to bounded wait as appropriate.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/scripts/msa_market_alert_delivery.sh, /home/tori/.openclaw/workspace/scripts/msa_market_alert_scan.sh
+- Tags: correction, automation, incident-response, msa
+
+---
