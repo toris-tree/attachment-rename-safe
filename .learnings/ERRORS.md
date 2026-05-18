@@ -1484,3 +1484,36 @@ When validating long-running shell wrappers, confirm outcome from target logs in
 - Related Files: scripts/msa_market_alert_scan.sh, scripts/msa_market_alert_delivery.sh
 
 ---
+## [ERR-20260518-001] git-add-deleted-untracked-bootstrap
+
+**Logged**: 2026-05-18T10:05:00-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: infra
+
+### Summary
+Tried to stage a deleted BOOTSTRAP.md file that was not tracked by git, causing git add to fail.
+
+### Error
+```text
+fatal: pathspec 'BOOTSTRAP.md' did not match any files
+```
+
+### Context
+- Command attempted: `git add -- out/etrade-reauth.html out/etrade-reauth-20260518-1004.html memory/daily/2026-05-18.md BOOTSTRAP.md`
+- The file had already been removed locally.
+- `BOOTSTRAP.md` was not tracked in git, so it should not be staged as a deletion.
+
+### Suggested Fix
+Check `git ls-files -- <path>` before staging a deletion when file tracking is uncertain, or omit the file from `git add` if it is untracked.
+
+### Metadata
+- Reproducible: yes
+- Related Files: BOOTSTRAP.md
+
+### Resolution
+- **Resolved**: 2026-05-18T10:05:30-04:00
+- **Commit/PR**: pending
+- **Notes**: Verified tracking state before retrying the commit.
+
+---
