@@ -13,6 +13,7 @@ from common import CONFIG_DIR, ENGINE_DB, MARKET_DB, EVALUATOR_DB, META_DB, conn
 from discovery.universe_manager import explain_symbol, build_universe
 from live.market_signal import scan_symbol, scan_watchlist
 from live.brief_formatter import format_ticker_brief
+from live.morning_brief import build_morning_brief, format_brief_text, scan_rows as scan_morning_rows
 from live.providers.base import ProviderConfig, utc_now_iso
 from live.regime_governor import classify_regime
 from scripts.validate_matrix import validate_matrix
@@ -126,6 +127,16 @@ def cmd_data_status(args) -> int:
     return 0
 
 
+def cmd_morning_brief(args) -> int:
+    rows = scan_morning_rows()
+    brief = build_morning_brief(rows)
+    if args.brief:
+        print(format_brief_text(brief))
+    else:
+        print(pretty_json(brief))
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="OpenClaw Golden Opportunity Finder (observe-only)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -139,6 +150,9 @@ def main(argv=None) -> int:
     ds = sub.add_parser("data-status")
     ds.add_argument("--config", default="config/data_providers.json")
     ds.set_defaults(func=cmd_data_status)
+    mb = sub.add_parser("morning-brief")
+    mb.add_argument("--brief", action="store_true", help="Print a human-readable morning brief")
+    mb.set_defaults(func=cmd_morning_brief, brief=False)
     t = sub.add_parser("ticker")
     t.add_argument("symbol")
     t.add_argument("--no-scan", action="store_false", dest="scan", help="Only explain local tradability metadata")
