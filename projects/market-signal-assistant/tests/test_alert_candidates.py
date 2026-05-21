@@ -44,21 +44,25 @@ class AlertCandidatesTests(unittest.TestCase):
             'narrative_summary': 'stub',
         }
 
-    def run_collect(self, rows, watch=None, hold=None, radar=None, live=None, positions=None, existing_keys=None, day_count=0, fresh_review=False):
+    def run_collect(self, rows, watch=None, hold=None, radar=None, live=None, positions=None, existing_keys=None, day_count=0, fresh_review=False, holding_records=None, monitor_positions=None):
         watch = set(watch or [])
         hold = set(hold or [])
         radar = set(radar or [])
         live = live or {}
         positions = positions or {}
         existing_keys = existing_keys or set()
+        holding_records = holding_records or {ticker: {'ticker': ticker} for ticker in hold}
+        monitor_positions = monitor_positions or []
 
         def fake_eval(ticker):
             return rows[ticker]
 
         with patch.object(ac, '_watchlist_symbols', return_value=watch), \
              patch.object(ac, '_holding_symbols', return_value=hold), \
+             patch.object(ac, 'active_holdings_map', return_value=holding_records), \
              patch.object(ac, '_candidate_radar_symbols', return_value=radar), \
              patch.object(ac, '_latest_live_rows', return_value=live), \
+             patch.object(ac, 'build_position_monitor_report', return_value={'positions': monitor_positions}), \
              patch.object(ac, 'evaluate_live_candidate', side_effect=fake_eval), \
              patch.object(ac, '_event_risk_summary', return_value={'flag': 'clear', 'summary': 'clear', 'imminent': False}), \
              patch.object(ac, 'load_active_positions', return_value=positions), \
@@ -75,8 +79,10 @@ class AlertCandidatesTests(unittest.TestCase):
 
         with patch.object(ac, '_watchlist_symbols', return_value=set()), \
              patch.object(ac, '_holding_symbols', return_value=set()), \
+             patch.object(ac, 'active_holdings_map', return_value={}), \
              patch.object(ac, '_candidate_radar_symbols', return_value=set(rows.keys())), \
              patch.object(ac, '_latest_live_rows', return_value={ticker: self.live_row() for ticker in rows}), \
+             patch.object(ac, 'build_position_monitor_report', return_value={'positions': []}), \
              patch.object(ac, 'evaluate_live_candidate', side_effect=fake_eval), \
              patch.object(ac, '_event_risk_summary', return_value={'flag': 'clear', 'summary': 'clear', 'imminent': False}), \
              patch.object(ac, 'load_active_positions', return_value={}), \
@@ -160,12 +166,16 @@ class AlertCandidatesTests(unittest.TestCase):
             'AKAM': self.candidate_row('AKAM', 'GOOD_ENTRY_CANDIDATE', 80.1),
         }
         logged = []
+
         def fake_eval(ticker):
             return rows[ticker]
+
         with patch.object(ac, '_watchlist_symbols', return_value=set()), \
              patch.object(ac, '_holding_symbols', return_value=set()), \
+             patch.object(ac, 'active_holdings_map', return_value={}), \
              patch.object(ac, '_candidate_radar_symbols', return_value={'PL', 'AKAM'}), \
              patch.object(ac, '_latest_live_rows', return_value={'PL': self.live_row(), 'AKAM': self.live_row()}), \
+             patch.object(ac, 'build_position_monitor_report', return_value={'positions': []}), \
              patch.object(ac, 'evaluate_live_candidate', side_effect=fake_eval), \
              patch.object(ac, '_event_risk_summary', return_value={'flag': 'clear', 'summary': 'clear', 'imminent': False}), \
              patch.object(ac, 'load_active_positions', return_value={}), \
@@ -251,6 +261,41 @@ class AlertCandidatesTests(unittest.TestCase):
         report, logged = self.run_collect_with_log(rows, fresh_review=True, write_log=True)
         self.assertFalse(report['real_notifications_enabled'])
         self.assertTrue(all(r['alert_sent'] is False for r in logged))
+
+    def test_active_holding_suppresses_fresh_candidate_duplicate(self):
+        rows = {'PL': self.candidate_row('PL', 'GOOD_ENTRY_CANDIDATE', 82.9)}
+        report = self.run_collect(rows, hold={'PL'}, radar={'PL'}, live={'PL': self.live_row()}, holding_records={'PL': {'ticker': 'PL', 'shares': 100, 'avg_cost': 40.0}})
+        suppressed = next(r for r in report['suppressed'] if r['ticker'] == 'PL')
+        self.assertEqual(suppressed['suppression_reason'], 'active_holding_candidate_promoted_to_monitor')
+
+    def test_holding_warnings_rank_by_dollar_risk(self):
+        rows = {
+            'AMZN': self.candidate_row('AMZN', 'ROLLOVER_RISK', 55.0),
+            'BILL': self.candidate_row('BILL', 'ROLLOVER_RISK', 25.0),
+        }
+        monitor_positions = [
+            {'ticker': 'AMZN', 'dollar_risk_to_invalidation': 2500.0, 'shares': 50, 'avg_cost': 250.0, 'market_value': 13000.0, 'position_weight_pct': 25.0, 'risk_label': 'OVERSIZED_POSITION'},
+            {'ticker': 'BILL', 'dollar_risk_to_invalidation': 500.0, 'shares': 20, 'avg_cost': 35.0, 'market_value': 750.0, 'position_weight_pct': 5.0, 'risk_label': 'NORMAL_POSITION'},
+        ]
+        report = self.run_collect(rows, hold={'AMZN', 'BILL'}, live={'AMZN': self.live_row(), 'BILL': self.live_row()}, holding_records={'AMZN': {'ticker': 'AMZN'}, 'BILL': {'ticker': 'BILL'}}, monitor_positions=monitor_positions)
+        self.assertEqual([r['ticker'] for r in report['selected'][:2]], ['AMZN', 'BILL'])
+
+    def test_limited_context_holding_warning_uses_limited_sizing_note(self):
+        rows = {'PL': self.candidate_row('PL', 'ROLLOVER_RISK', 66.0)}
+        monitor_positions = [{
+            'ticker': 'PL',
+            'dollar_risk_to_invalidation': 500.0,
+            'shares': 100,
+            'avg_cost': 40.0,
+            'market_value': 5000.0,
+            'position_weight_pct': 100.0,
+            'risk_label': 'CONTEXT_LIMITED',
+            'exposure_context_limited': True,
+        }]
+        report = self.run_collect(rows, hold={'PL'}, live={'PL': self.live_row()}, holding_records={'PL': {'ticker': 'PL'}}, monitor_positions=monitor_positions)
+        selected = next(r for r in report['selected'] if r['ticker'] == 'PL')
+        self.assertEqual(selected['sizing_note'], 'Sizing context limited.')
+        self.assertEqual(selected['risk_label'], 'CONTEXT_LIMITED')
 
 
 if __name__ == '__main__':

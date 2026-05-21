@@ -10,6 +10,8 @@ from typing import Any
 from common import ENGINE_DB, connect, now_iso, pretty_json
 from live.candidate_quality import evaluate_live_candidate, get_candles
 from live.corporate_actions_context import compute_corporate_actions_context
+from live.holdings_analysis import build_position_monitor_report, format_position_monitor_brief as format_holdings_position_monitor_brief
+from live.holdings_state import active_holdings_map, active_holding_symbols
 from scripts.candidate_radar import universe as candidate_radar_universe
 from scripts.pending_signal_alerts import load_active_holdings, load_watchlist
 
@@ -42,10 +44,10 @@ REDUCED_STOP_DISTANCE_PCT = 7.0
 REWARD_RISK_MIN_ACTIONABLE = 2.0
 
 TIER_PRIORITY = {
-    'ACTIONABLE_CANDIDATE': 0,
-    'CONFIRMED_CLEAN_CANDIDATE': 1,
-    'HIGH_PRIORITY_WATCH': 2,
-    'HOLDING_RISK_WARNING': 3,
+    'HOLDING_RISK_WARNING': 0,
+    'ACTIONABLE_CANDIDATE': 1,
+    'CONFIRMED_CLEAN_CANDIDATE': 2,
+    'HIGH_PRIORITY_WATCH': 3,
     'SUPPRESSED': 9,
 }
 
@@ -121,7 +123,7 @@ def _watchlist_symbols() -> set[str]:
 
 
 def _holding_symbols() -> set[str]:
-    return {str(t).upper() for t in load_active_holdings()}
+    return set(active_holding_symbols(refresh=True)) | {str(t).upper() for t in load_active_holdings()}
 
 
 def _candidate_radar_symbols() -> set[str]:
@@ -399,7 +401,9 @@ def _suggested_action(tier: str, row: dict[str, Any], portfolio_gate: dict[str, 
     return 'hold off'
 
 
-def _sizing_note(portfolio_gate: dict[str, Any]) -> str:
+def _sizing_note(portfolio_gate: dict[str, Any], holding_context: dict[str, Any] | None = None) -> str:
+    if (holding_context or {}).get('exposure_context_limited'):
+        return 'Sizing context limited.'
     label = portfolio_gate.get('portfolio_risk_label')
     if label == 'watch_only':
         return 'watch-only; do not treat as a normal-size idea'
@@ -433,7 +437,7 @@ def _is_owned_or_watch(ticker: str, watch: set[str], hold: set[str], positions: 
     return ticker in watch or ticker in hold or ticker in positions
 
 
-def _tier_for_row(ticker: str, row: dict[str, Any], source: str, live_row: dict[str, Any] | None, watch: set[str], hold: set[str], positions: dict[str, PositionRecord]) -> tuple[str | None, str | None]:
+def _tier_for_row(ticker: str, row: dict[str, Any], source: str, live_row: dict[str, Any] | None, watch: set[str], hold: set[str], positions: dict[str, PositionRecord], active_holdings: dict[str, dict[str, Any]]) -> tuple[str | None, str | None]:
     thresholds = _load_thresholds()
     category = str(row.get('final_candidate_category') or '')
     final_score = _n(row.get('final_score'))
@@ -441,6 +445,8 @@ def _tier_for_row(ticker: str, row: dict[str, Any], source: str, live_row: dict[
     stop_distance = _n(row.get('stop_distance_pct'))
     if ticker in positions and category not in WARNING_CATEGORIES:
         return None, 'active_position_candidate_promoted_to_monitor'
+    if ticker in active_holdings and category not in WARNING_CATEGORIES:
+        return None, 'active_holding_candidate_promoted_to_monitor'
     if category in ACTIONABLE_CATEGORIES:
         if final_score < _n(thresholds.get('strong_entry_threshold'), 70):
             return None, 'below_actionable_threshold'
@@ -488,11 +494,13 @@ def _tier_for_row(ticker: str, row: dict[str, Any], source: str, live_row: dict[
     return None, 'not_alert_group'
 
 
-def _rank_key(candidate: dict[str, Any]) -> tuple[int, float, float, float, int, int, str]:
+def _rank_key(candidate: dict[str, Any]) -> tuple[int, float, float, float, float, int, int, str]:
     source_boost = 0 if candidate.get('source') == 'both' else 1
     warning_boost = 0 if candidate.get('alert_tier') == 'HOLDING_RISK_WARNING' and candidate.get('source') == 'watchlist_live' else 1
+    holding_risk_dollars = _n(candidate.get('dollar_risk_to_invalidation')) if candidate.get('alert_tier') == 'HOLDING_RISK_WARNING' else 0.0
     return (
         TIER_PRIORITY.get(str(candidate.get('alert_tier')), 9),
+        -holding_risk_dollars,
         -_n(candidate.get('final_score')),
         -_n(candidate.get('reward_risk_ratio')),
         _distance_to_entry(candidate),
@@ -528,9 +536,10 @@ def _day_selected_count() -> int:
     return total
 
 
-def _build_base_candidate(ticker: str, source: str, row: dict[str, Any], live_row: dict[str, Any] | None, portfolio_gate: dict[str, Any], event_risk: dict[str, Any], tier: str | None, suppression_reason: str | None) -> dict[str, Any]:
+def _build_base_candidate(ticker: str, source: str, row: dict[str, Any], live_row: dict[str, Any] | None, portfolio_gate: dict[str, Any], event_risk: dict[str, Any], tier: str | None, suppression_reason: str | None, holding_context: dict[str, Any] | None = None) -> dict[str, Any]:
     candidate_quality_score = _n(row.get('final_score'))
     old_live_score = _n((live_row or {}).get('confidence')) if live_row else None
+    holding_context = holding_context or {}
     return {
         'timestamp': now_iso(),
         'ticker': ticker,
@@ -564,16 +573,24 @@ def _build_base_candidate(ticker: str, source: str, row: dict[str, Any], live_ro
         'expected_move': _expected_move(row),
         'confidence': _confidence_text(row),
         'suggested_action': _suggested_action(tier or 'SUPPRESSED', row, portfolio_gate),
-        'sizing_note': _sizing_note(portfolio_gate),
+        'sizing_note': _sizing_note(portfolio_gate, holding_context),
         'bucket_tags': portfolio_gate.get('bucket_tags') or [],
         'correlation_proxy': portfolio_gate.get('correlation_proxy'),
         'source_detail': source,
+        'shares': holding_context.get('shares'),
+        'avg_cost': holding_context.get('avg_cost'),
+        'market_value': holding_context.get('market_value'),
+        'position_weight_pct': holding_context.get('position_weight_pct'),
+        'dollar_risk_to_invalidation': holding_context.get('dollar_risk_to_invalidation'),
+        'risk_label': holding_context.get('risk_label'),
+        'exposure_context_limited': holding_context.get('exposure_context_limited'),
     }
 
 
 def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False) -> dict[str, Any]:
     watch = _watchlist_symbols()
     hold = _holding_symbols()
+    active_holdings = active_holdings_map(refresh=True)
     radar = _candidate_radar_symbols()
     positions = load_active_positions()
     merged = sorted(watch | hold | radar | set(positions.keys()))
@@ -589,6 +606,8 @@ def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False)
             source_by_symbol[sym] = 'candidate_radar'
 
     live_rows = _latest_live_rows(set(merged))
+    holdings_monitor = build_position_monitor_report({ticker: {'planned_horizon': rec.planned_horizon} for ticker, rec in positions.items()})
+    holding_context_map = {str(row.get('ticker') or '').upper(): row for row in holdings_monitor.get('positions', [])}
     existing_keys = set() if fresh_review else _existing_day_keys()
     day_selected_count = 0 if fresh_review else _day_selected_count()
 
@@ -596,7 +615,7 @@ def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False)
     prelim_selected: list[dict[str, Any]] = []
     for ticker in merged:
         row = evaluate_live_candidate(ticker)
-        tier, suppression_reason = _tier_for_row(ticker, row, source_by_symbol[ticker], live_rows.get(ticker), watch, hold, positions)
+        tier, suppression_reason = _tier_for_row(ticker, row, source_by_symbol[ticker], live_rows.get(ticker), watch, hold, positions, active_holdings)
         event_risk = {'flag': 'not_checked', 'summary': 'event risk not needed for this tier', 'imminent': False}
         portfolio_gate = _baseline_portfolio_gate(ticker, row)
         if tier:
@@ -605,7 +624,7 @@ def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False)
         if tier == 'ACTIONABLE_CANDIDATE' and portfolio_gate.get('portfolio_risk_label') == 'watch_only':
             suppression_reason = 'portfolio_risk_watch_only'
             tier = None
-        base = _build_base_candidate(ticker, source_by_symbol[ticker], row, live_rows.get(ticker), portfolio_gate, event_risk, tier, suppression_reason)
+        base = _build_base_candidate(ticker, source_by_symbol[ticker], row, live_rows.get(ticker), portfolio_gate, event_risk, tier, suppression_reason, holding_context_map.get(ticker))
         candidates.append(base)
         if tier:
             prelim_selected.append(base)
@@ -665,7 +684,7 @@ def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False)
         'selected': selected,
         'suppressed': suppressed,
         'all_candidates': candidates,
-        'active_positions': [position_monitor_row(rec) for rec in positions.values()],
+        'active_positions': holdings_monitor.get('positions', []),
     }
 
 
@@ -770,31 +789,8 @@ def position_monitor_row(position: PositionRecord) -> dict[str, Any]:
 
 
 def build_position_monitor() -> dict[str, Any]:
-    rows = [position_monitor_row(rec) for rec in load_active_positions().values()]
-    rows.sort(key=lambda r: (r['verdict'] not in {'sell advised because risk broke', 'early exit warning'}, -_n(r.get('return_pct')), r['ticker']))
-    return {
-        'generated_at': now_iso(),
-        'real_notifications_enabled': False,
-        'positions': rows,
-    }
+    return build_position_monitor_report({ticker: {'planned_horizon': rec.planned_horizon} for ticker, rec in load_active_positions().items()})
 
 
 def format_position_monitor_brief(report: dict[str, Any]) -> str:
-    lines = ['MSA active position monitor', '']
-    if not report.get('positions'):
-        lines.append('- no tracked active positions')
-        return '\n'.join(lines)
-    for row in report['positions']:
-        lines.append(f"- {row['ticker']} — {row['verdict']}")
-        lines.append(f"  timeframe: {row['timeframe']}")
-        lines.append(f"  entry/current/return: {row['entry_price']} / {row.get('current_price') or 'n/a'} / {row.get('return_pct')}%")
-        if row.get('expected_move'):
-            lines.append(f"  expected move: {row['expected_move']}")
-        lines.append(f"  risk line: {row['risk_line']}")
-        rr = _fmt(row.get('reward_risk_ratio'))
-        if rr:
-            lines.append(f"  reward/risk: {rr}:1")
-        lines.append(f"  confidence: {row['confidence']}")
-        lines.append(f"  suggested action: {row['suggested_action']}")
-        lines.append(f"  sizing note: {row['sizing_note']}")
-    return '\n'.join(lines)
+    return format_holdings_position_monitor_brief(report)
