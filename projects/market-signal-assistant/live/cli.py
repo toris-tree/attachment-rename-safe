@@ -12,6 +12,16 @@ sys.path.insert(0, str(ROOT))
 from common import CONFIG_DIR, ENGINE_DB, MARKET_DB, EVALUATOR_DB, META_DB, connect, pretty_json
 from discovery.universe_manager import explain_symbol, build_universe
 from live.market_signal import scan_symbol, scan_watchlist
+from live.alert_candidates import (
+    build_position_monitor,
+    collect_alert_candidates,
+    format_alert_candidates_brief,
+    format_alert_candidates_debug,
+    format_position_monitor_brief,
+    load_active_positions,
+    position_close,
+    position_open,
+)
 from live.brief_formatter import format_ticker_brief
 from live.morning_brief import build_morning_brief, format_brief_text, scan_rows as scan_morning_rows
 from live.providers.base import ProviderConfig, utc_now_iso
@@ -137,6 +147,38 @@ def cmd_morning_brief(args) -> int:
     return 0
 
 
+def cmd_alert_candidates(args) -> int:
+    report = collect_alert_candidates(write_log=not args.no_log)
+    if args.brief:
+        print(format_alert_candidates_brief(report))
+    elif args.debug:
+        print(format_alert_candidates_debug(report))
+    else:
+        print(pretty_json(report))
+    return 0
+
+
+def cmd_position_open(args) -> int:
+    row = position_open(args.ticker, args.entry_price, args.entry_date, args.planned_horizon)
+    print(pretty_json({"ok": True, "position_opened": row, "real_notifications_enabled": False}))
+    return 0
+
+
+def cmd_position_close(args) -> int:
+    row = position_close(args.ticker, args.exit_price, args.reason)
+    print(pretty_json({"ok": True, "position_closed": row, "real_notifications_enabled": False}))
+    return 0
+
+
+def cmd_position_monitor(args) -> int:
+    report = build_position_monitor()
+    if args.brief:
+        print(format_position_monitor_brief(report))
+    else:
+        print(pretty_json(report))
+    return 0
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(description="OpenClaw Golden Opportunity Finder (observe-only)")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -153,6 +195,25 @@ def main(argv=None) -> int:
     mb = sub.add_parser("morning-brief")
     mb.add_argument("--brief", action="store_true", help="Print a human-readable morning brief")
     mb.set_defaults(func=cmd_morning_brief, brief=False)
+    ac = sub.add_parser("alert-candidates")
+    ac.add_argument("--brief", action="store_true", help="Print plain-English dry-run alert candidates")
+    ac.add_argument("--debug", action="store_true", help="Print debug JSON with internal categories and scoring context")
+    ac.add_argument("--no-log", action="store_true", help="Do not append this run to the dry-run candidate alert log")
+    ac.set_defaults(func=cmd_alert_candidates, brief=False, debug=False, no_log=False)
+    po = sub.add_parser("position-open")
+    po.add_argument("--ticker", required=True)
+    po.add_argument("--entry-price", required=True, type=float)
+    po.add_argument("--entry-date", required=True)
+    po.add_argument("--planned-horizon", required=True)
+    po.set_defaults(func=cmd_position_open)
+    pm = sub.add_parser("position-monitor")
+    pm.add_argument("--brief", action="store_true", help="Print plain-English active position monitoring")
+    pm.set_defaults(func=cmd_position_monitor, brief=False)
+    pc = sub.add_parser("position-close")
+    pc.add_argument("--ticker", required=True)
+    pc.add_argument("--exit-price", required=True, type=float)
+    pc.add_argument("--reason", required=True)
+    pc.set_defaults(func=cmd_position_close)
     t = sub.add_parser("ticker")
     t.add_argument("symbol")
     t.add_argument("--no-scan", action="store_false", dest="scan", help="Only explain local tradability metadata")

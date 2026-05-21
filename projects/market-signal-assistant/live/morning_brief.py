@@ -10,12 +10,15 @@ WATCHLIST = ROOT / "config" / "watchlist.json"
 HOLDINGS = ROOT / "holdings" / "holdings.json"
 
 from live.candidate_quality import evaluate_live_candidate
+from live.alert_candidates import build_position_monitor, load_active_positions
 
 ACTIONABLE_GROUP = {"GOOD_ENTRY_CANDIDATE"}
 WATCH_WAIT_GROUP = {
     "GOOD_STOCK_WATCH_PULLBACK",
     "BREAKOUT_CONFIRMATION_PENDING",
+    "CATALYST_HOLD",
     "QUALITY_UNKNOWN_MOMENTUM_OK",
+    "SPECULATIVE_STARTER",
     "SPECULATIVE_MOMENTUM_HIGH_RISK",
     "GREAT_STOCK_BAD_ENTRY",
     "HOSTILE_REGIME_REVIEW",
@@ -32,10 +35,12 @@ HIDE_GROUP = {"INCOMPLETE_DATA_REVIEW", "REVIEW_NOT_AVOID"}
 WATCH_CATEGORY_PRIORITY = {
     "GOOD_STOCK_WATCH_PULLBACK": 1,
     "BREAKOUT_CONFIRMATION_PENDING": 2,
-    "QUALITY_UNKNOWN_MOMENTUM_OK": 3,
-    "SPECULATIVE_MOMENTUM_HIGH_RISK": 4,
-    "GREAT_STOCK_BAD_ENTRY": 5,
-    "HOSTILE_REGIME_REVIEW": 6,
+    "CATALYST_HOLD": 3,
+    "QUALITY_UNKNOWN_MOMENTUM_OK": 4,
+    "SPECULATIVE_STARTER": 5,
+    "SPECULATIVE_MOMENTUM_HIGH_RISK": 6,
+    "GREAT_STOCK_BAD_ENTRY": 7,
+    "HOSTILE_REGIME_REVIEW": 8,
 }
 HIGH_PROFILE_MEGA_CAPS = {
     "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "META", "TSLA", "NFLX", "AVGO", "AMD"
@@ -125,7 +130,9 @@ def _what_changes(row: dict[str, Any]) -> str:
         "GOOD_ENTRY_CANDIDATE": "stays actionable only while the entry zone holds and the trend remains intact",
         "GOOD_STOCK_WATCH_PULLBACK": "becomes actionable if it pulls back in control and holds support without trend damage",
         "BREAKOUT_CONFIRMATION_PENDING": "becomes actionable on close/volume confirmation above pivot",
+        "CATALYST_HOLD": "upgrade only after price confirms and the catalyst thesis starts translating into better trend behavior",
         "QUALITY_UNKNOWN_MOMENTUM_OK": "becomes actionable only after quality/fundamental data fills in and momentum still holds",
+        "SPECULATIVE_STARTER": "upgrade only after price confirms and the catalyst thesis survives the next few checks",
         "SPECULATIVE_MOMENTUM_HIGH_RISK": "stays watch-only unless volatility compresses and the setup becomes less speculative",
         "GREAT_STOCK_BAD_ENTRY": "becomes actionable after a reset into a lower-risk entry zone",
         "HOSTILE_REGIME_REVIEW": "becomes actionable only if the market regime improves or the setup becomes exceptional",
@@ -206,7 +213,7 @@ def _priority_tag(row: dict[str, Any]) -> str:
         return "HIGH PRIORITY WATCH" if score >= 85 else "NORMAL WATCH"
     if cat in {"GOOD_STOCK_WATCH_PULLBACK", "BREAKOUT_CONFIRMATION_PENDING"} and score >= 75:
         return "HIGH PRIORITY WATCH"
-    if cat in {"HOSTILE_REGIME_REVIEW", "SPECULATIVE_MOMENTUM_HIGH_RISK", "GREAT_STOCK_BAD_ENTRY"} and score < 75:
+    if cat in {"HOSTILE_REGIME_REVIEW", "SPECULATIVE_MOMENTUM_HIGH_RISK", "SPECULATIVE_STARTER", "GREAT_STOCK_BAD_ENTRY"} and score < 75:
         return "LOW PRIORITY WATCH"
     return "NORMAL WATCH"
 
@@ -243,8 +250,19 @@ def _avoid_sort_key(row: dict[str, Any], watchlist: set[str], holdings: set[str]
 def build_morning_brief(rows: list[dict[str, Any]]) -> dict[str, Any]:
     watchlist = set(watchlist_symbols())
     holdings = set(holding_symbols())
-    actionable = [r for r in rows if r.get("final_candidate_category") in ACTIONABLE_GROUP and not r.get("speculative_momentum_flag")]
-    watch_wait = [r for r in rows if r.get("final_candidate_category") in WATCH_WAIT_GROUP]
+    active_positions = load_active_positions()
+    active_position_tickers = set(active_positions.keys())
+    actionable = [
+        r for r in rows
+        if r.get("final_candidate_category") in ACTIONABLE_GROUP
+        and not r.get("speculative_momentum_flag")
+        and str(r.get("ticker") or "").upper() not in active_position_tickers
+    ]
+    watch_wait = [
+        r for r in rows
+        if r.get("final_candidate_category") in WATCH_WAIT_GROUP
+        and str(r.get("ticker") or "").upper() not in active_position_tickers
+    ]
     avoid = [
         r for r in rows
         if r.get("final_candidate_category") in AVOID_GROUP
@@ -276,6 +294,7 @@ def build_morning_brief(rows: list[dict[str, Any]]) -> dict[str, Any]:
 
     return {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
+        "active_positions": build_position_monitor().get("positions", []),
         "morning_summary": {
             "actionable_count": len(actionable),
             "watch_wait_count": len(watch_wait),
@@ -316,6 +335,18 @@ def format_brief_text(brief: dict[str, Any]) -> str:
     lines.append("Stable v1 behavior summary:")
     for item in brief.get("stable_v1_behavior_summary", []):
         lines.append(f"- {item}")
+
+    lines.extend(["", "ACTIVE POSITIONS:"])
+    active_positions = brief.get("active_positions") or []
+    if not active_positions:
+        lines.append("- No tracked active positions.")
+    else:
+        for row in active_positions:
+            lines.append(f"- {row['ticker']}: {row['verdict']}")
+            lines.append(f"  entry/current/return: {row['entry_price']} / {row.get('current_price') or 'n/a'} / {row.get('return_pct')}%")
+            lines.append(f"  timeframe: {row.get('timeframe') or 'n/a'}")
+            lines.append(f"  risk line: {row.get('risk_line') or 'n/a'}")
+            lines.append(f"  suggested action: {row.get('suggested_action')}")
 
     def add_section(title: str, rows: list[dict[str, Any]], empty: str) -> None:
         lines.extend(["", title + ":"])
