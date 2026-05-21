@@ -148,7 +148,7 @@ def cmd_morning_brief(args) -> int:
 
 
 def cmd_alert_candidates(args) -> int:
-    report = collect_alert_candidates(write_log=not args.no_log)
+    report = collect_alert_candidates(write_log=not args.no_log, fresh_review=args.fresh_review)
     if args.brief:
         print(format_alert_candidates_brief(report))
     elif args.debug:
@@ -198,8 +198,9 @@ def main(argv=None) -> int:
     ac = sub.add_parser("alert-candidates")
     ac.add_argument("--brief", action="store_true", help="Print plain-English dry-run alert candidates")
     ac.add_argument("--debug", action="store_true", help="Print debug JSON with internal categories and scoring context")
+    ac.add_argument("--fresh-review", action="store_true", help="Ignore persisted dry-run dedupe/cap state for a clean manual review pass")
     ac.add_argument("--no-log", action="store_true", help="Do not append this run to the dry-run candidate alert log")
-    ac.set_defaults(func=cmd_alert_candidates, brief=False, debug=False, no_log=False)
+    ac.set_defaults(func=cmd_alert_candidates, brief=False, debug=False, fresh_review=False, no_log=False)
     po = sub.add_parser("position-open")
     po.add_argument("--ticker", required=True)
     po.add_argument("--entry-price", required=True, type=float)

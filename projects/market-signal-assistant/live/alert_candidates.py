@@ -502,13 +502,17 @@ def _rank_key(candidate: dict[str, Any]) -> tuple[int, float, float, float, int,
     )
 
 
+def _row_counts_toward_dedupe(row: dict[str, Any]) -> bool:
+    return bool(row.get('alert_sent')) or bool(row.get('counts_toward_dedupe'))
+
+
 def _existing_day_keys() -> set[str]:
     today = _today_utc()
     keys: set[str] = set()
     for row in _read_jsonl(ALERT_LOG):
         if str(row.get('timestamp') or '')[:10] != today:
             continue
-        if row.get('suppression_reason') is None:
+        if row.get('suppression_reason') is None and _row_counts_toward_dedupe(row):
             keys.add(str(row.get('dedupe_key') or ''))
     return keys
 
@@ -519,7 +523,7 @@ def _day_selected_count() -> int:
     for row in _read_jsonl(ALERT_LOG):
         if str(row.get('timestamp') or '')[:10] != today:
             continue
-        if row.get('suppression_reason') is None and str(row.get('alert_tier') or '') != 'HOLDING_RISK_WARNING':
+        if row.get('suppression_reason') is None and _row_counts_toward_dedupe(row) and str(row.get('alert_tier') or '') != 'HOLDING_RISK_WARNING':
             total += 1
     return total
 
@@ -552,6 +556,8 @@ def _build_base_candidate(ticker: str, source: str, row: dict[str, Any], live_ro
         'reason_summary': _reason_summary(row),
         'risk_summary': _risk_summary(row, event_risk, portfolio_gate),
         'alert_sent': False,
+        'review_only': False,
+        'counts_toward_dedupe': False,
         'suppression_reason': suppression_reason,
         'dedupe_key': f"{_today_utc()}:{ticker}:{tier or 'SUPPRESSED'}",
         'timeframe': _timeframe(row),
@@ -565,7 +571,7 @@ def _build_base_candidate(ticker: str, source: str, row: dict[str, Any], live_ro
     }
 
 
-def collect_alert_candidates(write_log: bool = True) -> dict[str, Any]:
+def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False) -> dict[str, Any]:
     watch = _watchlist_symbols()
     hold = _holding_symbols()
     radar = _candidate_radar_symbols()
@@ -583,8 +589,8 @@ def collect_alert_candidates(write_log: bool = True) -> dict[str, Any]:
             source_by_symbol[sym] = 'candidate_radar'
 
     live_rows = _latest_live_rows(set(merged))
-    existing_keys = _existing_day_keys()
-    day_selected_count = _day_selected_count()
+    existing_keys = set() if fresh_review else _existing_day_keys()
+    day_selected_count = 0 if fresh_review else _day_selected_count()
 
     candidates: list[dict[str, Any]] = []
     prelim_selected: list[dict[str, Any]] = []
@@ -629,6 +635,8 @@ def collect_alert_candidates(write_log: bool = True) -> dict[str, Any]:
                 continue
             run_immediate_count += 1
             day_selected_count += 1
+        cand['counts_toward_dedupe'] = not fresh_review
+        cand['review_only'] = fresh_review
         selected.append(cand)
         existing_keys.add(cand['dedupe_key'])
 
@@ -645,10 +653,14 @@ def collect_alert_candidates(write_log: bool = True) -> dict[str, Any]:
 
     if write_log:
         for row in selected + suppressed:
+            if fresh_review:
+                row['review_only'] = True
+                row['counts_toward_dedupe'] = False
             _append_jsonl(ALERT_LOG, row)
 
     return {
         'generated_at': now_iso(),
+        'fresh_review': fresh_review,
         'real_notifications_enabled': False,
         'selected': selected,
         'suppressed': suppressed,
