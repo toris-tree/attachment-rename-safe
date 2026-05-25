@@ -205,7 +205,10 @@ class HttpClient:
         path = self.cache_path(url, params)
         if not path.exists():
             return None, None, True, None
-        payload = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            payload = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, TypeError, ValueError):
+            return None, None, True, None
         fetched_at = payload.get("fetched_at")
         dt = parse_iso(fetched_at)
         age = (utc_now() - dt).total_seconds() if dt else None

@@ -1,81 +1,88 @@
 {
   "holdings": [
     {
-      "symbol": "RKLB",
       "active": false,
       "added_at": "2026-05-04T21:08:54.672539+00:00",
-      "updated_at": "2026-05-04T22:44:23.172577+00:00",
-      "source": "manual"
+      "source": "manual",
+      "symbol": "RKLB",
+      "updated_at": "2026-05-04T22:44:23.172577+00:00"
     },
     {
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.988Z",
+      "source": "manual",
       "symbol": "AMZN",
-      "active": true,
-      "added_at": "2026-05-04T22:36:06.988Z",
-      "updated_at": "2026-05-04T22:36:06.988Z",
-      "source": "manual"
+      "updated_at": "2026-05-21T19:02:56Z"
     },
     {
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.988Z",
+      "source": "manual",
       "symbol": "C",
-      "active": true,
-      "added_at": "2026-05-04T22:36:06.988Z",
-      "updated_at": "2026-05-04T22:36:06.988Z",
-      "source": "manual"
+      "updated_at": "2026-05-21T19:02:56Z"
     },
     {
-      "symbol": "GOOGL",
       "active": true,
       "added_at": "2026-05-04T22:36:06.989Z",
-      "updated_at": "2026-05-04T22:36:06.989Z",
-      "source": "manual"
+      "source": "manual",
+      "symbol": "GOOGL",
+      "updated_at": "2026-05-21T19:02:56Z"
     },
     {
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.990Z",
+      "source": "manual",
       "symbol": "KO",
-      "active": true,
-      "added_at": "2026-05-04T22:36:06.990Z",
-      "updated_at": "2026-05-04T22:36:06.990Z",
-      "source": "manual"
+      "updated_at": "2026-05-21T19:02:56Z"
     },
     {
+      "active": true,
+      "added_at": "2026-05-04T22:36:06.990Z",
+      "source": "manual",
       "symbol": "NVDA",
-      "active": true,
-      "added_at": "2026-05-04T22:36:06.990Z",
-      "updated_at": "2026-05-04T22:36:06.990Z",
-      "source": "manual"
+      "updated_at": "2026-05-21T19:02:56Z"
     },
     {
+      "active": false,
+      "added_at": "2026-05-04T22:36:06.991Z",
+      "source": "manual",
       "symbol": "PG",
-      "active": false,
-      "added_at": "2026-05-04T22:36:06.991Z",
-      "updated_at": "2026-05-12T11:34:06.740Z",
-      "source": "manual"
+      "updated_at": "2026-05-12T11:34:06.740Z"
     },
     {
+      "active": false,
+      "added_at": "2026-05-04T22:36:06.991Z",
+      "source": "manual",
       "symbol": "T",
-      "active": false,
-      "added_at": "2026-05-04T22:36:06.991Z",
-      "updated_at": "2026-05-08T13:25:02.591Z",
-      "source": "manual"
+      "updated_at": "2026-05-08T13:25:02.591Z"
     },
     {
-      "symbol": "TSLA",
       "active": true,
       "added_at": "2026-05-04T22:36:06.991Z",
-      "updated_at": "2026-05-04T22:36:06.991Z",
-      "source": "manual"
+      "source": "manual",
+      "symbol": "TSLA",
+      "updated_at": "2026-05-21T19:02:56Z"
     },
     {
-      "symbol": "BILL",
       "active": true,
       "added_at": "2026-05-08T16:36:39.992Z",
-      "updated_at": "2026-05-08T17:56:27.955279+00:00",
-      "source": "manual"
+      "source": "manual",
+      "symbol": "BILL",
+      "updated_at": "2026-05-21T19:02:56Z"
     },
     {
-      "symbol": "MGNI",
-      "active": true,
+      "active": false,
       "added_at": "2026-05-08T17:56:27.997754+00:00",
-      "updated_at": "2026-05-08T17:56:27.997754+00:00",
-      "source": "manual"
+      "source": "manual",
+      "symbol": "MGNI",
+      "updated_at": "2026-05-19T20:08:00Z"
+    },
+    {
+      "active": true,
+      "added_at": "2026-05-21T16:01:44.531284Z",
+      "source": "manual",
+      "symbol": "PL",
+      "updated_at": "2026-05-21T19:02:56Z"
     }
   ]
 }

@@ -63,10 +63,10 @@ class MorningBriefTests(unittest.TestCase):
         brief = build_morning_brief(rows)
         self.assertEqual(
             brief['top_watch_wait_names'],
-            ['QQQ', 'SPY', 'PL', 'AMD', 'META'],
+            ['SPY', 'PL', 'AMD', 'META', 'IONQ'],
         )
-        self.assertEqual(brief['watch_wait'][0]['priority_tag'], 'NORMAL WATCH')
-        self.assertEqual(brief['watch_wait'][2]['priority_tag'], 'LOW PRIORITY WATCH')
+        self.assertEqual(brief['watch_wait'][0]['priority_tag'], 'LOW PRIORITY WATCH')
+        self.assertEqual(brief['watch_wait'][1]['priority_tag'], 'LOW PRIORITY WATCH')
 
     @patch('live.morning_brief.holding_symbols', return_value=['RKLB'])
     @patch('live.morning_brief.watchlist_symbols', return_value=['PL'])
@@ -80,12 +80,12 @@ class MorningBriefTests(unittest.TestCase):
             self.row('HIGH', 'ROLLOVER_RISK', 70.0),
         ]
         brief = build_morning_brief(rows)
-        self.assertIn('RKLB — MOMENTUM_EXTENDED_DO_NOT_CHASE', brief['do_not_chase_warnings'])
-        self.assertIn('PL — BAD_LIQUIDITY_AVOID', brief['do_not_chase_warnings'])
-        self.assertIn('AAPL — ROLLOVER_RISK', brief['do_not_chase_warnings'])
-        self.assertIn('SEVR — FAILED_BREAKOUT_AVOID', brief['do_not_chase_warnings'])
-        self.assertIn('HIGH — ROLLOVER_RISK', brief['do_not_chase_warnings'])
-        self.assertNotIn('SMALL — ROLLOVER_RISK', brief['do_not_chase_warnings'])
+        self.assertIn('RKLB — extended chase risk', brief['do_not_chase_warnings'])
+        self.assertIn('PL — bad liquidity', brief['do_not_chase_warnings'])
+        self.assertIn('AAPL — rollover risk', brief['do_not_chase_warnings'])
+        self.assertIn('SEVR — failed breakout risk', brief['do_not_chase_warnings'])
+        self.assertIn('HIGH — rollover risk', brief['do_not_chase_warnings'])
+        self.assertNotIn('SMALL — rollover risk', brief['do_not_chase_warnings'])
         self.assertTrue(all(item['priority_tag'] == 'AVOID WARNING' for item in brief['do_not_chase']))
 
     @patch('live.morning_brief.holding_symbols', return_value=[])

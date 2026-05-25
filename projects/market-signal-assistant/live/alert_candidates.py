@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 from collections import Counter
 from dataclasses import dataclass
@@ -8,10 +9,20 @@ from pathlib import Path
 from typing import Any
 
 from common import ENGINE_DB, connect, now_iso, pretty_json
+from live.eval_entry_policy import build_eval_entry_fields
 from live.candidate_quality import evaluate_live_candidate, get_candles
+from live.market_data_store import persist_evaluation_candles
 from live.corporate_actions_context import compute_corporate_actions_context
 from live.holdings_analysis import build_position_monitor_report, format_position_monitor_brief as format_holdings_position_monitor_brief
 from live.holdings_state import active_holdings_map, active_holding_symbols
+from live.portfolio_constraints import (
+    load_constraints as _pc_load_constraints,
+    load_sector_map as _pc_load_sector_map,
+    compute_portfolio_exposure as _pc_compute_exposure,
+    check_candidate_constraints as _pc_check_candidate,
+    check_holdings_constraints as _pc_check_holdings,
+    apply_constraint_downgrade as _pc_apply_downgrade,
+)
 from scripts.candidate_radar import universe as candidate_radar_universe
 from scripts.pending_signal_alerts import load_active_holdings, load_watchlist
 
@@ -51,6 +62,54 @@ TIER_PRIORITY = {
     'SUPPRESSED': 9,
 }
 
+# ---------------------------------------------------------------------------
+# Evaluation readiness: plain suppression reasons (for --brief output and audit)
+# ---------------------------------------------------------------------------
+SUPPRESSION_PLAIN_REASONS: dict[str, str] = {
+    'max_3_per_day_cap': 'Suppressed because the daily alert cap was already used.',
+    'max_1_immediate_per_run': 'Suppressed because this scan already used its immediate alert slot.',
+    'active_position_candidate_promoted_to_monitor': 'Suppressed because this ticker is already tracked as an active position.',
+    'active_holding_candidate_promoted_to_monitor': 'Suppressed because this ticker is already tracked as an active holding.',
+    'dedupe_daily': 'Suppressed because this ticker was already selected today.',
+    'portfolio_risk_watch_only': 'Suppressed because portfolio exposure rules would block adding risk.',
+    'severe_regime_block': 'Suppressed because the market regime is not supportive.',
+    'extended': 'Suppressed because the move is extended and reward/risk is not clean.',
+    'severe_extension': 'Suppressed because the move is extended and reward/risk is not clean.',
+    'stop_too_wide': 'Suppressed because the stop distance is too wide for this setup.',
+    'below_actionable_threshold': 'Suppressed because the candidate score is below the actionable threshold.',
+    'liquidity_weak': 'Suppressed because liquidity is too low for a quality entry.',
+    'missing_entry_zone': 'Suppressed because no clean entry zone could be determined.',
+    'missing_invalidation': 'Suppressed because no invalidation level could be determined.',
+    'reward_risk_below_2': 'Suppressed because the reward-to-risk ratio is below 2:1.',
+    'rollover_risk': 'Suppressed because the setup shows rollover risk.',
+    'failed_setup': 'Suppressed because the setup has failed or is at high risk of failure.',
+    'not_alert_group': 'Suppressed because this ticker did not reach any alert group.',
+    'speculative_score_too_low': 'Suppressed because the speculative candidate score is too low.',
+    'ranked_below_cutoff': 'Suppressed because other candidates ranked higher in this cycle.',
+    'event_risk': 'Suppressed because event or earnings risk is too close.',
+}
+
+# Suppression reasons that represent policy/cap blocks (not intrinsic quality failures).
+# Used to determine suppression_control_eligible for the sent-vs-suppressed comparison.
+_CONTROL_ELIGIBLE_SUPPRESSION_REASONS: frozenset[str] = frozenset({
+    'max_3_per_day_cap',
+    'max_1_immediate_per_run',
+    'portfolio_risk_watch_only',
+    'dedupe_daily',
+    'severe_regime_block',
+    'stop_too_wide',
+})
+
+# Categories that were "close to actionable" — eligible for control-group comparison.
+_CONTROL_ELIGIBLE_CATEGORIES: frozenset[str] = frozenset({
+    'GOOD_ENTRY_CANDIDATE',
+    'BREAKOUT_CONFIRMATION_PENDING',
+    'GOOD_STOCK_WATCH_PULLBACK',
+    'QUALITY_UNKNOWN_MOMENTUM_OK',
+    'CATALYST_HOLD',
+    'SPECULATIVE_STARTER',
+})
+
 
 @dataclass
 class PositionRecord:
@@ -60,6 +119,50 @@ class PositionRecord:
     planned_horizon: str
     opened_at: str
     current_event: dict[str, Any]
+
+
+def _suppression_plain_reason(code: str | None) -> str | None:
+    """Map a raw suppression reason code to a human-readable sentence."""
+    if not code:
+        return None
+    known = SUPPRESSION_PLAIN_REASONS.get(code)
+    if known:
+        return known
+    return f"Suppressed: {code.replace('_', ' ')}."
+
+
+def _suppression_control_eligible(
+    suppression_reason: str | None,
+    internal_category: str | None,
+) -> tuple[bool, str]:
+    """Return (eligible, reason_code) for sent-vs-suppressed control comparison.
+
+    Eligible only when:
+      - The internal_category was otherwise close to actionable, AND
+      - The suppression came from a policy/cap/external reason (not intrinsic quality).
+    """
+    if not suppression_reason:
+        return False, 'not_suppressed'
+    cat = str(internal_category or '')
+    if cat not in _CONTROL_ELIGIBLE_CATEGORIES:
+        return False, f'category_not_close_to_actionable:{cat}'
+    if suppression_reason in _CONTROL_ELIGIBLE_SUPPRESSION_REASONS:
+        return True, f'policy_suppressed:{suppression_reason}'
+    return False, f'quality_suppressed:{suppression_reason}'
+
+
+def _universe_snapshot(symbols: list[str]) -> dict[str, Any]:
+    """Compute a stable snapshot hash of the candidate universe for this run."""
+    sorted_syms = sorted({s.upper() for s in symbols if s})
+    members_hash = hashlib.sha256('|'.join(sorted_syms).encode()).hexdigest()[:16]
+    snap_id = f'univ-{members_hash}'
+    return {
+        'watchlist_snapshot_id': snap_id,
+        'universe_snapshot_id': snap_id,
+        'source_universe_name': 'watchlist_holdings_radar',
+        'source_universe_members_hash': members_hash,
+        'source_universe_size': len(sorted_syms),
+    }
 
 
 def _load_json(path: Path, default: Any) -> Any:
@@ -514,11 +617,19 @@ def _row_counts_toward_dedupe(row: dict[str, Any]) -> bool:
     return bool(row.get('alert_sent')) or bool(row.get('counts_toward_dedupe'))
 
 
+def _row_matches_today(row: dict[str, Any], today: str) -> bool:
+    timestamp = str(row.get('timestamp') or '')
+    if timestamp[:10] == today:
+        return True
+    dedupe_key = str(row.get('dedupe_key') or '')
+    return dedupe_key.startswith(f"{today}:")
+
+
 def _existing_day_keys() -> set[str]:
     today = _today_utc()
     keys: set[str] = set()
     for row in _read_jsonl(ALERT_LOG):
-        if str(row.get('timestamp') or '')[:10] != today:
+        if not _row_matches_today(row, today):
             continue
         if row.get('suppression_reason') is None and _row_counts_toward_dedupe(row):
             keys.add(str(row.get('dedupe_key') or ''))
@@ -529,14 +640,14 @@ def _day_selected_count() -> int:
     today = _today_utc()
     total = 0
     for row in _read_jsonl(ALERT_LOG):
-        if str(row.get('timestamp') or '')[:10] != today:
+        if not _row_matches_today(row, today):
             continue
         if row.get('suppression_reason') is None and _row_counts_toward_dedupe(row) and str(row.get('alert_tier') or '') != 'HOLDING_RISK_WARNING':
             total += 1
     return total
 
 
-def _build_base_candidate(ticker: str, source: str, row: dict[str, Any], live_row: dict[str, Any] | None, portfolio_gate: dict[str, Any], event_risk: dict[str, Any], tier: str | None, suppression_reason: str | None, holding_context: dict[str, Any] | None = None) -> dict[str, Any]:
+def _build_base_candidate(ticker: str, source: str, row: dict[str, Any], live_row: dict[str, Any] | None, portfolio_gate: dict[str, Any], event_risk: dict[str, Any], tier: str | None, suppression_reason: str | None, holding_context: dict[str, Any] | None = None, universe_snapshot: dict[str, Any] | None = None) -> dict[str, Any]:
     candidate_quality_score = _n(row.get('final_score'))
     old_live_score = _n((live_row or {}).get('confidence')) if live_row else None
     holding_context = holding_context or {}
@@ -584,7 +695,46 @@ def _build_base_candidate(ticker: str, source: str, row: dict[str, Any], live_ro
         'dollar_risk_to_invalidation': holding_context.get('dollar_risk_to_invalidation'),
         'risk_label': holding_context.get('risk_label'),
         'exposure_context_limited': holding_context.get('exposure_context_limited'),
+        # --- Evaluation entry policy fields (locked: next_regular_session_open) ---
+        **_build_eval_entry(row),
+        # --- Universe snapshot (survivorship bias control) ---
+        **(universe_snapshot or {
+            'watchlist_snapshot_id': None,
+            'universe_snapshot_id': None,
+            'source_universe_name': None,
+            'source_universe_members_hash': None,
+            'source_universe_size': None,
+        }),
+        # --- Suppression control fields ---
+        'suppression_plain_reason': _suppression_plain_reason(suppression_reason),
+        **dict(zip(
+            ('suppression_control_eligible', 'suppression_control_reason'),
+            _suppression_control_eligible(suppression_reason, row.get('final_candidate_category')),
+        )),
     }
+
+
+def _build_eval_entry(row: dict[str, Any]) -> dict[str, Any]:
+    """Build evaluation entry policy fields using current wall-clock time."""
+    try:
+        alert_ts_utc = datetime.now(timezone.utc)
+        price_val = row.get('suggested_entry_price')
+        signal_price = float(price_val) if isinstance(price_val, (int, float)) and price_val > 0 else None
+        return build_eval_entry_fields(
+            alert_ts_utc,
+            signal_price=signal_price,
+            signal_price_source='suggested_entry_price' if signal_price is not None else None,
+        )
+    except Exception:
+        return {
+            'alert_timestamp_et': None,
+            'alert_market_session': 'unknown',
+            'evaluation_entry_policy': 'next_regular_session_open',
+            'evaluation_entry_timestamp': None,
+            'evaluation_entry_date': None,
+            'executable_price_available': False,
+            'executable_price_source': 'unavailable',
+        }
 
 
 def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False) -> dict[str, Any]:
@@ -594,6 +744,8 @@ def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False)
     radar = _candidate_radar_symbols()
     positions = load_active_positions()
     merged = sorted(watch | hold | radar | set(positions.keys()))
+    # Compute stable universe snapshot for survivorship bias tracking
+    univ_snapshot = _universe_snapshot(merged)
     source_by_symbol: dict[str, str] = {}
     for sym in merged:
         in_live = sym in watch or sym in hold
@@ -606,8 +758,30 @@ def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False)
             source_by_symbol[sym] = 'candidate_radar'
 
     live_rows = _latest_live_rows(set(merged))
-    holdings_monitor = build_position_monitor_report({ticker: {'planned_horizon': rec.planned_horizon} for ticker, rec in positions.items()})
+    holdings_monitor = build_position_monitor_report({
+        ticker: {
+            'planned_horizon': rec.planned_horizon,
+            'entry_price': rec.entry_price,
+            'entry_date': rec.entry_date,
+        }
+        for ticker, rec in positions.items()
+    })
     holding_context_map = {str(row.get('ticker') or '').upper(): row for row in holdings_monitor.get('positions', [])}
+
+    # --- Portfolio constraint setup (runs once; errors are non-fatal) ---
+    _pc_constraints = _pc_load_constraints()
+    _pc_sector_map = _pc_load_sector_map()
+    portfolio_exposure: dict[str, Any] = {}
+    portfolio_constraint_violations: list[dict[str, Any]] = []
+    try:
+        portfolio_exposure = _pc_compute_exposure(
+            holdings_monitor.get('positions', []),
+            sector_map_override=_pc_sector_map,
+        )
+        portfolio_constraint_violations = _pc_check_holdings(portfolio_exposure, _pc_constraints)
+    except Exception:
+        pass
+
     existing_keys = set() if fresh_review else _existing_day_keys()
     day_selected_count = 0 if fresh_review else _day_selected_count()
 
@@ -624,7 +798,7 @@ def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False)
         if tier == 'ACTIONABLE_CANDIDATE' and portfolio_gate.get('portfolio_risk_label') == 'watch_only':
             suppression_reason = 'portfolio_risk_watch_only'
             tier = None
-        base = _build_base_candidate(ticker, source_by_symbol[ticker], row, live_rows.get(ticker), portfolio_gate, event_risk, tier, suppression_reason, holding_context_map.get(ticker))
+        base = _build_base_candidate(ticker, source_by_symbol[ticker], row, live_rows.get(ticker), portfolio_gate, event_risk, tier, suppression_reason, holding_context_map.get(ticker), universe_snapshot=univ_snapshot)
         candidates.append(base)
         if tier:
             prelim_selected.append(base)
@@ -670,12 +844,47 @@ def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False)
             cand['alert_tier'] = 'SUPPRESSED'
         suppressed.append(cand)
 
+    # Apply portfolio constraint downgrade to selected candidates.
+    # block_add: ACTIONABLE WATCH → WATCH / WAIT + [PORTFOLIO LIMIT] in suggested_action.
+    # warn: advice group unchanged; [PORTFOLIO CAUTION] appended to suggested_action.
+    # Errors are non-fatal — the unmodified candidate row is kept.
+    if portfolio_exposure:
+        for i, cand in enumerate(selected):
+            try:
+                ticker = str(cand.get('ticker') or '').upper()
+                # Sector for new candidates: sector_map.json first, then holdings exposure
+                cand_sector = (
+                    _pc_sector_map.get(ticker)
+                    or (portfolio_exposure.get('positions', {}).get(ticker, {}).get('sector'))
+                )
+                check = _pc_check_candidate(ticker, cand_sector, portfolio_exposure, _pc_constraints)
+                if check['verdict'] != 'ok':
+                    selected[i] = _pc_apply_downgrade(cand, check)
+            except Exception:
+                pass
+
     if write_log:
         for row in selected + suppressed:
             if fresh_review:
                 row['review_only'] = True
                 row['counts_toward_dedupe'] = False
             _append_jsonl(ALERT_LOG, row)
+
+    # Persist evaluation-grade daily candles for all scanned symbols + benchmarks.
+    # Runs regardless of write_log/fresh_review — candle history is objective market
+    # data and accumulates continuously.  Errors are captured and returned; they do
+    # not abort the scan.
+    candle_persistence: dict[str, Any] = {'skipped': False}
+    if fresh_review:
+        candle_persistence = {'skipped': True, 'reason': 'fresh_review'}
+    else:
+        try:
+            candle_persistence = persist_evaluation_candles(
+                list(merged),
+                source_run_id=univ_snapshot.get('universe_snapshot_id'),
+            )
+        except Exception as exc:
+            candle_persistence = {'error': str(exc), 'symbols_persisted': 0}
 
     return {
         'generated_at': now_iso(),
@@ -685,6 +894,9 @@ def collect_alert_candidates(write_log: bool = True, fresh_review: bool = False)
         'suppressed': suppressed,
         'all_candidates': candidates,
         'active_positions': holdings_monitor.get('positions', []),
+        'portfolio_exposure': portfolio_exposure,
+        'portfolio_constraint_violations': portfolio_constraint_violations,
+        'candle_persistence': candle_persistence,
     }
 
 
@@ -724,14 +936,14 @@ def format_alert_candidates_brief(report: dict[str, Any]) -> str:
         lines.append('- none')
     else:
         for row in cap_suppressed[:12]:
-            lines.append(f"- {row['ticker']} — {row.get('suppression_reason')}")
+            lines.append(f"- {row['ticker']} — {row.get('suppression_plain_reason') or 'Suppressed by run cap.'}")
 
     lines.extend(['', 'Other suppressed:'])
     if not other_suppressed:
         lines.append('- none')
     else:
         for row in other_suppressed[:12]:
-            lines.append(f"- {row['ticker']} — {row.get('suppression_reason') or 'suppressed'}")
+            lines.append(f"- {row['ticker']} — {row.get('suppression_plain_reason') or 'Suppressed pending review.'}")
     lines.extend(['', 'Notifications: disabled pending review'])
     return '\n'.join(lines)
 
@@ -789,7 +1001,14 @@ def position_monitor_row(position: PositionRecord) -> dict[str, Any]:
 
 
 def build_position_monitor() -> dict[str, Any]:
-    return build_position_monitor_report({ticker: {'planned_horizon': rec.planned_horizon} for ticker, rec in load_active_positions().items()})
+    return build_position_monitor_report({
+        ticker: {
+            'planned_horizon': rec.planned_horizon,
+            'entry_price': rec.entry_price,
+            'entry_date': rec.entry_date,
+        }
+        for ticker, rec in load_active_positions().items()
+    })
 
 
 def format_position_monitor_brief(report: dict[str, Any]) -> str:

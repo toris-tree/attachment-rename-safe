@@ -11,6 +11,14 @@ HOLDINGS = ROOT / "holdings" / "holdings.json"
 
 from live.candidate_quality import evaluate_live_candidate
 from live.alert_candidates import build_position_monitor, load_active_positions
+from live.portfolio_constraints import (
+    load_constraints as _pc_load_constraints,
+    load_sector_map as _pc_load_sector_map,
+    compute_portfolio_exposure as _pc_compute_exposure,
+    check_holdings_constraints as _pc_check_holdings,
+    format_constraint_summary as _pc_format_summary,
+)
+from live.holdings_analysis import _display_status_label as _holdings_display_status_label, _plain_label as _holdings_plain_label
 
 ACTIONABLE_GROUP = {"GOOD_ENTRY_CANDIDATE"}
 WATCH_WAIT_GROUP = {
@@ -111,13 +119,25 @@ def _reason_summary(row: dict[str, Any]) -> str:
 
 
 def _key_risk(row: dict[str, Any]) -> str:
+    cat = str(row.get("final_candidate_category") or "")
+    category_risks = {
+        "MOMENTUM_EXTENDED_DO_NOT_CHASE": "extended chase risk",
+        "ROLLOVER_RISK": "rollover risk",
+        "FAILED_BREAKOUT_AVOID": "failed breakout risk",
+        "LOW_QUALITY_AVOID": "low quality setup",
+        "LOW_QUALITY_AVOID_CONFIRMED": "confirmed low quality setup",
+        "BAD_LIQUIDITY_AVOID": "bad liquidity",
+        "HOSTILE_REGIME_REVIEW": "hostile regime pressure",
+    }
+    if cat in category_risks:
+        return category_risks[cat]
     if row.get("primary_avoid_reason"):
         return str(row["primary_avoid_reason"]).replace("_", " ").lower()
     cautions = [str(x) for x in (row.get("cautions") or []) if str(x).strip()]
     if cautions:
         return cautions[0]
     if row.get("review_instead_of_avoid_reason"):
-        return str(row["review_instead_of_avoid_reason"])
+        return str(row["review_instead_of_avoid_reason"]).replace("_", " ").lower()
     codes = [str(x) for x in (row.get("classification_reason_codes") or []) if str(x).strip()]
     if codes:
         return codes[0].replace("_", " ").lower()
@@ -163,7 +183,6 @@ def _brief_item(row: dict[str, Any]) -> dict[str, Any]:
     return {
         "ticker": row.get("ticker"),
         "advice_group": _advice_group(row),
-        "internal_category": row.get("final_candidate_category"),
         "priority_tag": _priority_tag(row),
         "final_score": row.get("final_score"),
         "suggested_action": row.get("suggested_watch_action"),
@@ -174,6 +193,11 @@ def _brief_item(row: dict[str, Any]) -> dict[str, Any]:
         "key_risk": _key_risk(row),
         "what_changes_the_decision": _what_changes(row),
     }
+
+
+def _warning_text(row: dict[str, Any]) -> str:
+    ticker = str(row.get("ticker") or "").upper() or "UNKNOWN"
+    return f"{ticker} — {_key_risk(row)}"
 
 
 def _n(value: Any, default: float = 0.0) -> float:
@@ -251,17 +275,17 @@ def build_morning_brief(rows: list[dict[str, Any]]) -> dict[str, Any]:
     watchlist = set(watchlist_symbols())
     holdings = set(holding_symbols())
     active_positions = load_active_positions()
-    active_position_tickers = set(active_positions.keys())
+    tracked_position_tickers = set(active_positions.keys()) | holdings
     actionable = [
         r for r in rows
         if r.get("final_candidate_category") in ACTIONABLE_GROUP
         and not r.get("speculative_momentum_flag")
-        and str(r.get("ticker") or "").upper() not in active_position_tickers
+        and str(r.get("ticker") or "").upper() not in tracked_position_tickers
     ]
     watch_wait = [
         r for r in rows
         if r.get("final_candidate_category") in WATCH_WAIT_GROUP
-        and str(r.get("ticker") or "").upper() not in active_position_tickers
+        and str(r.get("ticker") or "").upper() not in tracked_position_tickers
     ]
     avoid = [
         r for r in rows
@@ -287,14 +311,33 @@ def build_morning_brief(rows: list[dict[str, Any]]) -> dict[str, Any]:
     best_current_opportunity = actionable[0].get("ticker") if actionable else None
     main_market_warning = None
     if avoid:
-        main_market_warning = f"{avoid[0].get('ticker')} — {avoid[0].get('final_candidate_category')}"
+        main_market_warning = _warning_text(avoid[0])
     elif any(r.get("final_candidate_category") == "HOSTILE_REGIME_REVIEW" for r in watch_wait):
         top_hostile = next(r for r in watch_wait if r.get("final_candidate_category") == "HOSTILE_REGIME_REVIEW")
-        main_market_warning = f"{top_hostile.get('ticker')} — HOSTILE_REGIME_REVIEW"
+        main_market_warning = _warning_text(top_hostile)
+
+    active_positions = build_position_monitor().get("positions", [])
+
+    # Portfolio constraint check — errors are non-fatal
+    portfolio_exposure: dict[str, Any] = {}
+    portfolio_constraint_violations: list[dict[str, Any]] = []
+    _pc_constraints: dict[str, Any] = {}
+    try:
+        _pc_constraints = _pc_load_constraints()
+        _pc_sector_map = _pc_load_sector_map()
+        portfolio_exposure = _pc_compute_exposure(
+            active_positions, sector_map_override=_pc_sector_map
+        )
+        portfolio_constraint_violations = _pc_check_holdings(portfolio_exposure, _pc_constraints)
+    except Exception:
+        pass
 
     return {
         "generated_at": datetime.now().isoformat(timespec="seconds"),
-        "active_positions": build_position_monitor().get("positions", []),
+        "active_positions": active_positions,
+        "portfolio_exposure": portfolio_exposure,
+        "portfolio_constraint_violations": portfolio_constraint_violations,
+        "portfolio_constraints_config": _pc_constraints,
         "morning_summary": {
             "actionable_count": len(actionable),
             "watch_wait_count": len(watch_wait),
@@ -316,37 +359,55 @@ def build_morning_brief(rows: list[dict[str, Any]]) -> dict[str, Any]:
         "hidden_default_count": len(hidden),
         "all_actionable_watch_names": [r.get("ticker") for r in actionable],
         "top_watch_wait_names": [r.get("ticker") for r in watch_wait],
-        "do_not_chase_warnings": [f"{r.get('ticker')} — {r.get('final_candidate_category')}" for r in avoid],
+        "do_not_chase_warnings": [_warning_text(r) for r in avoid],
     }
 
 
 def format_brief_text(brief: dict[str, Any]) -> str:
     lines = ["MSA Morning Brief v1", ""]
     summary = brief.get("morning_summary") or {}
-    lines.append(
-        "Morning summary: "
-        f"actionable_count={summary.get('actionable_count', 0)}; "
-        f"watch_wait_count={summary.get('watch_wait_count', 0)}; "
-        f"avoid_warning_count={summary.get('avoid_warning_count', 0)}; "
-        f"best_current_opportunity={summary.get('best_current_opportunity') or 'none'}; "
-        f"main_market_warning={summary.get('main_market_warning') or 'none'}"
-    )
+    lines.append("BEHAVIOR SUMMARY:")
+    lines.append(f"- actionable names: {summary.get('actionable_count', 0)}")
+    lines.append(f"- watch/wait names: {summary.get('watch_wait_count', 0)}")
+    lines.append(f"- avoid warnings: {summary.get('avoid_warning_count', 0)}")
+    lines.append(f"- best current opportunity: {summary.get('best_current_opportunity') or 'none'}")
+    lines.append(f"- main market warning: {summary.get('main_market_warning') or 'none'}")
     lines.append("")
-    lines.append("Stable v1 behavior summary:")
+    lines.append("Behavior rules in force:")
     for item in brief.get("stable_v1_behavior_summary", []):
         lines.append(f"- {item}")
+
+    # Portfolio constraints section
+    portfolio_exposure = brief.get("portfolio_exposure") or {}
+    portfolio_violations = brief.get("portfolio_constraint_violations") or []
+    pc_config = brief.get("portfolio_constraints_config") or {}
+    if portfolio_exposure or portfolio_violations:
+        lines.extend(["", "PORTFOLIO CONSTRAINTS:"])
+        constraint_lines = _pc_format_summary(portfolio_exposure, portfolio_violations, pc_config)
+        for cl in constraint_lines:
+            lines.append(cl)
 
     lines.extend(["", "ACTIVE POSITIONS:"])
     active_positions = brief.get("active_positions") or []
     if not active_positions:
         lines.append("- No tracked active positions.")
     else:
-        for row in active_positions:
-            lines.append(f"- {row['ticker']}: {row['verdict']}")
-            lines.append(f"  entry/current/return: {row['entry_price']} / {row.get('current_price') or 'n/a'} / {row.get('return_pct')}%")
-            lines.append(f"  timeframe: {row.get('timeframe') or 'n/a'}")
-            lines.append(f"  risk line: {row.get('risk_line') or 'n/a'}")
-            lines.append(f"  suggested action: {row.get('suggested_action')}")
+        from live.exit_discipline import format_position_lines, SEVERITY_ORDER
+        # Sort by exit severity first so sell-advised positions appear at top
+        sorted_positions = sorted(
+            active_positions,
+            key=lambda r: SEVERITY_ORDER.get(r.get("monitor_severity") or "info", 99),
+        )
+        for row in sorted_positions:
+            ec = row.get("exit_classification") or {}
+            if ec.get("monitor_state"):
+                pos_lines = format_position_lines(ec, debug=False)
+                for pl in pos_lines:
+                    lines.append(pl)
+            else:
+                # Fallback for rows without exit classification (e.g. data-blocked)
+                lines.append(f"- {row['ticker']}: {_holdings_display_status_label(row.get('status_label'))}")
+                lines.append(f"  suggested action: {_holdings_plain_label(row.get('suggested_action'))}")
 
     def add_section(title: str, rows: list[dict[str, Any]], empty: str) -> None:
         lines.extend(["", title + ":"])
@@ -357,7 +418,6 @@ def format_brief_text(brief: dict[str, Any]) -> str:
             lines.append(f"- ticker: {row['ticker']}")
             lines.append(f"  advice group: {row['advice_group']}")
             lines.append(f"  priority tag: {row['priority_tag']}")
-            lines.append(f"  internal category: {row['internal_category']}")
             lines.append(f"  final score: {row['final_score']}")
             lines.append(f"  suggested action: {row['suggested_action']}")
             lines.append(f"  entry zone: {row['entry_zone'] or 'n/a'}")
@@ -367,6 +427,7 @@ def format_brief_text(brief: dict[str, Any]) -> str:
             lines.append(f"  key risk: {row['key_risk']}")
             lines.append(f"  what changes the decision: {row['what_changes_the_decision']}")
 
+    lines.extend(["", "NEW CANDIDATES:"])
     add_section("ACTIONABLE WATCH", brief.get("actionable_watch", []), "No actionable names today.")
     add_section("WATCH / WAIT", brief.get("watch_wait", []), "No watch/wait names worth surfacing.")
     add_section("DO NOT CHASE / AVOID FOR NOW", brief.get("do_not_chase", []), "No notable avoid warnings.")

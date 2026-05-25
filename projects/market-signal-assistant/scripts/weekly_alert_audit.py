@@ -9,11 +9,11 @@ from pathlib import Path
 from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
-RUNTIME_STATE = Path('/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts/state.json')
 DET_RUNTIME_DIR = Path('/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts')
 REPORTS_DIR = ROOT / 'reports'
 PHASE2_STATE_DIR = ROOT / 'state'
-HIGH_VALUE_STATES = ('ACTIONABLE_GOLDEN', 'CONFIRMED')
+NOTIFIABLE_STATES = ('ACTIONABLE_GOLDEN',)
+REVIEW_ONLY_STATES = ('CONFIRMED',)
 
 import sys
 sys.path.insert(0, str(ROOT))
@@ -77,7 +77,7 @@ def runtime_metrics() -> dict[str, Any]:
 
 def _signal_notice_key(symbol: str, final_state: str) -> str | None:
     if final_state == 'ACTIONABLE_GOLDEN':
-        return f'buy:{symbol}:ACTIONABLE'
+        return f'golden-entry:{symbol}'
     if final_state == 'CONFIRMED':
         return f'buy:{symbol}:CONFIRMED'
     return None
@@ -91,8 +91,10 @@ def _new_episode(previous_ts: datetime | None, current_ts: datetime, gap_minutes
 
 
 def build_report(days: int = 7, episode_gap_minutes: int = 90) -> dict[str, Any]:
-    runtime_state = load_json(RUNTIME_STATE, {'notices': {}})
-    notices = runtime_state.get('notices', {}) if isinstance(runtime_state.get('notices'), dict) else {}
+    delivery_state = load_json(DET_RUNTIME_DIR / 'delivery' / 'delivery_state.json', {})
+    delivered = delivery_state.get('delivered_by_key', {}) if isinstance(delivery_state.get('delivered_by_key'), dict) else {}
+    legacy_runtime_state = load_json(Path('/home/tori/.openclaw/workspace/runtime/local/market-signal-alerts/state.json'), {'notices': {}})
+    legacy_notices = legacy_runtime_state.get('notices', {}) if isinstance(legacy_runtime_state.get('notices'), dict) else {}
 
     with connect(ENGINE_DB) as con:
         state_counts = [
@@ -143,7 +145,9 @@ def build_report(days: int = 7, episode_gap_minutes: int = 90) -> dict[str, Any]
         key = (str(row['symbol']), str(row['final_state']))
         if _new_episode(last_seen.get(key), observed, episode_gap_minutes):
             notice_key = _signal_notice_key(*key)
-            notice = notices.get(notice_key or '', {}) if notice_key else {}
+            delivered_notice = delivered.get(notice_key or '', {}) if notice_key else {}
+            legacy_notice = legacy_notices.get(notice_key or '', {}) if notice_key else {}
+            notified_at = delivered_notice.get('sent_at') or legacy_notice.get('notified_at')
             current_episode[key] = {
                 'symbol': key[0],
                 'final_state': key[1],
@@ -152,9 +156,10 @@ def build_report(days: int = 7, episode_gap_minutes: int = 90) -> dict[str, Any]
                 'rows': 0,
                 'max_confidence': row.get('confidence'),
                 'notice_key': notice_key,
-                'notified': bool(notice.get('notified_at')),
-                'notified_at': notice.get('notified_at'),
-                'episode_started_at': notice.get('episode_started_at'),
+                'delivery_mode': 'notifiable' if key[1] in NOTIFIABLE_STATES else 'review_only',
+                'notified': bool(notified_at) if key[1] in NOTIFIABLE_STATES else False,
+                'notified_at': notified_at,
+                'episode_started_at': delivered_notice.get('sent_at') or legacy_notice.get('episode_started_at'),
                 'sample_narrative': row.get('narrative_summary'),
             }
             episodes.append(current_episode[key])
@@ -168,6 +173,8 @@ def build_report(days: int = 7, episode_gap_minutes: int = 90) -> dict[str, Any]
 
     episode_counter = Counter((e['final_state'] for e in episodes))
     notified_counter = Counter((e['final_state'] for e in episodes if e['notified']))
+    missed_notifiable = [e for e in episodes if e['final_state'] in NOTIFIABLE_STATES and not e['notified']]
+    review_only = [e for e in episodes if e['final_state'] in REVIEW_ONLY_STATES]
     symbol_rollup: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for episode in episodes:
         symbol_rollup[episode['symbol']].append({
@@ -175,6 +182,7 @@ def build_report(days: int = 7, episode_gap_minutes: int = 90) -> dict[str, Any]
             'rows': episode['rows'],
             'first_seen': episode['first_seen'],
             'last_seen': episode['last_seen'],
+            'delivery_mode': episode.get('delivery_mode'),
             'notified': episode['notified'],
         })
 
@@ -182,13 +190,15 @@ def build_report(days: int = 7, episode_gap_minutes: int = 90) -> dict[str, Any]
         'generated_at': now_iso(),
         'window_days': days,
         'episode_gap_minutes': episode_gap_minutes,
-        'high_value_states': list(HIGH_VALUE_STATES),
+        'notifiable_states': list(NOTIFIABLE_STATES),
+        'review_only_states': list(REVIEW_ONLY_STATES),
         'signal_state_counts': state_counts,
         'high_value_episode_counts': {
             'total': len(episodes),
             'by_state': dict(episode_counter),
             'notified_by_state': dict(notified_counter),
-            'missed': len([e for e in episodes if not e['notified']]),
+            'missed_notifiable': len(missed_notifiable),
+            'review_only': len(review_only),
         },
         'episodes': episodes,
         'alert_suppression_counts': alert_reason_counts,
@@ -209,14 +219,20 @@ def format_report(report: dict[str, Any]) -> str:
     lines.extend(['', 'High-value episodes:'])
     counts = report.get('high_value_episode_counts', {})
     lines.append(f"- Total episodes: {counts.get('total', 0)}")
-    for state in HIGH_VALUE_STATES:
+    for state in NOTIFIABLE_STATES:
         total = counts.get('by_state', {}).get(state, 0)
         noticed = counts.get('notified_by_state', {}).get(state, 0)
         lines.append(f"- {state}: {noticed}/{total} notified")
-    lines.append(f"- Missed episodes: {counts.get('missed', 0)}")
+    for state in REVIEW_ONLY_STATES:
+        total = counts.get('by_state', {}).get(state, 0)
+        lines.append(f"- {state}: review-only ({total} seen, not expected to page)")
+    lines.append(f"- Missed notifiable episodes: {counts.get('missed_notifiable', 0)}")
     lines.extend(['', 'Per-symbol episodes:'])
     for symbol, episodes in sorted(report.get('symbols', {}).items()):
-        rendered = ', '.join(f"{e['final_state']} x{e['rows']} ({'notified' if e['notified'] else 'missed'})" for e in episodes)
+        rendered = ', '.join(
+            f"{e['final_state']} x{e['rows']} ({'notified' if e['notified'] else ('review-only' if e.get('delivery_mode') == 'review_only' else 'missed')})"
+            for e in episodes
+        )
         lines.append(f"- {symbol}: {rendered}")
     lines.extend(['', 'Alert recorder suppression counts:'])
     for row in report.get('alert_suppression_counts', []):

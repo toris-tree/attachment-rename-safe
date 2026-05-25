@@ -41,12 +41,15 @@ class PriceContext:
 
 
 def fetch_candles(symbol: str, timeframe: str = "1d", limit: int = 80) -> list[dict[str, Any]]:
+    with connect(MARKET_DB) as con:
+        rows = con.execute("SELECT * FROM candles WHERE symbol=? AND timeframe=? ORDER BY candle_timestamp DESC LIMIT ?", (symbol.upper(), timeframe, limit)).fetchall()
+    local_rows = [dict(r) for r in reversed(rows)]
+    if local_rows:
+        return local_rows
     provider_rows = fetch_provider_candles(symbol, timeframe, limit)
     if provider_rows:
         return provider_rows
-    with connect(MARKET_DB) as con:
-        rows = con.execute("SELECT * FROM candles WHERE symbol=? AND timeframe=? ORDER BY candle_timestamp DESC LIMIT ?", (symbol.upper(), timeframe, limit)).fetchall()
-    return [dict(r) for r in reversed(rows)]
+    return []
 
 
 def _observed_at_from_epoch(ts: int | float | None) -> str:
@@ -128,6 +131,20 @@ def fetch_provider_candles(symbol: str, timeframe: str = "1d", limit: int = 80) 
     except Exception:
         return []
     return []
+
+
+def _latest_candle_timestamp(rows: list[dict[str, Any]]) -> float:
+    if not rows:
+        return 0.0
+    raw = rows[-1].get("candle_timestamp") or rows[-1].get("observed_at")
+    if isinstance(raw, datetime):
+        return raw.timestamp()
+    if not raw:
+        return 0.0
+    try:
+        return datetime.fromisoformat(str(raw).replace("Z", "+00:00")).timestamp()
+    except Exception:
+        return 0.0
 
 
 def sma(values: list[float], n: int) -> float | None:

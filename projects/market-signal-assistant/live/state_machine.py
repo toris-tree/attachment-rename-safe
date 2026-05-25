@@ -93,7 +93,7 @@ def build_state_vector(symbol: str, contexts: dict[str, Any], previous_final_sta
         data_gaps.append("missing_volume_confirmation")
     if rs_state in {None, "UNKNOWN"}:
         data_gaps.append("missing_relative_strength")
-    if time_status != "OK":
+    if time_status not in {"OK", "UNKNOWN_OK"}:
         blockers.append("time_sync_not_ok")
     if tradability_status == "UNKNOWN":
         why_not.append("tradability_unknown")

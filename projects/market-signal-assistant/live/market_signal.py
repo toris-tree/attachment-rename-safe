@@ -19,6 +19,8 @@ from live.macro_expectation_consensus import compute_macro_expectation_consensus
 from live.news_context import compute_news_context
 from live.polymarket_context import compute_polymarket_context
 from live.price_context import compute_price_context, fetch_candles
+from live.providers.base import ProviderConfig
+from live.providers.nasdaq import NasdaqAnalystProvider, parse_nasdaq_quote_info
 from live.regime_governor import classify_regime
 from live.signal_policy import classify_signal_state
 from live.sector_context import compute_sector_context
@@ -31,6 +33,34 @@ from live.truth_decay import apply_truth_decay
 def _latest_candle_observed_at(symbol: str) -> str | None:
     candles = fetch_candles(symbol, "1d", 1)
     return candles[-1]["observed_at"] if candles else None
+
+
+def _latest_quote_observed_at(symbol: str) -> str | None:
+    try:
+        cfg = ProviderConfig(ROOT / "config" / "data_providers.json")
+        if not cfg.provider_enabled("nasdaq_analyst"):
+            return None
+        quote = parse_nasdaq_quote_info(NasdaqAnalystProvider(cfg).quote_info(symbol))
+        return quote.get("price_as_of")
+    except Exception:
+        return None
+
+
+def _freshest_market_observed_at(symbol: str) -> str | None:
+    candidates = [_latest_candle_observed_at(symbol), _latest_quote_observed_at(symbol)]
+    best_text: str | None = None
+    best_dt = None
+    for value in candidates:
+        if not value:
+            continue
+        try:
+            dt = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        except Exception:
+            continue
+        if best_dt is None or dt > best_dt:
+            best_dt = dt
+            best_text = str(value)
+    return best_text
 
 
 def scan_symbol(symbol: str) -> dict[str, Any]:
@@ -52,7 +82,7 @@ def scan_symbol(symbol: str) -> dict[str, Any]:
     news = compute_news_context(symbol)
     event = compute_event_context(symbol, news)
     missing_bid_ask = "missing_or_invalid_bid_ask" in (execution.get("blockers") or [])
-    health = evaluate_data_health({"latest_candle_observed_at": _latest_candle_observed_at(symbol), "max_age_minutes": 60*96, "quote_delayed": False, "provider_conflict": bool(provider.get("provider_conflict")), "time_sync_status": time_sync.get("status"), "missing_bid_ask": missing_bid_ask, "corporate_action_uncertain": "corporate_action_uncertain" in event.get("blockers", [])}).to_dict()
+    health = evaluate_data_health({"latest_candle_observed_at": _freshest_market_observed_at(symbol), "max_age_minutes": 60*96, "quote_delayed": False, "provider_conflict": bool(provider.get("provider_conflict")), "time_sync_status": time_sync.get("status"), "missing_bid_ask": missing_bid_ask, "corporate_action_uncertain": "corporate_action_uncertain" in event.get("blockers", [])}).to_dict()
     vector = build_state_vector(
         symbol,
         {

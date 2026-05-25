@@ -15,8 +15,7 @@ sys.path.insert(0, str(ROOT))
 # 13s rate-limit interval, so use no-key Yahoo/Stooq fallbacks here.
 os.environ.setdefault("MSA_SKIP_MASSIVE", "1")
 
-from live.price_context import compute_price_context
-from live.sector_context import compute_sector_context
+from live.candidate_quality import CATEGORY_ORDER, append_signal_rows, evaluate_live_candidate
 
 CONFIG = ROOT / "config" / "smart_universe.json"
 FOCUS_POSITIONS = ROOT / "config" / "focus_positions.json"
@@ -124,172 +123,77 @@ def n(value: Any, default: float = 0.0) -> float:
 
 
 def entry_score(symbol: str) -> dict[str, Any]:
-    p = compute_price_context(symbol).to_dict()
-    rs = compute_sector_context(symbol, "QQQ")
-    reasons: list[str] = []
-    cautions: list[str] = []
-    score = 0.0
-
-    if not p.get("has_data"):
-        return {
-            "ticker": symbol,
-            "confidence": 0,
-            "status": "NO_DATA",
-            "reasons": ["no price/volume data"],
-            "cautions": [],
-            "price": p,
-            "relative_strength": rs,
-        }
-
-    if p.get("trend_state") == "BULLISH":
-        score += 28
-        reasons.append("above 20-day trend")
-    else:
-        cautions.append("not above 20-day trend")
-
-    ma50 = p.get("ma50")
-    close = p.get("latest_close")
-    if isinstance(ma50, (int, float)) and isinstance(close, (int, float)) and close > ma50:
-        score += 12
-        reasons.append("above 50-day trend")
-
-    vz = p.get("volume_zscore")
-    rvol = p.get("rvol")
-    if isinstance(vz, (int, float)):
-        if vz >= 3:
-            score += 25
-            reasons.append(f"extreme volume z={vz}")
-        elif vz >= 2:
-            score += 19
-            reasons.append(f"strong volume z={vz}")
-        elif vz >= 1:
-            score += 11
-            reasons.append(f"notable volume z={vz}")
-        else:
-            cautions.append("volume not yet confirming")
-    if isinstance(rvol, (int, float)) and rvol >= 1.3:
-        score += min(10, (rvol - 1.0) * 8)
-        reasons.append(f"relative volume {rvol}x")
-
-    rs_state = rs.get("relative_strength_state")
-    if rs_state == "STRONG":
-        score += 18
-        reasons.append(f"20d relative strength +{rs.get('rs_20d')} vs QQQ")
-    elif rs_state == "NEUTRAL":
-        score += 6
-    elif rs_state == "WEAK":
-        score -= 10
-        cautions.append(f"weak relative strength {rs.get('rs_20d')} vs QQQ")
-
-    dist = p.get("distance_from_ma20_atr")
-    if isinstance(dist, (int, float)):
-        if 0 <= dist <= 1.5:
-            score += 10
-            reasons.append("not overextended from 20-day")
-        elif 1.5 < dist <= 2.5:
-            score -= 5
-            cautions.append("extended; watch entry quality")
-        elif dist > 2.5:
-            score -= 20
-            cautions.append("overextended; chase risk")
-
-    raw_score = round(max(0, min(100, score)), 1)
-    vz_ok = isinstance(p.get("volume_zscore"), (int, float)) and p.get("volume_zscore") >= 3
-    rs_ok = rs.get("relative_strength_state") == "STRONG"
-    trend_ok = p.get("trend_state") == "BULLISH"
-    dist = p.get("distance_from_ma20_atr")
-    not_exhausted = not (isinstance(dist, (int, float)) and dist > 2.5)
-    strong_entry_ready = bool(trend_ok and vz_ok and rs_ok and not_exhausted)
-
-    # Confidence here is for the radar/watchlist only. "Golden" is reserved for
-    # separately confirmed actionable setups from the stricter engine, so this
-    # report must never label a name as golden on its own.
-    confidence = raw_score
-    if not strong_entry_ready:
-        cap = 74.0
-        if not rs_ok:
-            cap = min(cap, 69.0)
-        if not vz_ok:
-            cap = min(cap, 64.0)
-        if not not_exhausted:
-            cap = min(cap, 67.0)
-        confidence = min(confidence, cap)
-
-    confidence = round(max(0, min(100, confidence)), 1)
-    if confidence >= 85:
-        status = "HIGH_MOMENTUM_WATCH"
-    elif confidence >= 75:
-        status = "STRONG_ENTRY_CANDIDATE"
-    elif confidence >= 70:
-        status = "ENTRY_WATCH"
-    elif confidence >= 55:
-        status = "DEVELOPING"
-    else:
-        status = "WEAK_OR_NO_ENTRY"
-
-    return {
-        "ticker": symbol,
-        "confidence": confidence,
-        "raw_score": raw_score,
-        "strong_entry_ready": strong_entry_ready,
-        "status": status,
-        "reasons": reasons[:4],
-        "cautions": cautions[:3],
-        "price": p,
-        "relative_strength": rs,
-    }
+    return evaluate_live_candidate(symbol)
 
 
 def exit_score(symbol: str) -> dict[str, Any]:
-    p = compute_price_context(symbol).to_dict()
-    rs = compute_sector_context(symbol, "QQQ")
+    row = evaluate_live_candidate(symbol)
     reasons: list[str] = []
     score = 0.0
-    if not p.get("has_data"):
-        return {"ticker": symbol, "confidence": 0, "status": "NO_DATA", "reasons": ["no price/volume data"]}
-    if p.get("trend_state") != "BULLISH":
-        score += 35
+    category = row.get("final_candidate_category")
+    price = row.get("price") or {}
+    rs = row.get("relative_strength") or {}
+    latest_close = price.get("latest_close") or 0.0
+    ma50 = price.get("ma50") or 0.0
+    if category == "BAD_LIQUIDITY_AVOID":
+        score += 80
+        reasons.append("bad liquidity avoid")
+    elif row.get("true_low_quality_flag") or category == "LOW_QUALITY_AVOID_CONFIRMED":
+        score += 70
+        reasons.append("confirmed structural weakness")
+    elif category == "FAILED_BREAKOUT_AVOID" and price.get("recent_close_above_prebreakout_pivot"):
+        score += 30
+        reasons.append("confirmed failed breakout")
+    elif category == "ROLLOVER_RISK":
+        score += 20
+        reasons.append("rollover risk")
+    if price.get("trend_state") != "BULLISH":
+        score += 10
         reasons.append("lost 20-day trend")
-    ma50 = p.get("ma50")
-    close = p.get("latest_close")
-    if isinstance(ma50, (int, float)) and isinstance(close, (int, float)) and close < ma50:
-        score += 25
-        reasons.append("below 50-day trend")
+    if ma50 and latest_close < ma50:
+        score += 20
+        reasons.append("lost 50-day support")
     if rs.get("relative_strength_state") == "WEAK":
-        score += 20
-        reasons.append(f"weak 20d relative strength {rs.get('rs_20d')} vs QQQ")
-    vz = p.get("volume_zscore")
-    # High volume is bearish only when paired with trend damage. Bullish high
-    # volume in an intact uptrend should support the entry thesis, not inflate
-    # exit risk.
-    if isinstance(vz, (int, float)) and vz >= 2 and score >= 35:
-        score += 20
-        reasons.append(f"high-volume weakness z={vz}")
+        score += 15
+        reasons.append("relative strength weak")
+    if rs.get("rs_trend_direction") == "WEAKENING":
+        score += 10
+        reasons.append("relative strength weakening")
+    if (row.get("rollover_penalty") or 0) >= 30:
+        score += 10
+        reasons.append("trend quality weakening")
+    if (row.get("failed_breakout_penalty") or 0) >= 25 and price.get("recent_close_above_prebreakout_pivot"):
+        score += 10
+        reasons.append("failed breakout behavior")
+    if (row.get("event_risk_penalty") or 0) >= 25:
+        score += 5
+        reasons.append("hostile regime / event backdrop")
     confidence = round(max(0, min(100, score)), 1)
     return {
         "ticker": symbol,
         "confidence": confidence,
         "status": "STRONG_EXIT_SIGNAL" if confidence >= 70 else "NO_STRONG_EXIT",
-        "reasons": reasons[:4],
-        "price": p,
-        "relative_strength": rs,
+        "reasons": reasons[:4] or ["no strong exit signal"],
+        "price": price,
+        "relative_strength": row.get("relative_strength") or {},
+        "final_candidate_category": category,
     }
 
 
 def ranked_candidates() -> list[dict[str, Any]]:
     held = active_holdings()
     rows = [entry_score(sym) for sym in universe() if sym not in held]
-    rows.sort(key=lambda r: (n(r.get("confidence")), r.get("ticker", "")), reverse=True)
+    rows.sort(key=lambda r: (CATEGORY_ORDER.get(str(r.get("final_candidate_category")), -1), n(r.get("final_score")), r.get("ticker", "")), reverse=True)
     return rows
 
 
 def holding_entry_reviews() -> list[dict[str, Any]]:
     rows = [entry_score(sym) for sym in sorted(active_holdings())]
     for r in rows:
-        conf = n(r.get("confidence"))
-        if conf >= 70:
+        category = r.get("final_candidate_category")
+        if category == "GOOD_ENTRY_CANDIDATE":
             r["holding_thesis"] = "ENTRY_THESIS_INTACT"
-        elif conf >= 55:
+        elif category in {"GOOD_STOCK_WATCH_PULLBACK", "BREAKOUT_CONFIRMATION_PENDING", "GREAT_STOCK_BAD_ENTRY", "CATALYST_HOLD", "SPECULATIVE_STARTER"}:
             r["holding_thesis"] = "ENTRY_THESIS_WEAKENING"
         else:
             r["holding_thesis"] = "ENTRY_THESIS_BROKEN"
@@ -306,35 +210,45 @@ def format_morning() -> str:
     ranked = ranked_candidates()
     threshold = n(cfg.get("strong_entry_threshold", 70))
     strong_threshold = n(cfg.get("escalate_entry_threshold", 75), 75)
-    top = [r for r in ranked if n(r.get("confidence")) >= threshold][:5]
+    allowed = {"GOOD_ENTRY_CANDIDATE", "BREAKOUT_CONFIRMATION_PENDING", "GOOD_STOCK_WATCH_PULLBACK", "GREAT_STOCK_BAD_ENTRY", "CATALYST_HOLD", "QUALITY_UNKNOWN_MOMENTUM_OK", "SPECULATIVE_STARTER", "SPECULATIVE_MOMENTUM_HIGH_RISK"}
+    top = [r for r in ranked if r.get("final_candidate_category") in allowed and n(r.get("final_score")) >= threshold][:5]
+    append_signal_rows(top, source="candidate_radar:morning")
     exits = holding_exits()
     lines = [f"MSA Opening Watch — {datetime.now().strftime('%a %b %-d, %Y')}"]
     section_label = (
-        "Strong entry candidates to watch at/after the open:"
+        "Professional-grade candidate categories at/after the open:"
         if threshold >= strong_threshold
-        else "Entry watch candidates to monitor at/after the open:"
+        else "Professional-grade watch categories at/after the open:"
     )
     none_label = (
-        "- No strong entry candidates right now."
-        if threshold >= strong_threshold
-        else "- No entry watch candidates cleared the morning watch threshold."
+        "- No GOOD_ENTRY_CANDIDATE or watch-worthy pullback/breakout setups cleared the threshold."
     )
     lines.append(section_label)
     if not top:
         lines.append(none_label)
     for i, row in enumerate(top, 1):
-        reasons = "; ".join(row.get("reasons") or ["ranking only; needs confirmation"])
+        reasons = "; ".join(row.get("reasons") or ["needs manual review"])
         cautions = "; ".join(row.get("cautions") or [])
-        line = f"{i}. {row['ticker']} — confidence {row['confidence']}% ({row['status']}): {reasons}"
-        if row.get("raw_score") != row.get("confidence"):
-            line += f". Raw momentum {row.get('raw_score')}%, capped below actionable-golden confirmation"
+        price = row.get("price") or {}
+        chg = price.get("daily_change")
+        chg_pct = price.get("daily_change_pct")
+        if chg is None or chg_pct is None:
+            change_text = "change unavailable"
+        else:
+            change_text = f"day {chg:+.2f} / {chg_pct:+.2f}%"
+        line = (
+            f"{i}. {row['ticker']} — {row['final_candidate_category']} ({row['final_score']}%): "
+            f"{reasons}. {change_text}. Watch action: {row.get('suggested_watch_action')}"
+        )
+        if row.get("price", {}).get("volume_confirmation_state") == "PENDING":
+            line += ". Volume confirmation pending; early-session partial volume not penalized"
         if cautions:
             line += f". Caution: {cautions}"
         lines.append(line)
-    qualifier = "Strong candidates" if threshold >= strong_threshold else "Watch candidates"
-    lines.append(f"{qualifier} meeting >= {int(threshold)}% confidence: {len(top)}.")
+    qualifier = "Candidate categories" if threshold >= strong_threshold else "Watch categories"
+    lines.append(f"{qualifier} meeting >= {int(threshold)}% final score: {len(top)}.")
     if len(top) < 5:
-        lines.append("Below-threshold movers omitted to keep the list decision-useful.")
+        lines.append("Below-threshold or avoid-category names omitted to keep the list decision-useful.")
     lines.append("")
     lines.append("Current holdings:")
     if exits:
@@ -353,8 +267,20 @@ def format_intraday(mark: bool = False, audience: str = "manager") -> str:
     remove_threshold = n(cfg.get("remove_watch_threshold", 45), 45)
     wl = watchlist()
     top = ranked_candidates()
-    add = [r for r in top if r["ticker"] not in wl and n(r.get("confidence")) >= threshold][:5]
-    weaken = [r for r in top if r["ticker"] in wl and n(r.get("confidence")) < remove_threshold]
+    add = [
+        r for r in top
+        if r["ticker"] not in wl
+        and r.get("final_candidate_category") in {"GOOD_ENTRY_CANDIDATE", "BREAKOUT_CONFIRMATION_PENDING", "GOOD_STOCK_WATCH_PULLBACK", "CATALYST_HOLD", "QUALITY_UNKNOWN_MOMENTUM_OK", "SPECULATIVE_STARTER", "SPECULATIVE_MOMENTUM_HIGH_RISK"}
+        and n(r.get("final_score")) >= threshold
+    ][:5]
+    append_signal_rows(add, source="candidate_radar:intraday")
+    weaken = [
+        r for r in top
+        if r["ticker"] in wl and (
+            r.get("final_candidate_category") in {"ROLLOVER_RISK", "FAILED_BREAKOUT_AVOID", "LOW_QUALITY_AVOID_CONFIRMED", "BAD_LIQUIDITY_AVOID", "MOMENTUM_EXTENDED_DO_NOT_CHASE", "HOSTILE_REGIME_REVIEW", "INCOMPLETE_DATA_REVIEW", "REVIEW_NOT_AVOID", "SPECULATIVE_MOMENTUM_HIGH_RISK"}
+            or n(r.get("final_score")) < remove_threshold
+        )
+    ]
     exits = holding_exits()
     # Avoid turning old long-term holdings into noisy entry-thesis alerts. For
     # holdings, Sam wants only strong exits; entry-thesis monitoring is useful
@@ -406,7 +332,7 @@ def format_intraday(mark: bool = False, audience: str = "manager") -> str:
         lines = ["MSA → Tori internal review: possible watchlist adds"]
         for r in fresh_adds:
             streak = int(add_streaks.get(r["ticker"], {}).get("count", 0))
-            lines.append(f"- {r['ticker']} — {r['confidence']}% after {streak} qualifying checks: {'; '.join(r.get('reasons') or [])}")
+            lines.append(f"- {r['ticker']} — {r['final_candidate_category']} at {r['final_score']}% after {streak} qualifying checks: {'; '.join(r.get('reasons') or [])}")
         lines.append("Internal only: no alert to Sam unless Tori decides it affects entry decision quality.")
         messages.append("\n".join(lines))
 
@@ -420,7 +346,7 @@ def format_intraday(mark: bool = False, audience: str = "manager") -> str:
     if fresh_removes and audience == "manager":
         lines = ["MSA → Tori internal review: watchlist signals weakened"]
         for r in fresh_removes:
-            lines.append(f"- {r['ticker']} — now {r['confidence']}% ({r['status']}): {'; '.join(r.get('cautions') or ['signal below keep threshold'])}")
+            lines.append(f"- {r['ticker']} — now {r['final_score']}% ({r['final_candidate_category']}): {'; '.join(r.get('cautions') or ['signal below keep threshold'])}")
         lines.append("Internal only: no alert to Sam unless Tori decides it affects entry/watchlist decision quality.")
         messages.append("\n".join(lines))
 
@@ -450,13 +376,13 @@ def format_intraday(mark: bool = False, audience: str = "manager") -> str:
         lines = ["MSA Telegram alert: focused position thesis watch"]
         for r in fresh_thesis_reviews:
             reason = '; '.join((r.get('cautions') or r.get('reasons') or ['entry thesis below threshold'])[:3])
-            lines.append(f"- {r['ticker']} — entry confidence now {r['confidence']}%: {reason}")
+            lines.append(f"- {r['ticker']} — entry category {r.get('final_candidate_category')} at {r['final_score']}%: {reason}")
         lines.append("No holding change was made. Review only; not an auto-sell instruction.")
         messages.append("\n".join(lines))
 
     state["last_checked_at"] = ts
-    state["last_top5"] = [{k: r[k] for k in ("ticker", "confidence", "status") if k in r} for r in top[:5]]
-    state["last_holding_entry_reviews"] = [{k: r[k] for k in ("ticker", "confidence", "status", "holding_thesis") if k in r} for r in holding_entry_reviews()]
+    state["last_top5"] = [{k: r[k] for k in ("ticker", "final_score", "final_candidate_category") if k in r} for r in top[:5]]
+    state["last_holding_entry_reviews"] = [{k: r[k] for k in ("ticker", "final_score", "final_candidate_category", "holding_thesis") if k in r} for r in holding_entry_reviews()]
     state["last_watchlist"] = sorted(wl)
     state["add_streaks"] = add_streaks
     if mark:
@@ -480,7 +406,9 @@ def main(argv: list[str] | None = None) -> int:
         if out:
             print(out)
     elif args.cmd == "json":
-        print(json.dumps({"generated_at": now_iso(), "top": ranked_candidates(), "holding_entry_reviews": holding_entry_reviews(), "holding_exits": holding_exits()}, indent=2))
+        top = ranked_candidates()
+        append_signal_rows(top, source="candidate_radar:json")
+        print(json.dumps({"generated_at": now_iso(), "top": top, "holding_entry_reviews": holding_entry_reviews(), "holding_exits": holding_exits()}, indent=2))
     return 0
 
 

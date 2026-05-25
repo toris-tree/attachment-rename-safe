@@ -110,7 +110,11 @@ def pending(entries: list[dict[str, Any]], state: dict[str, Any]) -> list[dict[s
     sent_ids = set(state.get('sent_ids', []))
     delivered = state.get('delivered_by_key', {}) if isinstance(state.get('delivered_by_key'), dict) else {}
     ready: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    seen_keys: set[str] = set()
     for entry in entries:
+        if entry['id'] in seen_ids or entry['event_key'] in seen_keys:
+            continue
         if entry['id'] in sent_ids:
             continue
         prior = delivered.get(entry['event_key'], {})
@@ -120,6 +124,8 @@ def pending(entries: list[dict[str, Any]], state: dict[str, Any]) -> list[dict[s
             if age_min < entry['cooldown_minutes']:
                 continue
         ready.append(entry)
+        seen_ids.add(entry['id'])
+        seen_keys.add(entry['event_key'])
     ready.sort(key=lambda e: (e['priority'], e.get('observed_at') or e.get('created_at') or '', e['source'], e['event_key']))
     return ready
 

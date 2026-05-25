@@ -93,6 +93,21 @@ class FullPhaseTests(unittest.TestCase):
         self.assertIn('tradability_unknown', vector['why_not'])
         self.assertNotEqual(vector['execution_state'], 'ENTRY_BLOCKED')
 
+    def test_unknown_ok_time_sync_does_not_add_time_blocker(self):
+        vector = build_state_vector('TEST', {
+            'price': {'trend_state': 'BULLISH', 'volume_zscore': 3.5, 'distance_from_ma20_atr': 0.2},
+            'regime': {'regime_state': 'RISK_ON', 'risk_state': 'NORMAL'},
+            'execution': {'execution_state': 'CLEAN', 'execution_quality': 95.0, 'blockers': []},
+            'sector': {'relative_strength_state': 'STRONG'},
+            'health': {'status': 'OK', 'data_fidelity_score': 80},
+            'time_sync': {'status': 'UNKNOWN_OK'},
+            'tradability': {'status': 'TRADABLE'},
+            'event': {},
+            'macro': {},
+        })
+        self.assertEqual(vector['time_sync_status'], 'UNKNOWN_OK')
+        self.assertNotIn('time_sync_not_ok', vector['blockers'])
+
     def test_effective_fill_partial_penalty(self):
         fill = simulate_buy(1000, [(15.00, 200), (15.05, 200)])
         self.assertEqual(fill.filled_qty, 400)

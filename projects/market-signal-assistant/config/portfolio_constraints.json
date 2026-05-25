@@ -1,0 +1,6 @@
+{
+  "max_position_weight_pct": 25.0,
+  "max_sector_exposure_pct": 50.0,
+  "max_single_position_dollar_risk": 2000.0,
+  "block_add_language_on_breach": true
+}
