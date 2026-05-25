@@ -298,6 +298,22 @@ def _lot_action_summary(ticker: str) -> dict[str, Any] | None:
     }
 
 
+def _earliest_tax_lot_open_date(ticker: str) -> str | None:
+    summary = _lot_action_summary(ticker)
+    if not summary:
+        return None
+    dates: list[date] = []
+    for lot in summary.get('lots') or []:
+        if not isinstance(lot, dict):
+            continue
+        parsed = _purchase_date(lot.get('open_date'))
+        if parsed is not None:
+            dates.append(parsed)
+    if not dates:
+        return None
+    return min(dates).isoformat()
+
+
 def _lot_label_and_action(ticker: str, excessive_risk: bool) -> tuple[str, str] | None:
     summary = _lot_action_summary(ticker)
     if not summary:
@@ -652,8 +668,11 @@ def analyze_tracked_holding(ticker: str, holding: dict[str, Any] | None = None, 
     exit_entry_price = (
         _n((position_meta or {}).get('entry_price')) or avg_cost or current_price
     )
-    exit_entry_date = str((position_meta or {}).get('entry_date') or
-                          (holding or {}).get('purchase_date') or '')
+    inferred_purchase_date = (
+        (holding or {}).get('purchase_date')
+        or _earliest_tax_lot_open_date(ticker.upper())
+    )
+    exit_entry_date = str((position_meta or {}).get('entry_date') or inferred_purchase_date or '')
     exit_position_dict = {
         'ticker': ticker,
         'entry_price': exit_entry_price,
@@ -669,7 +688,7 @@ def analyze_tracked_holding(ticker: str, holding: dict[str, Any] | None = None, 
         'ticker': ticker.upper(),
         'shares': shares,
         'avg_cost': avg_cost,
-        'purchase_date': (holding or {}).get('purchase_date'),
+        'purchase_date': inferred_purchase_date,
         'account': (holding or {}).get('account'),
         'notes': (holding or {}).get('notes'),
         'current_price': current_price,
@@ -929,10 +948,7 @@ def format_holdings_summary_brief(report: dict[str, Any]) -> str:
         lines.append(f"  unrealized P/L: {_fmt_signed_money(row.get('unrealized_pnl_dollars')) or 'n/a'} / {_fmt_pct(row.get('unrealized_pnl_pct')) or 'n/a'}")
         lines.append(f"  position weight: {_weight_context_text(row.get('position_weight_pct'), bool(row.get('exposure_context_limited')))}")
         lines.append(f"  risk label: {_display_status_label(row.get('risk_label'))}")
-        lines.append(f"  stock: {_display_status_label(row.get('stock_action'))}")
-        lines.append(f"  portfolio: {_display_status_label(row.get('portfolio_action'))}")
-        lines.append(f"  tax action: {_display_status_label(row.get('tax_action'))}")
-        lines.append(f"  final action: {_display_status_label(row.get('status_label'))}")
+        lines.append(f"  advice: {_display_status_label(row.get('status_label'))}")
     return '\n'.join(lines)
 
 
@@ -995,6 +1011,10 @@ def build_position_monitor_report(active_position_meta: dict[str, dict[str, Any]
                 'sector_weight_pct': by_ticker[row['ticker']].get('sector_weight_pct'),
                 'status_label': by_ticker[row['ticker']].get('status_label'),
                 'suggested_action': by_ticker[row['ticker']].get('suggested_action'),
+                # Use portfolio-weighted final_action so "Portfolio read" reflects actual
+                # concentration context — the initial call uses NORMAL_POSITION which
+                # may miss hard-max / oversized checks done in build_holdings_summary.
+                'final_action': by_ticker[row['ticker']].get('final_action'),
             })
         else:
             row['position_weight_pct'] = None
@@ -1081,17 +1101,49 @@ def format_position_monitor_brief(report: dict[str, Any], debug: bool = False) -
                 lines.append(f"{row.get('ticker') or 'UNKNOWN'} — {_display_status_label(row.get('status_label'))}")
                 lines.append(f"  Suggested action: {_plain_label(row.get('suggested_action'))}")
             # Show portfolio context (never hidden — it is position data, not reason codes)
+            sev = str(row.get('monitor_severity') or 'info')
             if row.get('shares') is not None:
+                readiness = row.get('data_readiness') or {}
+                price_ok = bool(readiness.get('allow_scoring', True))
+                value_str = _fmt_money(row.get('market_value')) or 'n/a'
+                if not price_ok:
+                    value_str = f"{value_str} (stale)"
                 lines.append(
                     f"  Holdings: {row['shares']} shares @ ${row.get('avg_cost') or 'n/a'} avg | "
-                    f"value ~{_fmt_money(row.get('market_value')) or 'n/a'} | "
+                    f"value ~{value_str} | "
                     f"weight {_weight_context_text(row.get('position_weight_pct'), bool(row.get('exposure_context_limited')))}"
                 )
+            # Tax note for actionable positions (SELL or WARNING) — helps evaluate cost of action
+            if not debug and sev in {'sell_advised', 'warning'}:
+                tax_action = row.get('tax_action')
+                _tax_notes: dict[str, str] = {
+                    'LT trim OK': 'long-term gain — favorable to exit',
+                    'ST trim OK': 'short-term gain — may be within tax budget',
+                    'ST defer':   'short-term gain — consider tax cost before exiting',
+                    'Loss review': 'at a loss — exit may qualify for tax-loss harvest',
+                    'Tax-neutral': 'no strong tax timing argument',
+                }
+                tax_note = _tax_notes.get(str(tax_action or ''))
+                if tax_note:
+                    lines.append(f"  Tax: {tax_note}")
             if not debug:
-                # Show the action-layer verdict as a secondary read
+                # Show the action-layer verdict as a secondary read only when it adds
+                # directionally consistent context that the exit lines don't already cover.
                 final = row.get('final_action') or row.get('verdict')
                 if final and final not in {'hold', 'HOLD_AS_PLANNED'}:
-                    lines.append(f"  Portfolio read: {_display_status_label(final)}")
+                    if sev in {'sell_advised', 'warning'}:
+                        # Exit discipline lines already give full direction; skip portfolio read
+                        # to avoid showing contradictory "Add OK" or "Hold; add blocked" labels.
+                        pass
+                    elif sev == 'caution':
+                        # Only surface portfolio read when it confirms the trim/reduce direction.
+                        final_disp = _display_status_label(final)
+                        _trim_signals = {'trim', 'Trim', 'risk', 'Risk', 'sell', 'Sell',
+                                         'exit', 'Exit', 'loss', 'Loss', 'reduce', 'Reduce'}
+                        if any(tok in final_disp for tok in _trim_signals):
+                            lines.append(f"  Portfolio read: {final_disp}")
+                    else:
+                        lines.append(f"  Portfolio read: {_display_status_label(final)}")
             else:
                 lines.append(f"  stock_action={row.get('stock_action')} | portfolio_action={row.get('portfolio_action')} | tax_action={row.get('tax_action')} | final={row.get('final_action')}")
                 lines.append(f"  stock_reason_codes={row.get('stock_reason_codes')}")
