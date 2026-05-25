@@ -384,18 +384,27 @@ def classify_position_state(
         and current is not None
         and current >= target
     )
+    # For time-bounded plans: gain-from-cost is reasonable extension proxy.
+    # For open/legacy holdings: gain-from-cost only reflects how long ago you bought —
+    # it is NOT evidence of overextension. Use technical signals only.
     large_gain_fading = (
         pnl_pct is not None
         and pnl_pct >= max(stop_dist_pct, _LARGE_GAIN_PCT)
         and (extension_penalty >= _EXTENSION_PENALTY_THRESHOLD or deteriorating)
     )
+    technical_overextension = (
+        deteriorating
+        and extension_penalty >= _EXTENSION_PENALTY_THRESHOLD
+    )
+
     if target_hit:
         return _result("TAKE_PARTIAL_PROFIT_CONSIDER")
-    if large_gain_fading:
-        # Open/legacy holdings have no MSA-defined target — use neutral language
-        # that doesn't falsely imply a planned target was reached.
-        override = _OPEN_HOLD_PROFIT_TRIM_REASON if _open_plan else None
-        return _result("TAKE_PARTIAL_PROFIT_CONSIDER", reason_override=override)
+    if _open_plan:
+        # Require BOTH deterioration AND technical overextension — not cost-basis gain.
+        if technical_overextension:
+            return _result("TAKE_PARTIAL_PROFIT_CONSIDER", reason_override=_OPEN_HOLD_PROFIT_TRIM_REASON)
+    elif large_gain_fading:
+        return _result("TAKE_PARTIAL_PROFIT_CONSIDER")
 
     # --- Rule 5: MOVE_RISK_TO_BREAKEVEN_CONSIDER ---
     meaningful_gain = (

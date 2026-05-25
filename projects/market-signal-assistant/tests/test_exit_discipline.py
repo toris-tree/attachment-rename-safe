@@ -158,17 +158,34 @@ class TestClassifyPositionState(unittest.TestCase):
         self.assertNotEqual(result["monitor_state"], "PLAN_EXPIRED_NO_FOLLOW_THROUGH",
                              msg="open holding plan must not trigger plan-expiry")
 
-    def test_open_holding_large_gain_uses_neutral_language(self):
-        """Large gain (no MSA target) on open holding → TAKE_PARTIAL_PROFIT with neutral language."""
+    def test_open_holding_large_gain_alone_does_not_trim(self):
+        """Large cost-basis gain alone must NOT trigger trim for an open/legacy holding.
+
+        Gain-from-cost is not extension evidence — a 60% gain bought 3 years ago
+        says nothing about whether the position is technically overextended today.
+        """
+        pos = _position(entry_price=100.0, entry_date=_date_ago(500),
+                        planned_horizon="open holding")
+        # Big gain but healthy technicals — should NOT be CAUTION trim
+        cand = _candidate(current_price=175.0, invalidation=120.0,
+                          extension_penalty=20.0, target=None,
+                          trend="BULLISH", category="GOOD_ENTRY_CANDIDATE")
+        result = self._classify(pos, cand)
+        self.assertNotEqual(result["monitor_state"], "TAKE_PARTIAL_PROFIT_CONSIDER",
+                            msg="gain-from-cost alone must not trigger trim on open holdings")
+
+    def test_open_holding_technical_breakdown_triggers_trim(self):
+        """Genuine technical deterioration AND overextension → TAKE_PARTIAL_PROFIT with neutral language."""
         pos = _position(entry_price=100.0, entry_date=_date_ago(400),
                         planned_horizon="open holding")
-        # target=None so target_hit is False; only large_gain_fading triggers
+        # Both deterioration (ROLLOVER_RISK) and high extension penalty
         cand = _candidate(current_price=175.0, invalidation=120.0,
-                          extension_penalty=20.0, target=None)
+                          extension_penalty=20.0, target=None,
+                          category="ROLLOVER_RISK", trend="BELOW_20MA")
         result = self._classify(pos, cand)
         self.assertEqual(result["monitor_state"], "TAKE_PARTIAL_PROFIT_CONSIDER")
         self.assertNotIn("planned target", result["exit_reason_plain"],
-                         msg="open-hold trim reason must not claim an MSA planned target was hit")
+                         msg="open-hold trim reason must not claim a planned target was hit")
         self.assertIn("entry cost", result["exit_reason_plain"])
 
     # Rule 3: EARLY_EXIT_WARNING
