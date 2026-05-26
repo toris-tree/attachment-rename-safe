@@ -139,6 +139,14 @@ _OPEN_HOLD_PROFIT_TRIM_REASON: str = (
     "Suggested action: consider trimming 25% or 50%; keep remainder only if trend holds."
 )
 
+# Reason override for HOLD_AS_PLANNED on open/legacy holdings (no fixed window)
+_OPEN_HOLD_HOLD_REASON: str = (
+    "Hold. Open position — within acceptable risk parameters. "
+    "No fixed time window or target defined. "
+    "Suggested action: continue holding; consider documenting exit criteria "
+    "(target price, thesis-invalidation date, or concentration limit)."
+)
+
 # Fail-categories that signal the trade thesis is broken
 _FAILED_CATEGORIES: frozenset[str] = frozenset({
     "FAILED_BREAKOUT_AVOID",
@@ -421,8 +429,10 @@ def classify_position_state(
         return _result("MOVE_RISK_TO_BREAKEVEN_CONSIDER")
 
     # --- Rule 6: HOLD_EXTEND_3_TO_5_DAYS ---
+    # Open/legacy holdings have no fixed window to "extend" — skip this rule for them.
     if (
-        held >= days_max
+        not _open_plan
+        and held >= days_max
         and pnl_pct is not None
         and pnl_pct > _HOLD_EXTEND_MIN_PNL_PCT
         and trend_state == "BULLISH"
@@ -436,6 +446,9 @@ def classify_position_state(
         return _result("REVIEW_MANUALLY_EVENT_RISK")
 
     # --- Default: HOLD_AS_PLANNED ---
+    # Open holdings have no fixed plan to "hold as planned" — use honest language.
+    if _open_plan:
+        return _result("HOLD_AS_PLANNED", reason_override=_OPEN_HOLD_HOLD_REASON)
     return _result("HOLD_AS_PLANNED")
 
 

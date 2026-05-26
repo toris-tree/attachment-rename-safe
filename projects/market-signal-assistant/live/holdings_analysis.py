@@ -36,6 +36,8 @@ DEFAULT_TRIM_FRACTION = 0.25
 SMALL_DOLLAR_RISK = 500.0
 NORMAL_DOLLAR_RISK = 2000.0
 ELEVATED_DOLLAR_RISK = 5000.0
+# Matches portfolio_constraints.json — positions above this trigger CAUTION escalation
+CONCENTRATION_WARNING_WEIGHT_PCT = 25.0
 TAX_BRACKET_BUDGET = {
     'filing_status': 'married_filing_jointly',
     'prior_year_wages': 128777.0,
@@ -338,6 +340,35 @@ def _pct_above(current: float | None, baseline: float | None) -> float | None:
     return ((current - baseline) / baseline) * 100.0
 
 
+def _days_to_ltcg_note(row: dict[str, Any]) -> str | None:
+    """Return a timing note if the earliest lot's LTCG date is within 180 days."""
+    lot_summary = row.get('tax_lot_summary')
+    if not isinstance(lot_summary, dict):
+        return None
+    today = datetime.now().date()
+    soonest: date | None = None
+    for lot in (lot_summary.get('lots') or []):
+        if not isinstance(lot, dict):
+            continue
+        if str(lot.get('tax_action') or '') == 'ignore_tiny_lot':
+            continue
+        ltd_str = lot.get('long_term_date')
+        if not ltd_str:
+            continue
+        try:
+            ltd = date.fromisoformat(str(ltd_str))
+        except Exception:
+            continue
+        if soonest is None or ltd < soonest:
+            soonest = ltd
+    if soonest is None:
+        return None
+    days_remaining = (soonest - today).days
+    if days_remaining <= 0 or days_remaining > 180:
+        return None
+    return f"{days_remaining} day{'s' if days_remaining != 1 else ''} to long-term status ({soonest.isoformat()})"
+
+
 def _excessive_risk_flags(row: dict[str, Any], current_price: float | None, invalidation: float | None) -> list[str]:
     candidate = row.get('raw_candidate') or row
     price = row.get('price') or candidate.get('price') or {}
@@ -591,6 +622,9 @@ def _tax_layer(*, lot_override: tuple[str, str] | None, holding_period_bucket: s
         return 'Loss review', 'possible tax-loss harvest if thesis weakens', ['TAX_LOSS_REVIEW']
     if (lot_override and lot_override[0] == 'LT trim OK') or holding_period_bucket == 'taxable_long_term_gain':
         return 'LT trim OK', 'already long-term', ['TAX_LONG_TERM_OK']
+    # Risk overrides tax waiting advice — short-term gain but exit is required
+    if lot_override and lot_override[0] == 'ST risk trim':
+        return 'ST risk trim', 'risk forces exit despite short-term tax cost', ['TAX_ST_RISK_TRIM']
     if (lot_override and lot_override[0] == 'ST trim OK') or (tax_defer_trim and st_trim_within_budget):
         return 'ST trim OK', 'inside tax budget', ['TAX_SHORT_TERM_OK']
     if (lot_override and lot_override[0] == 'ST defer') or tax_defer_trim:
@@ -1021,6 +1055,15 @@ def build_position_monitor_report(active_position_meta: dict[str, dict[str, Any]
             row['risk_label'] = _exposure_label(None, row.get('dollar_risk_to_invalidation'), True)
             row['exposure_context_limited'] = True
         row['verdict'] = row.get('status_label') or 'hold'
+        # Elevate severity to CAUTION for positions over the formal concentration limit
+        weight = _n(row.get('position_weight_pct'))
+        if weight is not None and weight > CONCENTRATION_WARNING_WEIGHT_PCT:
+            current_sev = str(row.get('monitor_severity') or 'info')
+            if SEVERITY_ORDER.get(current_sev, 99) > SEVERITY_ORDER.get('caution', 2):
+                row['monitor_severity'] = 'caution'
+                ec = row.get('exit_classification')
+                if isinstance(ec, dict):
+                    ec['severity'] = 'caution'
     positions.sort(key=lambda r: (
         SEVERITY_ORDER.get(r.get('monitor_severity') or 'info', 3),
         _status_priority(r['verdict']),
@@ -1117,14 +1160,20 @@ def format_position_monitor_brief(report: dict[str, Any], debug: bool = False) -
             if not debug and sev in {'sell_advised', 'warning'}:
                 tax_action = row.get('tax_action')
                 _tax_notes: dict[str, str] = {
-                    'LT trim OK': 'long-term gain — favorable to exit',
-                    'ST trim OK': 'short-term gain — may be within tax budget',
-                    'ST defer':   'short-term gain — consider tax cost before exiting',
-                    'Loss review': 'at a loss — exit may qualify for tax-loss harvest',
-                    'Tax-neutral': 'no strong tax timing argument',
+                    'LT trim OK':   'long-term gain — favorable to exit',
+                    'ST trim OK':   'short-term gain — may be within tax budget',
+                    'ST defer':     'short-term gain — consider deferring to long-term if possible',
+                    'ST risk trim': 'short-term gain — risk demands exit despite higher tax rate',
+                    'Loss review':  'at a loss — exit may qualify for tax-loss harvest',
+                    'Tax-neutral':  'no strong tax timing argument',
                 }
                 tax_note = _tax_notes.get(str(tax_action or ''))
                 if tax_note:
+                    # Append LTCG timing when deferral window is actionable (within 180 days)
+                    if str(tax_action or '') in {'ST risk trim', 'ST defer'}:
+                        ltcg = _days_to_ltcg_note(row)
+                        if ltcg:
+                            tax_note = f"{tax_note}; {ltcg}"
                     lines.append(f"  Tax: {tax_note}")
             if not debug:
                 # Show the action-layer verdict as a secondary read only when it adds
@@ -1144,6 +1193,15 @@ def format_position_monitor_brief(report: dict[str, Any], debug: bool = False) -
                             lines.append(f"  Portfolio read: {final_disp}")
                     else:
                         lines.append(f"  Portfolio read: {_display_status_label(final)}")
+            # Concentration note — shown whenever the formal limit is breached
+            if not debug:
+                weight = _n(row.get('position_weight_pct'))
+                if weight is not None and weight > CONCENTRATION_WARNING_WEIGHT_PCT:
+                    lines.append(
+                        f"  Concentration: {weight:.1f}% of tracked holdings — "
+                        f"exceeds {CONCENTRATION_WARNING_WEIGHT_PCT:.0f}% limit; "
+                        f"consider trimming to reduce exposure"
+                    )
             else:
                 lines.append(f"  stock_action={row.get('stock_action')} | portfolio_action={row.get('portfolio_action')} | tax_action={row.get('tax_action')} | final={row.get('final_action')}")
                 lines.append(f"  stock_reason_codes={row.get('stock_reason_codes')}")

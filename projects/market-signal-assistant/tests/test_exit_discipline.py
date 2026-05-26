@@ -651,5 +651,69 @@ class TestParseHorizonDays(unittest.TestCase):
         self.assertEqual(self._parse("open holding"), (1, 3))
 
 
+# ---------------------------------------------------------------------------
+# Open-plan specific behaviour (Rule 6 guard + HOLD_AS_PLANNED language)
+# ---------------------------------------------------------------------------
+
+class TestOpenPlanBehaviour(unittest.TestCase):
+
+    def _classify(self, pos, cand, er=None):
+        from live.exit_discipline import classify_position_state
+        return classify_position_state(pos, cand, er or _event_risk())
+
+    def test_rule6_never_fires_for_open_holding(self):
+        """Open holdings with BULLISH trend and profit must NOT produce HOLD_EXTEND_3_TO_5_DAYS."""
+        pos = _position(entry_price=100.0, entry_date=_date_ago(10),
+                        planned_horizon="open holding")
+        # All conditions for Rule 6 satisfied except the plan type
+        cand = _candidate(current_price=106.0, trend="BULLISH",
+                          extension_penalty=0.0, category="GOOD_ENTRY_CANDIDATE",
+                          target=None)
+        result = self._classify(pos, cand)
+        self.assertNotEqual(result["monitor_state"], "HOLD_EXTEND_3_TO_5_DAYS")
+
+    def test_hold_as_planned_open_uses_honest_language(self):
+        """HOLD_AS_PLANNED for an open holding must NOT say 'within the expected window'."""
+        pos = _position(entry_price=100.0, entry_date=_date_ago(5),
+                        planned_horizon="open holding")
+        cand = _candidate(current_price=103.0, trend="BULLISH",
+                          extension_penalty=0.0, category="GOOD_ENTRY_CANDIDATE",
+                          target=None)
+        result = self._classify(pos, cand)
+        self.assertEqual(result["monitor_state"], "HOLD_AS_PLANNED")
+        self.assertNotIn("expected window", result["exit_reason_plain"])
+        self.assertIn("No fixed time window", result["exit_reason_plain"])
+
+    def test_open_holding_never_fires_plan_expired(self):
+        """'open holding' has no time window — plan-expiry must never fire even long after."""
+        pos = _position(entry_price=100.0, entry_date=_date_ago(365),
+                        planned_horizon="open holding")
+        cand = _candidate(current_price=100.5, invalidation=90.0, trend="BELOW_20MA")
+        result = self._classify(pos, cand)
+        self.assertNotEqual(result["monitor_state"], "PLAN_EXPIRED_NO_FOLLOW_THROUGH")
+
+    def test_open_holding_large_gain_alone_does_not_trim(self):
+        """Large cost-basis gain alone must NOT trigger trim for an open/legacy holding."""
+        pos = _position(entry_price=100.0, entry_date=_date_ago(500),
+                        planned_horizon="open holding")
+        cand = _candidate(current_price=175.0, invalidation=120.0,
+                          extension_penalty=20.0, target=None,
+                          trend="BULLISH", category="GOOD_ENTRY_CANDIDATE")
+        result = self._classify(pos, cand)
+        self.assertNotEqual(result["monitor_state"], "TAKE_PARTIAL_PROFIT_CONSIDER")
+
+    def test_open_holding_technical_breakdown_triggers_trim(self):
+        """Genuine technical deterioration AND overextension → TAKE_PARTIAL_PROFIT."""
+        pos = _position(entry_price=100.0, entry_date=_date_ago(400),
+                        planned_horizon="open holding")
+        cand = _candidate(current_price=175.0, invalidation=120.0,
+                          extension_penalty=20.0, target=None,
+                          category="ROLLOVER_RISK", trend="BELOW_20MA")
+        result = self._classify(pos, cand)
+        self.assertEqual(result["monitor_state"], "TAKE_PARTIAL_PROFIT_CONSIDER")
+        self.assertNotIn("planned target", result["exit_reason_plain"])
+        self.assertIn("entry cost", result["exit_reason_plain"])
+
+
 if __name__ == "__main__":
     unittest.main()
