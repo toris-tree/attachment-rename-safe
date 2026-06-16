@@ -1,6 +1,10 @@
 import Database from 'better-sqlite3';
 
-const db = new Database('lostark.db');
+// Canonical DB path. Defaults to the live guild DB; staging/public set BOT_DB_PATH.
+// (dotenv is loaded by index.js before this module is imported.)
+export const DB_FILE = process.env.BOT_DB_PATH || 'lostark.db';
+
+const db = new Database(DB_FILE);
 db.pragma('journal_mode = WAL');
 
 db.exec(`
@@ -259,4 +263,55 @@ export function setTrackedRaidsMessage(discordId, tracked) {
 
 export function clearTrackedRaidsMessage(discordId) {
   return deleteTrackedRaidsMessageStmt.run(String(discordId));
+}
+
+
+// --- Productization: durable interaction-error log (priority 2) ----------------
+// The interaction_errors table is added by migration 0002 and is NOT present on
+// the un-migrated live DB. We therefore detect it lazily and prepare the insert
+// only on first successful use, so importing this module can never throw and a
+// missing table degrades to "log only" instead of crashing an interaction.
+let _interactionErrorsReady = null; // null = unknown, true/false = cached
+let _recordErrorStmt = null;
+
+function interactionErrorsAvailable() {
+  if (_interactionErrorsReady !== null) return _interactionErrorsReady;
+  try {
+    const row = db
+      .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='interaction_errors'")
+      .get();
+    _interactionErrorsReady = !!row;
+  } catch {
+    _interactionErrorsReady = false;
+  }
+  return _interactionErrorsReady;
+}
+
+/**
+ * Persist a failed-interaction record keyed by the error id shown to the user.
+ * No-ops (returns false) if the table is absent or the write fails — it must
+ * never throw into the interaction path.
+ */
+export function recordInteractionError({ errorId, userId, guildId, command, customId, message } = {}) {
+  if (!errorId || !interactionErrorsAvailable()) return false;
+  try {
+    if (!_recordErrorStmt) {
+      _recordErrorStmt = db.prepare(
+        `INSERT OR REPLACE INTO interaction_errors
+           (error_id, user_id, guild_id, command, custom_id, message)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+      );
+    }
+    _recordErrorStmt.run(
+      String(errorId),
+      userId != null ? String(userId) : null,
+      guildId != null ? String(guildId) : null,
+      command != null ? String(command) : null,
+      customId != null ? String(customId) : null,
+      message != null ? String(message).slice(0, 2000) : null,
+    );
+    return true;
+  } catch {
+    return false;
+  }
 }

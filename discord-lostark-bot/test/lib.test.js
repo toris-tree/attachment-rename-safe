@@ -1,15 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { encode, decode, isStale, CUSTOM_ID_VERSION, MAX_CUSTOM_ID_LENGTH } from '../lib/customid.js';
+import { encode, decode, isStale, CUSTOM_ID_VERSION, MAX_CUSTOM_ID_LENGTH } from '../src/lib/customid.js';
 import {
   PLANS, FreeTierProvider, DiscordPremiumProvider, resolveProvider, effectiveMaxToons,
-} from '../lib/entitlements.js';
+} from '../src/lib/entitlements.js';
 import {
   partitionRoster, canAddToon, addToonDecision, reconcileLockState, orderForRetention,
-} from '../lib/toonlimits.js';
-import { createLogger } from '../lib/logger.js';
-import { newErrorId, userFacingMessage, describeInteraction, logInteractionError } from '../lib/errors.js';
+} from '../src/lib/toonlimits.js';
+import { createLogger } from '../src/lib/logger.js';
+import { newErrorId, userFacingMessage, describeInteraction, logInteractionError } from '../src/lib/errors.js';
 
 // ---------- customid ----------
 test('customid encode/decode round-trips with version', () => {

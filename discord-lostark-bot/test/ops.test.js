@@ -4,19 +4,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 
-import { runMigrations, listMigrationFiles } from '../ops/migrate.js';
-import { backupDatabase, pruneBackups } from '../ops/backup.js';
-import { restoreDatabase, lockFileForDb } from '../ops/restore.js';
-import { resolveTargetDb, isProductionDb } from '../ops/_shared.js';
-import { healthSnapshot, exportUserData } from '../ops/diagnostics.js';
-import { openStagingDb } from '../staging-db.js';
+import { runMigrations, listMigrationFiles } from '../src/ops/migrate.js';
+import { backupDatabase, pruneBackups } from '../src/ops/backup.js';
+import { restoreDatabase, lockFileForDb } from '../src/ops/restore.js';
+import { resolveTargetDb, isProductionDb } from '../src/ops/_shared.js';
+import { healthSnapshot, exportUserData } from '../src/ops/diagnostics.js';
+import { openStagingDb } from '../src/staging-db.js';
 import Database from 'better-sqlite3';
 
 let tmp;
 beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'la-ops-')); });
 afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
 
-const MIGR = path.resolve(import.meta.dirname, '../migrations');
+const MIGR = path.resolve(import.meta.dirname, '../src/migrations');
 
 test('migrations apply both, are idempotent, and add productization columns', () => {
   const db = path.join(tmp, 'lostark.staging.db');

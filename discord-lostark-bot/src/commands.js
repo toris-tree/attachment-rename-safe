@@ -1,6 +1,7 @@
 import { SlashCommandBuilder } from 'discord.js';
+import { loadConfig } from './config.js';
 
-export const commands = [
+const baseCommands = [
   new SlashCommandBuilder()
     .setName('toonsetup')
     .setDescription('Interactive setup wizard: count -> names -> ilevels'),
@@ -72,4 +73,29 @@ export const commands = [
     .setName('raidsleft')
     .setDescription('Show incomplete raids left for your top 6 toons'),
 
+];
+
+// Support/diagnostics commands (priority 4). Only registered when
+// FLAG_DIAGNOSTICS_ENABLED=true, so the live guild bot's command set is
+// unchanged by default. Admin-gated handlers live in src/index.js.
+const diagnosticsCommands = [
+  new SlashCommandBuilder()
+    .setName('botinfo')
+    .setDescription('Admin: bot health snapshot (db size, row counts, flags, uptime)'),
+
+  new SlashCommandBuilder()
+    .setName('diag')
+    .setDescription('Admin: export everything stored for a given user (support)')
+    .addStringOption(o => o.setName('user').setDescription('Discord user id').setRequired(true)),
+
+  new SlashCommandBuilder()
+    .setName('exportmydata')
+    .setDescription('Export everything this bot stores about you (sent privately)'),
+];
+
+const config = loadConfig(process.env);
+
+export const commands = [
+  ...baseCommands,
+  ...(config.flags.DIAGNOSTICS_ENABLED ? diagnosticsCommands : []),
 ].map(c => c.toJSON());

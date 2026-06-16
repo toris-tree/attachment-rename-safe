@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadConfig, FLAG_DEFAULTS, pointsAtProduction, assertSafeTarget, PRODUCTION } from '../config.js';
+import { loadConfig, FLAG_DEFAULTS, pointsAtProduction, assertSafeTarget, PRODUCTION } from '../src/config.js';
 
 test('defaults reproduce guild/production-safe behavior', () => {
   const c = loadConfig({});

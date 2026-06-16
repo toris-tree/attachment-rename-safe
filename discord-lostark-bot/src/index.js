@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import {
   ActionRowBuilder,
+  AttachmentBuilder,
   ButtonBuilder,
   ButtonStyle,
   Client,
@@ -122,14 +123,30 @@ import {
 
 import { resetAllActivityChecks } from './db.js';
 import { deactivateActivity, renameActivity, setActivityMinIlevel } from './db.js';
+import { recordInteractionError, DB_FILE } from './db.js';
 
-const token = process.env.DISCORD_TOKEN;
-const adminIds = new Set(
-  (process.env.ADMIN_USER_IDS || '')
-    .split(',')
-    .map(x => x.trim())
-    .filter(Boolean),
-);
+// Productization plumbing (all behavior-preserving with flags at their defaults).
+import { loadConfig } from './config.js';
+import { createLogger } from './lib/logger.js';
+import { newErrorId, userFacingMessage, describeInteraction } from './lib/errors.js';
+import { decode as decodeCustomId, encode as encodeCustomId, CUSTOM_ID_VERSION } from './lib/customid.js';
+import { resolveProvider, effectiveMaxToons } from './lib/entitlements.js';
+import { addToonDecision } from './lib/toonlimits.js';
+import { healthSnapshot, exportUserData } from './ops/diagnostics.js';
+
+// Canonical config + structured logger. Defaults reproduce the current guild
+// bot exactly: profile="guild", commands guild-scoped, every premium/public flag
+// OFF. See src/config.js.
+const config = loadConfig(process.env);
+const log = createLogger({
+  level: process.env.LOG_LEVEL || 'info',
+  base: { svc: 'lostark-bot', profile: config.profile, ui: CUSTOM_ID_VERSION },
+});
+// FreeTierProvider unless PREMIUM is explicitly enabled AND fully configured.
+const entitlements = resolveProvider(config);
+
+const token = config.token;
+const adminIds = config.adminIds; // Set<string>, parsed from ADMIN_USER_IDS
 const voiceChannelAllowlist = new Set(
   (process.env.VOICE_CHANNEL_ALLOWLIST || '')
     .split(',')
@@ -140,6 +157,23 @@ const voiceChannelAllowlist = new Set(
 if (!token) {
   console.error('Missing DISCORD_TOKEN in .env');
   process.exit(1);
+}
+
+log.info('boot', {
+  commandScope: config.commandScope,
+  db: DB_FILE,
+  flags: config.flags,
+  admins: adminIds.size,
+});
+
+// Versioned custom_id emitter (priority 3). Emits "<kind>:v<N>:<owner>:<args...>".
+// Already-posted messages carry legacy (unversioned) ids; decodeCustomId() reads
+// both and yields the SAME {kind, owner, args}, so old and new buttons route
+// identically. When a future release changes a panel's layout, bumping
+// CUSTOM_ID_VERSION makes old buttons decode as `stale`, and the self-heal path
+// re-renders a fresh panel instead of throwing the generic error.
+function cid(kind, owner, ...args) {
+  return encodeCustomId(kind, String(owner), args.map((a) => String(a)));
 }
 
 const client = new Client({
@@ -360,7 +394,7 @@ function buildRaidGoldReferenceComponents(ownerId, includeLowerActs = false) {
   return [
     new ActionRowBuilder().addComponents(
       new ButtonBuilder()
-        .setCustomId(`raidgoldacts:${ownerId}:${includeLowerActs ? 'hide' : 'show'}`)
+        .setCustomId(cid('raidgoldacts', ownerId, includeLowerActs ? 'hide' : 'show'))
         .setLabel(includeLowerActs ? 'Hide Act 1-3' : 'Show Act 1-3')
         .setStyle(ButtonStyle.Secondary),
     ),
@@ -936,22 +970,22 @@ function buildActivitiesView(ownerId, username) {
     components.push(
   	new ActionRowBuilder().addComponents(
     	  new ButtonBuilder()
-      		.setCustomId(`toonnav:${ownerId}:prev:${orderedToonStates[prevIndex].toon.id}`)
+      		.setCustomId(cid('toonnav', ownerId, 'prev', orderedToonStates[prevIndex].toon.id))
       		.setLabel('◀')
       		.setStyle(ButtonStyle.Secondary),
     	  new ButtonBuilder()
       		.setCustomId(
-        	  `toonnav:${ownerId}:nextIncomplete:${nextIncompleteState ? nextIncompleteState.toon.id : focusedState.toon.id}`
+        	  cid('toonnav', ownerId, 'nextIncomplete', nextIncompleteState ? nextIncompleteState.toon.id : focusedState.toon.id)
       		)
       		.setLabel('★')
       		.setStyle(ButtonStyle.Primary)
       		.setDisabled(!orderedToonStates.some(t => t.hasIncomplete)),
     	  new ButtonBuilder()
-      		.setCustomId(`toonnav:${ownerId}:next:${orderedToonStates[nextIndex].toon.id}`)
+      		.setCustomId(cid('toonnav', ownerId, 'next', orderedToonStates[nextIndex].toon.id))
       		.setLabel('▶')
       		.setStyle(ButtonStyle.Secondary),
         new ButtonBuilder()
-          .setCustomId(`raidgold:${ownerId}`)
+          .setCustomId(cid('raidgold', ownerId))
           .setLabel('Gold')
           .setStyle(ButtonStyle.Secondary),
       ),
@@ -960,7 +994,7 @@ function buildActivitiesView(ownerId, username) {
     const raidCountChoices = allowedVisibleRaidCounts(focusedState.toon.ilevel);
     const countButtons = raidCountChoices.map((count) =>
       new ButtonBuilder()
-        .setCustomId(`raidcount:${ownerId}:${focusedState.toon.id}:${count}`)
+        .setCustomId(cid('raidcount', ownerId, focusedState.toon.id, count))
         .setLabel(`${count} raids`)
         .setStyle(
           Number(focusedState.visibleRaidCount) === Number(count)
@@ -970,7 +1004,7 @@ function buildActivitiesView(ownerId, username) {
     );
     const modeButtons = modeActs.map((a) =>
       new ButtonBuilder()
-        .setCustomId(`actmode:${ownerId}:${focusedState.toon.id}:${a.id}`)
+        .setCustomId(cid('actmode', ownerId, focusedState.toon.id, a.id))
         .setLabel(displayRaidButtonCompact(a.name))
         .setStyle(ButtonStyle.Primary),
     );
@@ -988,7 +1022,7 @@ function buildActivitiesView(ownerId, username) {
   if (toggleActs.length) {
     const toggleButtons = toggleActs.map((a) =>
       new ButtonBuilder()
-        .setCustomId(`actbtn:${ownerId}:${focusedState.toon.id}:${a.id}:${a.checked ? 0 : 1}`)
+        .setCustomId(cid('actbtn', ownerId, focusedState.toon.id, a.id, a.checked ? 0 : 1))
         .setLabel(`${a.checked ? '✅' : '⬜'} ${displayRaidButtonCompact(a.name)}`)
         .setStyle(a.checked ? ButtonStyle.Success : ButtonStyle.Secondary),
     );
@@ -1009,7 +1043,7 @@ function buildActivitiesView(ownerId, username) {
 
   if (jumpOptions.length) {
     const jumpSelect = new StringSelectMenuBuilder()
-      .setCustomId(`toonsel:${ownerId}`)
+      .setCustomId(cid('toonsel', ownerId))
       .setPlaceholder('Jump to a toon')
       .setMinValues(1)
       .setMaxValues(1)
@@ -1173,6 +1207,64 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
+      // Support / diagnostics commands (priority 4). Disabled by default; the
+      // command set isn't even registered unless FLAG_DIAGNOSTICS_ENABLED=true,
+      // and these handlers refuse if the flag is somehow off.
+      if (['botinfo', 'diag', 'exportmydata'].includes(interaction.commandName)) {
+        if (!config.flags.DIAGNOSTICS_ENABLED) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Diagnostics are disabled.' });
+          return;
+        }
+        const dbPath = path.resolve(DB_FILE);
+
+        if (interaction.commandName === 'exportmydata') {
+          const data = exportUserData(dbPath, uid);
+          const file = new AttachmentBuilder(Buffer.from(JSON.stringify(data, null, 2), 'utf8'), {
+            name: `lostark-export-${uid}.json`,
+          });
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: `Here is everything this bot stores about you (${data.toons.length} toon(s)).`,
+            files: [file],
+          });
+          return;
+        }
+
+        // botinfo + diag are admin-only.
+        if (!adminIds.has(uid)) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Admin only.' });
+          return;
+        }
+
+        if (interaction.commandName === 'botinfo') {
+          const health = healthSnapshot(dbPath);
+          const lines = [
+            `**Lost Ark bot** · profile \`${config.profile}\` · UI v${CUSTOM_ID_VERSION}`,
+            `uptime: ${Math.floor(process.uptime())}s · node ${process.version}`,
+            `db: \`${health.dbPath}\` — ${health.sizeBytes} bytes (wal ${health.walBytes})`,
+            `schema: ${health.schemaVersion ?? 'baseline (unmigrated)'} · integrity: ${health.integrity}`,
+            'rows: ' + Object.entries(health.counts).map(([k, v]) => `${k}=${v ?? '-'}`).join(' '),
+            'flags: ' + Object.entries(config.flags).map(([k, v]) => `${k}=${v}`).join(' '),
+          ];
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: lines.join('\n') });
+          return;
+        }
+
+        if (interaction.commandName === 'diag') {
+          const target = interaction.options.getString('user', true).trim();
+          const data = exportUserData(dbPath, target);
+          const file = new AttachmentBuilder(Buffer.from(JSON.stringify(data, null, 2), 'utf8'), {
+            name: `lostark-diag-${target}.json`,
+          });
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
+            content: `Export for user \`${target}\`: ${data.toons.length} toon(s).`,
+            files: [file],
+          });
+          return;
+        }
+      }
+
       if (interaction.commandName === 'toonadd') {
         const name = interaction.options.getString('name', true).trim();
         const ilevel = interaction.options.getInteger('ilevel', true);
@@ -1183,6 +1275,17 @@ client.on(Events.InteractionCreate, async interaction => {
         }
         if (ilevel < 1 || ilevel > 9999) {
           await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'iLevel must be between 1 and 9999.' });
+          return;
+        }
+
+        // Toon-limit abstraction (priority 7). With FLAG_TOON_LIMIT_ENFORCED off
+        // (default), effectiveMaxToons() is Infinity, so this always allows and
+        // current behavior is unchanged. When enabled it caps adds (never deletes).
+        const plan = await entitlements.getPlan(uid);
+        const limit = effectiveMaxToons(plan, config);
+        const decision = addToonDecision(getToons(uid).length, limit, plan.name);
+        if (!decision.allowed) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: decision.reason });
           return;
         }
 
@@ -1568,9 +1671,10 @@ client.on(Events.InteractionCreate, async interaction => {
     }
 
     if (interaction.isStringSelectMenu()) {
-      if (interaction.customId.startsWith('toonsel:')) {
-        const [, ownerId] = interaction.customId.split(':');
+      // Decode once; legacy + versioned ids yield the same {kind, owner}.
+      const { kind, owner: ownerId } = decodeCustomId(interaction.customId);
 
+      if (kind === 'toonsel') {
         if (interaction.user.id !== ownerId) {
           await interaction.reply({
             flags: MessageFlags.Ephemeral,
@@ -1598,9 +1702,7 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
-      if (interaction.customId.startsWith('actsel:')) {
-        const [, ownerId] = interaction.customId.split(':');
-
+      if (kind === 'actsel') {
         if (interaction.user.id !== ownerId) {
           await interaction.reply({
             flags: MessageFlags.Ephemeral,
@@ -1641,8 +1743,11 @@ client.on(Events.InteractionCreate, async interaction => {
     }
 
     if (interaction.isButton()) {
-      if (interaction.customId.startsWith('toonnav:')) {
-        const [, ownerId, _mode, targetToonId] = interaction.customId.split(':');
+      // Decode once; legacy + versioned ids yield the same {kind, owner, args}.
+      const { kind, owner: ownerId, args } = decodeCustomId(interaction.customId);
+
+      if (kind === 'toonnav') {
+        const targetToonId = args[1];
 
         if (interaction.user.id !== ownerId) {
           await interaction.reply({
@@ -1670,8 +1775,8 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
-      if (interaction.customId.startsWith('actmode:')) {
-        const [, ownerId, toonId, activityId] = interaction.customId.split(':');
+      if (kind === 'actmode') {
+        const [toonId, activityId] = args;
         if (interaction.user.id !== ownerId) {
           await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Not your tracker controls.' });
           return;
@@ -1692,8 +1797,7 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
-      if (interaction.customId.startsWith('raidgold:')) {
-        const [, ownerId] = interaction.customId.split(':');
+      if (kind === 'raidgold') {
         if (interaction.user.id !== ownerId) {
           await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Not your tracker controls.' });
           return;
@@ -1707,8 +1811,8 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
-      if (interaction.customId.startsWith('raidgoldacts:')) {
-        const [, ownerId, mode] = interaction.customId.split(':');
+      if (kind === 'raidgoldacts') {
+        const mode = args[0];
         if (interaction.user.id !== ownerId) {
           await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Not your tracker controls.' });
           return;
@@ -1722,8 +1826,8 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
-      if (interaction.customId.startsWith('raidcount:')) {
-        const [, ownerId, toonId, countText] = interaction.customId.split(':');
+      if (kind === 'raidcount') {
+        const [toonId, countText] = args;
         if (interaction.user.id !== ownerId) {
           await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Not your tracker controls.' });
           return;
@@ -1751,14 +1855,8 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
-      if (interaction.customId.startsWith('actbtn:') || interaction.customId.startsWith('act:')) {
-        let payload = interaction.customId;
-        if (interaction.customId.startsWith('actbtn:')) {
-          payload = interaction.customId.replace(/^actbtn:/, 'act:');
-        }
-
-        const [kind2, ownerId, toonId, activityId, next] = payload.split(':');
-        if (kind2 !== 'act') return;
+      if (kind === 'actbtn' || kind === 'act') {
+        const [toonId, activityId, next] = args;
 
         if (interaction.user.id !== ownerId) {
           await interaction.reply({
@@ -1826,15 +1924,51 @@ client.on(Events.InteractionCreate, async interaction => {
       }
     }
   } catch (err) {
-    console.error(err);
+    // Error IDs + diagnostics (priority 2): mint a ref code, log it structured,
+    // persist it (if the interaction_errors table exists), and show ONLY the code
+    // to the user so support can grep one string instead of guessing.
+    const errorId = newErrorId();
+    const desc = describeInteraction(interaction);
+    log.error('interaction_failed', { errorId, ...desc, err: err?.message || String(err), stack: err?.stack });
+    console.error(`[${errorId}]`, err);
+    recordInteractionError({
+      errorId,
+      userId: desc.userId,
+      guildId: desc.guildId,
+      command: desc.command,
+      customId: desc.customId,
+      message: err?.message || String(err),
+    });
+
+    // Stale-view self-heal (priority 3): if a component the user owns failed
+    // (e.g. clicked on an old panel after a redeploy), re-render a fresh view
+    // instead of the generic error. Best-effort; falls through to the ref code.
+    if (
+      config.flags.STALE_VIEW_HEALING &&
+      typeof interaction.isMessageComponent === 'function' &&
+      interaction.isMessageComponent() &&
+      !interaction.replied &&
+      !interaction.deferred
+    ) {
+      try {
+        const { owner } = decodeCustomId(interaction.customId);
+        if (owner && interaction.user?.id === owner) {
+          const view = buildActivitiesView(owner, interaction.user.username);
+          await interaction.update({ content: view.content, embeds: view.embeds, components: view.components });
+          log.warn('stale_view_healed', { errorId, owner });
+          return;
+        }
+      } catch (healErr) {
+        log.error('self_heal_failed', { errorId, err: healErr?.message || String(healErr) });
+      }
+    }
+
     if (interaction.isRepliable()) {
+      const msg = userFacingMessage(errorId);
       if (interaction.deferred || interaction.replied) {
-        await interaction.editReply('Something failed. Check bot logs.').catch(() => {});
+        await interaction.editReply(msg).catch(() => {});
       } else {
-        await interaction.reply({
-          flags: MessageFlags.Ephemeral,
-          content: 'Something failed. Check bot logs.',
-        }).catch(() => {});
+        await interaction.reply({ flags: MessageFlags.Ephemeral, content: msg }).catch(() => {});
       }
     }
   }
@@ -1862,6 +1996,16 @@ client.on(Events.MessageCreate, async message => {
       const count = Number(message.content.trim());
       if (!Number.isInteger(count) || count < 1 || count > 24) {
         await message.reply('Send a number between 1 and 24.');
+        return;
+      }
+      // Gated toon-limit (priority 7): inert unless FLAG_TOON_LIMIT_ENFORCED.
+      const wizardPlan = await entitlements.getPlan(message.author.id);
+      const wizardLimit = effectiveMaxToons(wizardPlan, config);
+      if (Number.isFinite(wizardLimit) && count > wizardLimit) {
+        await message.reply(
+          `Your ${wizardPlan.name} plan allows up to ${wizardLimit} toons. ` +
+            `Existing toons are never deleted — send a number between 1 and ${wizardLimit}.`,
+        );
         return;
       }
       session.count = count;
@@ -1907,8 +2051,23 @@ client.on(Events.MessageCreate, async message => {
       await message.reply(`Saved ${session.count} toons.\n\n${fmtToons(message.author.id)}`);
     }
   } catch (err) {
-    console.error(err);
-    await message.reply('Setup failed. Check bot logs.');
+    const errorId = newErrorId();
+    log.error('wizard_failed', {
+      errorId,
+      userId: message.author?.id,
+      err: err?.message || String(err),
+      stack: err?.stack,
+    });
+    console.error(`[${errorId}]`, err);
+    recordInteractionError({
+      errorId,
+      userId: message.author?.id,
+      command: 'toonsetup-wizard',
+      message: err?.message || String(err),
+    });
+    await message
+      .reply(`Setup failed (ref: \`${errorId}\`). If it keeps happening, share this code with support.`)
+      .catch(() => {});
   }
 });
 

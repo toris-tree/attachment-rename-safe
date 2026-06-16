@@ -1,13 +1,15 @@
-// productization/config.js
+// src/config.js
 //
 // Deployment-profile + feature-flag resolver for the Lost Ark bot.
 //
 // SAFETY CONTRACT
 // ---------------
-// This file is NEVER imported by the live bot (src/index.js). It is the
-// foundation of the isolated "productization" track. Its defaults are chosen
-// so that, if accidentally pointed at production, it reproduces current guild
-// behavior and keeps every paid/experimental capability OFF.
+// This is the canonical config for the live bot (src/index.js imports it) AND
+// the staging/public track. Every default is chosen so the live guild bot
+// behaves EXACTLY as before: profile defaults to "guild", commands stay
+// guild-scoped, and every paid/experimental capability is OFF. Flipping a flag
+// is the only way to change behavior; nothing here enables premium, global
+// deploy, or limit enforcement on its own.
 //
 // Two deployment profiles:
 //   - "guild"  : guild-scoped slash commands (mirrors the current live bot).

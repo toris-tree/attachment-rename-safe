@@ -3,15 +3,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Isolated staging/productization track. Does NOT affect the live guild bot (which runs ../src/index.js). Resolves better-sqlite3/discord.js from the parent node_modules.",
+  "description": "Productization track. The config/lib/ops/migrations were PROMOTED into ../src and are now wired into the live guild bot (src/index.js). The staging/public-bot prototype lives at ../src/staging-bot.js. Run ops + tests from the bot root: `npm test`, `npm run backup:live`, `npm run migrate:dry`, etc.",
   "scripts": {
-    "test": "node --test \"test/*.test.js\"",
-    "migrate": "node ops/migrate.js",
-    "migrate:dry": "node ops/migrate.js --dry-run",
-    "backup": "node ops/backup.js",
-    "restore": "node ops/restore.js",
-    "diag": "node ops/diagnostics.js",
-    "staging": "node staging-bot.js",
-    "staging:deploy": "node staging-bot.js --deploy --deploy-only"
+    "staging": "node ../src/staging-bot.js",
+    "staging:deploy": "node ../src/staging-bot.js --deploy --deploy-only"
   }
 }

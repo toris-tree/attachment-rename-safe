@@ -20,7 +20,7 @@ Wants=network-online.target
 Type=simple
 WorkingDirectory=/home/tori/.openclaw/workspace/discord-lostark-bot
 Environment=NODE_ENV=staging
-ExecStart=/usr/bin/node /home/tori/.openclaw/workspace/discord-lostark-bot/productization/staging-bot.js
+ExecStart=/usr/bin/node /home/tori/.openclaw/workspace/discord-lostark-bot/src/staging-bot.js
 Restart=always
 RestartSec=5
 

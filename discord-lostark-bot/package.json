@@ -5,7 +5,13 @@
   "type": "module",
   "scripts": {
     "start": "node src/index.js",
-    "deploy:commands": "node src/deploy-commands.js"
+    "deploy:commands": "node src/deploy-commands.js",
+    "test": "node --test \"test/*.test.js\"",
+    "backup:live": "node src/ops/backup.js --db lostark.db --out backups",
+    "health:live": "node src/ops/diagnostics.js health --db lostark.db",
+    "migrate:dry": "node src/ops/migrate.js --db lostark.db --dry-run",
+    "migrate:live": "node src/ops/migrate.js --db lostark.db --allow-production",
+    "restore": "node src/ops/restore.js"
   },
   "dependencies": {
     "@discordjs/voice": "^0.17.0",
