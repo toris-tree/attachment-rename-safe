@@ -4,11 +4,11 @@ import {
   ButtonBuilder,
   ButtonStyle,
   Client,
-  StringSelectMenuBuilder,
   Events,
   GatewayIntentBits,
   MessageFlags,
   EmbedBuilder,
+  StringSelectMenuBuilder,
 } from 'discord.js';
 import {
   AudioPlayerStatus,
@@ -112,6 +112,8 @@ import {
   updateToonName,
   getActivityModePreference,
   setActivityModePreference,
+  getRaidDisplayPreference,
+  setRaidDisplayPreference,
   getTrackedRaidsMessage,
   listTrackedRaidsMessages,
   setTrackedRaidsMessage,
@@ -190,6 +192,67 @@ const execFileAsync = promisify(execFile);
 const EDGE_VOICE = process.env.EDGE_TTS_VOICE || 'en-US-AvaMultilingualNeural';
 const TRANSCRIBE_CMD = process.env.TRANSCRIBE_CMD || '/home/tori/.openclaw/workspace/tools/transcribe.sh';
 const VOICE_CHANNEL_ENABLED = (process.env.VOICE_CHANNEL_ENABLED || 'false').toLowerCase() === 'true';
+const EMBED_SPACER = '\u2800';
+const RAIDS_FIELD_NAME_MIN_CHARS = 22;
+const RAIDS_FIELD_NAME_MAX_CHARS = 18;
+const RAIDS_FIELD_VALUE_MIN_CHARS = 8;
+const RAIDS_ROW_COLUMNS = 3;
+const RAIDS_WIDE_ROW_COLUMNS = 2;
+const DEFAULT_VISIBLE_RAID_COUNT = 3;
+const MAX_RAID_DISPLAY_SLOTS = 5;
+const RAID_GOLD_REFERENCE = [
+  {
+    name: 'Horizon Cathedral',
+    rows: [
+      { diff: 'S3', ilvl: '1750', normal: '-', bound: '50,000' },
+      { diff: 'S2', ilvl: '1720', normal: '-', bound: '40,000' },
+      { diff: 'S1', ilvl: '1700', normal: '-', bound: '30,000' },
+    ],
+  },
+  {
+    name: 'Serca',
+    rows: [
+      { diff: 'NM', ilvl: '1740', normal: '54,000', bound: '-' },
+      { diff: 'H', ilvl: '1730', normal: '44,000', bound: '-' },
+      { diff: 'N', ilvl: '1710', normal: '17,500', bound: '17,500' },
+    ],
+  },
+  {
+    name: 'Final Act',
+    rows: [
+      { diff: 'H', ilvl: '1730', normal: '52,000', bound: '-' },
+      { diff: 'N', ilvl: '1710', normal: '20,000', bound: '20,000' },
+    ],
+  },
+  {
+    name: 'Act 4',
+    rows: [
+      { diff: 'H', ilvl: '1720', normal: '42,000', bound: '-' },
+      { diff: 'N', ilvl: '1700', normal: '16,500', bound: '16,500' },
+    ],
+  },
+  {
+    name: 'Act 3',
+    rows: [
+      { diff: 'H', ilvl: '1700', normal: '13,500', bound: '13,500' },
+      { diff: 'N', ilvl: '1680', normal: '10,500', bound: '10,500' },
+    ],
+  },
+  {
+    name: 'Act 2',
+    rows: [
+      { diff: 'H', ilvl: '1690', normal: '11,500', bound: '11,500' },
+      { diff: 'N', ilvl: '1670', normal: '8,250', bound: '8,250' },
+    ],
+  },
+  {
+    name: 'Act 1',
+    rows: [
+      { diff: 'H', ilvl: '1680', normal: '9,000', bound: '9,000' },
+      { diff: 'N', ilvl: '1660', normal: '5,750', bound: '5,750' },
+    ],
+  },
+];
 
 /** Format user toons list */
 function fmtToons(discordId) {
@@ -204,6 +267,40 @@ function getRaidUiState(ownerId) {
 
 function setRaidUiState(ownerId, nextState) {
   raidsUiStateByUser.set(String(ownerId), nextState);
+}
+
+function padLabelRight(label, minChars, fillChar = ' ') {
+  const target = Math.max(minChars, label.length);
+  return `${label}${fillChar.repeat(Math.max(0, target - label.length))}`;
+}
+
+function truncateWithEllipsis(label, maxChars) {
+  if (label.length <= maxChars) return label;
+  if (maxChars <= 1) return label.slice(0, maxChars);
+  return `${label.slice(0, maxChars - 1)}…`;
+}
+
+function allowedVisibleRaidCounts(ilevel) {
+  return Number(ilevel ?? 0) >= 1700 ? [3, 4, 5] : [DEFAULT_VISIBLE_RAID_COUNT];
+}
+
+function getVisibleRaidCountForToon(toon) {
+  const allowed = allowedVisibleRaidCounts(toon?.ilevel);
+  const preferred = Number(getRaidDisplayPreference(toon?.id));
+  return allowed.includes(preferred) ? preferred : allowed[0];
+}
+
+function supportsVariantToggle(activityName) {
+  const base = baseActivityName(activityName);
+  return base === 'serca' || base === 'horizon cathedral';
+}
+
+function formatToonFieldName(toon) {
+  const ilevel = String(toon.ilevel ?? '');
+  const reserved = 1 + ilevel.length;
+  const maxNameChars = Math.max(8, RAIDS_FIELD_NAME_MAX_CHARS - reserved);
+  const name = truncateWithEllipsis(String(toon.name), maxNameChars);
+  return `${name} ${ilevel}`;
 }
 
 function raidsMessagePayloadFor(ownerId, username) {
@@ -221,6 +318,53 @@ function raidsMessagePayloadFor(ownerId, username) {
     embeds: view.embeds,
     components: view.components,
   };
+}
+
+function buildRaidGoldReferenceEmbed(includeLowerActs = false) {
+  const entries = RAID_GOLD_REFERENCE.filter((entry) =>
+    includeLowerActs || !['Act 1', 'Act 2', 'Act 3'].includes(entry.name),
+  );
+  const fields = [];
+
+  for (let i = 0; i < entries.length; i += 2) {
+    const pair = entries.slice(i, i + 2);
+    for (const entry of pair) {
+      fields.push({
+        name: entry.name,
+        value: entry.rows
+          .map((row) => {
+            const parts = [`**${row.diff} ${row.ilvl}**`];
+            if (row.normal !== '-') parts.push(`N ${row.normal}`);
+            if (row.bound !== '-') parts.push(`B ${row.bound}`);
+            return parts.join('  •  ');
+          })
+          .join('\n'),
+        inline: true,
+      });
+    }
+    fields.push({
+      name: EMBED_SPACER,
+      value: EMBED_SPACER,
+      inline: true,
+    });
+  }
+
+  return new EmbedBuilder()
+    .setColor(0xF1C40F)
+    .setTitle('Raid Gold Totals')
+    .setDescription('Totals by difficulty. `N` = Normal gold, `B` = Bound gold.')
+    .setFields(fields);
+}
+
+function buildRaidGoldReferenceComponents(ownerId, includeLowerActs = false) {
+  return [
+    new ActionRowBuilder().addComponents(
+      new ButtonBuilder()
+        .setCustomId(`raidgoldacts:${ownerId}:${includeLowerActs ? 'hide' : 'show'}`)
+        .setLabel(includeLowerActs ? 'Hide Act 1-3' : 'Show Act 1-3')
+        .setStyle(ButtonStyle.Secondary),
+    ),
+  ];
 }
 
 async function refreshTrackedRaidsMessage(ownerId) {
@@ -516,24 +660,53 @@ function activityModeLabel(name) {
   return '';
 }
 
+function compactButtonModeLabel(name) {
+  const raw = String(name).trim();
+  if (/\((nightmare)\)\s*$/i.test(raw)) return 'NM';
+  if (/\((normal|nm)\)\s*$/i.test(raw)) return 'N';
+  if (/\((hard|hm)\)\s*$/i.test(raw)) return 'H';
+  return '';
+}
+
 function displayRaidCompact(name) {
   const base = baseActivityName(name);
   const mode = activityModeLabel(name);
 
+  if (base.includes('serca')) return `SC${mode}`;
+  if (base.includes('horizon cathedral')) {
+    const raw = String(name);
+    const stageMatch = raw.match(/stage\s*([123])/i);
+    const stage = stageMatch?.[1] || '';
+    return `HC${stage}${mode}`;
+  }
   if (base.includes('final act') || base.includes('kazeros')) return `FA${mode}`;
   if (base.includes('armoche') || base.includes('act4')) return `A4${mode}`;
   if (base.includes('mordum') || base.includes('act3')) return `A3${mode}`;
   if (base.includes('brel') || base.includes('act2')) return `A2${mode}`;
-  return String(name)
+
+  const compactBase = String(name)
     .replace(/\s*\((hm|hard|nm|nightmare|normal)\)\s*$/i, '')
-    .trim()
-    .slice(0, 8) + mode;
+    .trim();
+
+  const condensed = compactBase
+    .split(/\s+/)
+    .map((part) => part[0] || '')
+    .join('')
+    .slice(0, 4);
+
+  return `${condensed || compactBase.slice(0, 4)}${mode}`;
 }
 
 function displayRaidButtonCompact(name) {
   const base = baseActivityName(name);
-  const mode = activityModeLabel(name);
+  const mode = compactButtonModeLabel(name);
 
+  if (base.includes('horizon cathedral')) {
+    const raw = String(name);
+    const stageMatch = raw.match(/stage\s*([123])/i);
+    const stage = stageMatch?.[1] || '';
+    return `HC${stage}${mode}`;
+  }
   if (base.includes('final act') || base.includes('kazeros')) return `FA${mode}`;
   if (base.includes('armoche') || base.includes('act4')) return `A4${mode}`;
   if (base.includes('mordum') || base.includes('act3')) return `A3${mode}`;
@@ -554,7 +727,7 @@ function buildRaidsLeftMessage(ownerId) {
   const lines = toons
     .map((toon) => {
       const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
-      const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, 3);
+      const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, getVisibleRaidCountForToon(toon));
       const incompleteActs = eligibleBase.filter((a) => !a.checked);
 
       if (!incompleteActs.length) return null;
@@ -594,9 +767,9 @@ function pickActivitiesForDisplay(toonId, activities, n = 3) {
 }
 
 
-function sercaHasMultipleEligibleVariants(activities, activityName, toonIlevel = null) {
+function hasMultipleEligibleVariants(activities, activityName, toonIlevel = null) {
   const base = baseActivityName(activityName);
-  if (base !== 'serca') return false;
+  if (!supportsVariantToggle(base)) return false;
   const variants = activities
     .filter(a => baseActivityName(a.name) === base)
     .filter(a => toonIlevel == null || (a.min_ilevel ?? 0) <= toonIlevel);
@@ -638,7 +811,8 @@ function buildActivitiesView(ownerId, username) {
 
   const toonStates = toons.map((toon) => {
     const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
-    const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, 3);
+    const visibleRaidCount = getVisibleRaidCountForToon(toon);
+    const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, visibleRaidCount);
     const eligibleForToggle = orderByCompletionForDisplay(eligibleBase);
     const completionCount = eligibleBase.filter(a => !!a.checked).length;
     const hasIncomplete = eligibleBase.length > 0 && completionCount < eligibleBase.length;
@@ -650,16 +824,13 @@ function buildActivitiesView(ownerId, username) {
       eligibleForToggle,
       completionCount,
       hasIncomplete,
+      visibleRaidCount,
     };
   });
 
-  const anyIncomplete = toonStates.some(t => t.hasIncomplete);
-  const orderedToonStates = anyIncomplete
-    ? [...toonStates].sort((a, b) => {
-        if (a.hasIncomplete !== b.hasIncomplete) return Number(b.hasIncomplete) - Number(a.hasIncomplete);
-        return (b.toon.ilevel ?? 0) - (a.toon.ilevel ?? 0);
-      })
-    : [...toonStates].sort((a, b) => (b.toon.ilevel ?? 0) - (a.toon.ilevel ?? 0));
+  const orderedToonStates = [...toonStates].sort(
+    (a, b) => (b.toon.ilevel ?? 0) - (a.toon.ilevel ?? 0),
+  );
 
   const uiState = getRaidUiState(ownerId);
   let selectedToonId = uiState.selectedToonId;
@@ -675,22 +846,66 @@ function buildActivitiesView(ownerId, username) {
     orderedToonStates[0] ||
     null;
 
-  const toonCards = orderedToonStates.map((state) => {
-    const raidCells = [0, 1, 2].map(i => {
-      const a = state.eligibleBase[i];
-      if (!a) return `\u001b[2;37m—\u001b[0m`;
-      return `${ansiCheckbox(a.checked)} ${ansiRaidColor(a.name)}${displayRaidCompact(a.name)}\u001b[0m`;
-    });
+  const rowRaidSlots = Math.max(
+    DEFAULT_VISIBLE_RAID_COUNT,
+    Math.min(MAX_RAID_DISPLAY_SLOTS, Math.max(...orderedToonStates.map((state) => state.visibleRaidCount))),
+  );
+  const useWideCards = rowRaidSlots >= 4;
+  const raidRowColumns = useWideCards ? RAIDS_WIDE_ROW_COLUMNS : RAIDS_ROW_COLUMNS;
+  const raidLabelMinChars = Math.max(
+    RAIDS_FIELD_VALUE_MIN_CHARS,
+    ...orderedToonStates.flatMap((state) =>
+      state.eligibleBase.map((activity) => displayRaidCompact(activity.name).length),
+    ),
+  );
 
-    const prefix = focusedState && focusedState.toon.id === state.toon.id ? '▶ ' : '';
-    const status = `${state.completionCount}/${state.eligibleBase.length || 0}`;
+  const wideRows = orderedToonStates.map((state) => {
+    const raidCells = Array.from({ length: rowRaidSlots }, (_, i) => {
+      const a = state.eligibleBase[i];
+      if (!a) {
+        const emptyLabel = useWideCards ? '—' : padLabelRight('—', raidLabelMinChars + 2, EMBED_SPACER);
+        return `\u001b[2;37m${emptyLabel}\u001b[0m`;
+      }
+      const compactLabel = useWideCards
+        ? displayRaidCompact(a.name)
+        : padLabelRight(displayRaidCompact(a.name), raidLabelMinChars, EMBED_SPACER);
+      return `${ansiCheckbox(a.checked)} ${ansiRaidColor(a.name)}${compactLabel}\u001b[0m`;
+    });
+    const fieldName = formatToonFieldName(state.toon);
 
     return {
-      name: `${prefix}${state.toon.name} ${state.toon.ilevel} • ${status}`,
-      value: `\`\`\`ansi\n${raidCells.join('\n')}\n\`\`\``,
+      name: fieldName,
+      row: raidCells.join(useWideCards ? ' ' : '  '),
+    };
+  });
+
+  const toonCards = wideRows.map((row) => {
+    if (useWideCards) {
+      return {
+        name: row.name,
+        value: `\`\`\`ansi\n${row.row}\n\`\`\``,
+        inline: false,
+      };
+    }
+
+    return {
+      name: padLabelRight(row.name, RAIDS_FIELD_NAME_MIN_CHARS, EMBED_SPACER),
+      value: `\`\`\`ansi\n${row.row}\n\`\`\``,
       inline: true,
     };
   });
+
+  const remainder = toonCards.length % raidRowColumns;
+  if (!useWideCards && remainder !== 0) {
+    const fillersNeeded = raidRowColumns - remainder;
+    for (let i = 0; i < fillersNeeded; i += 1) {
+      toonCards.push({
+        name: EMBED_SPACER,
+        value: EMBED_SPACER,
+        inline: true,
+      });
+    }
+  }
 
   const embed = new EmbedBuilder()
     .setColor(activeTheme.embedColor)
@@ -698,9 +913,7 @@ function buildActivitiesView(ownerId, username) {
     .setFields(toonCards);
 
   if (focusedState) {
-    embed.setFooter({
-      text: `Focused: ${focusedState.toon.name} (${focusedState.toon.ilevel}) • ${focusedState.completionCount}/${focusedState.eligibleBase.length || 0}`,
-    });
+    embed.setDescription(`## Selected Toon: ${focusedState.toon.name}`);
   }
   const components = [];
 
@@ -708,6 +921,9 @@ function buildActivitiesView(ownerId, username) {
     const currentIndex = orderedToonStates.findIndex(t => String(t.toon.id) === String(focusedState.toon.id));
     const prevIndex = currentIndex <= 0 ? orderedToonStates.length - 1 : currentIndex - 1;
     const nextIndex = currentIndex >= orderedToonStates.length - 1 ? 0 : currentIndex + 1;
+    const modeActs = focusedState.eligibleBase.filter((a) =>
+      hasMultipleEligibleVariants(focusedState.eligibleAll, a.name, focusedState.toon.ilevel),
+    );
 
     const nextIncompleteState = (() => {
       for (let offset = 1; offset <= orderedToonStates.length; offset += 1) {
@@ -734,64 +950,73 @@ function buildActivitiesView(ownerId, username) {
       		.setCustomId(`toonnav:${ownerId}:next:${orderedToonStates[nextIndex].toon.id}`)
       		.setLabel('▶')
       		.setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder()
+          .setCustomId(`raidgold:${ownerId}`)
+          .setLabel('Gold')
+          .setStyle(ButtonStyle.Secondary),
       ),
     );
 
-  const incompleteToggleActs = focusedState.eligibleBase.filter(a => !a.checked).slice(0, 3);
-
-  if (incompleteToggleActs.length) {
-    const toggleButtons = incompleteToggleActs.map((a) =>
+    const raidCountChoices = allowedVisibleRaidCounts(focusedState.toon.ilevel);
+    const countButtons = raidCountChoices.map((count) =>
       new ButtonBuilder()
-        .setCustomId(`actbtn:${ownerId}:${focusedState.toon.id}:${a.id}:1`)
-        .setLabel(`⬜ ${displayRaidButtonCompact(a.name)}`)
-        .setStyle(ButtonStyle.Secondary),
+        .setCustomId(`raidcount:${ownerId}:${focusedState.toon.id}:${count}`)
+        .setLabel(`${count} raids`)
+        .setStyle(
+          Number(focusedState.visibleRaidCount) === Number(count)
+            ? ButtonStyle.Primary
+            : ButtonStyle.Secondary,
+        ),
+    );
+    const modeButtons = modeActs.map((a) =>
+      new ButtonBuilder()
+        .setCustomId(`actmode:${ownerId}:${focusedState.toon.id}:${a.id}`)
+        .setLabel(displayRaidButtonCompact(a.name))
+        .setStyle(ButtonStyle.Primary),
+    );
+
+    if (countButtons.length && countButtons.length + modeButtons.length <= 5) {
+      components.push(
+        new ActionRowBuilder().addComponents(...countButtons, ...modeButtons),
+      );
+    } else if (countButtons.length) {
+      components.push(new ActionRowBuilder().addComponents(...countButtons));
+    }
+
+  const toggleActs = focusedState.eligibleBase.slice(0, 5);
+
+  if (toggleActs.length) {
+    const toggleButtons = toggleActs.map((a) =>
+      new ButtonBuilder()
+        .setCustomId(`actbtn:${ownerId}:${focusedState.toon.id}:${a.id}:${a.checked ? 0 : 1}`)
+        .setLabel(`${a.checked ? '✅' : '⬜'} ${displayRaidButtonCompact(a.name)}`)
+        .setStyle(a.checked ? ButtonStyle.Success : ButtonStyle.Secondary),
     );
 
     components.push(new ActionRowBuilder().addComponents(toggleButtons));
   }
 
-  const completeToggleActs = focusedState.eligibleBase.filter(a => !!a.checked).slice(0, 3);
-
-  if (completeToggleActs.length) {
-    const undoButtons = completeToggleActs.map((a) =>
-      new ButtonBuilder()
-        .setCustomId(`actbtn:${ownerId}:${focusedState.toon.id}:${a.id}:0`)
-        .setLabel(`✅ ${displayRaidButtonCompact(a.name)}`)
-        .setStyle(ButtonStyle.Success),
-    );
-
-    components.push(new ActionRowBuilder().addComponents(undoButtons));
+  if (modeButtons.length && countButtons.length + modeButtons.length > 5) {
+    components.push(new ActionRowBuilder().addComponents(...modeButtons));
   }
 
-  const modeActs = focusedState.eligibleBase.filter((a) => sercaHasMultipleEligibleVariants(focusedState.eligibleAll, a.name, focusedState.toon.ilevel));
-  if (modeActs.length) {
-    const cycleButtons = modeActs.map((a) =>
-      new ButtonBuilder()
-        .setCustomId(`actmode:${ownerId}:${focusedState.toon.id}:${a.id}`)
-        .setLabel(`Mode ${displayRaidButtonCompact(a.name)}`)
-        .setStyle(ButtonStyle.Primary),
-    );
+  const jumpOptions = orderedToonStates.slice(0, 24).map((state) => ({
+    label: `${state.toon.name} (${state.toon.ilevel})`.slice(0, 100),
+    description: `${state.completionCount}/${state.eligibleBase.length || 0} complete${state.hasIncomplete ? ' • incomplete' : ''}`.slice(0, 100),
+    value: String(state.toon.id),
+    default: String(state.toon.id) === String(focusedState.toon.id),
+  }));
 
-    components.push(new ActionRowBuilder().addComponents(cycleButtons));
+  if (jumpOptions.length) {
+    const jumpSelect = new StringSelectMenuBuilder()
+      .setCustomId(`toonsel:${ownerId}`)
+      .setPlaceholder('Jump to a toon')
+      .setMinValues(1)
+      .setMaxValues(1)
+      .addOptions(jumpOptions);
+
+    components.push(new ActionRowBuilder().addComponents(jumpSelect));
   }
-
-    const jumpOptions = orderedToonStates.slice(0, 24).map((state) => ({
-      label: `${state.toon.name} (${state.toon.ilevel})`.slice(0, 100),
-      description: `${state.completionCount}/${state.eligibleBase.length || 0} complete${state.hasIncomplete ? ' • incomplete' : ''}`.slice(0, 100),
-      value: String(state.toon.id),
-      default: String(state.toon.id) === String(focusedState.toon.id),
-    }));
-
-    if (jumpOptions.length) {
-      const jumpSelect = new StringSelectMenuBuilder()
-        .setCustomId(`toonsel:${ownerId}`)
-        .setPlaceholder('Jump to a toon')
-        .setMinValues(1)
-        .setMaxValues(1)
-        .addOptions(jumpOptions);
-
-      components.push(new ActionRowBuilder().addComponents(jumpSelect));
-    }
   }
 
   return {
@@ -814,6 +1039,7 @@ function baseActivityName(name) {
     .replace(/[–—]/g, '-')
     // strip known mode suffixes
     .replace(/\s*\((hm|hard|nm|nightmare|normal)\)\s*$/i, '')
+    .replace(/\s*stage\s*[123]\s*$/i, '')
     // collapse whitespace
     .replace(/\s+/g, ' ')
     .trim();
@@ -821,15 +1047,16 @@ function baseActivityName(name) {
 
 function activityPriority(activityName) {
   const base = baseActivityName(activityName);
-  if (base.includes('serca')) return 0;
-  if (base.includes('final act') || base.includes('kazeros')) return 1;
-  if (base.includes('armoche') || base.includes('act4')) return 2;
-  if (base.includes('mordum') || base.includes('act3')) return 3;
-  if (base.includes('brel') || base.includes('act2')) return 4;
-  if (base.includes('echidna')) return 5;
-  if (base.includes('thaemine')) return 6;
-  if (base.includes('ivory') || base.includes('voldis')) return 7;
-  if (base.includes('akkan')) return 8;
+  if (base.includes('horizon cathedral')) return 0;
+  if (base.includes('serca')) return 1;
+  if (base.includes('final act') || base.includes('kazeros')) return 2;
+  if (base.includes('armoche') || base.includes('act4')) return 3;
+  if (base.includes('mordum') || base.includes('act3')) return 4;
+  if (base.includes('brel') || base.includes('act2')) return 5;
+  if (base.includes('echidna')) return 6;
+  if (base.includes('thaemine')) return 7;
+  if (base.includes('ivory') || base.includes('voldis')) return 8;
+  if (base.includes('akkan')) return 9;
   return 9999;
 }
 
@@ -871,6 +1098,9 @@ function uniqueActivitiesByName(activities) {
 
 client.once(Events.ClientReady, () => {
   console.log(`Logged in as ${client.user.tag}`);
+  addOrUpdateActivity('Horizon Cathedral Stage 1', 1700);
+  addOrUpdateActivity('Horizon Cathedral Stage 2', 1720);
+  addOrUpdateActivity('Horizon Cathedral Stage 3', 1750);
   scheduleWeeklyReset();
   msUntilNextWednesday3am();
   refreshTrackedRaidsMessages().catch(err => {
@@ -1167,13 +1397,30 @@ client.on(Events.InteractionCreate, async interaction => {
       }
 
       if (interaction.commandName === 'raids') {
-        await interaction.deferReply();
         ensureUser(uid);
+
+        const tracked = latestRaidsMessageByUser.get(String(uid)) || getTrackedRaidsMessage(uid);
+        if (tracked) {
+          rememberTrackedRaidsMessage(uid, {
+            ...tracked,
+            username: interaction.user.username,
+          });
+
+          const refreshed = await refreshTrackedRaidsMessage(uid);
+          if (refreshed) {
+            await interaction.reply({
+              flags: MessageFlags.Ephemeral,
+              content: 'Refreshed your live /raids view.',
+            });
+            return;
+          }
+        }
 
         const view = buildActivitiesView(uid, interaction.user.username);
 
         if (!view.hasToons) {
-          await interaction.editReply({
+          await interaction.reply({
+            flags: MessageFlags.Ephemeral,
             content: view.content,
             embeds: [],
             components: [],
@@ -1181,7 +1428,7 @@ client.on(Events.InteractionCreate, async interaction => {
           return;
         }
 
-        await interaction.editReply({
+        await interaction.reply({
           content: view.content,
           embeds: view.embeds,
           components: view.components,
@@ -1445,6 +1692,65 @@ client.on(Events.InteractionCreate, async interaction => {
         return;
       }
 
+      if (interaction.customId.startsWith('raidgold:')) {
+        const [, ownerId] = interaction.customId.split(':');
+        if (interaction.user.id !== ownerId) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Not your tracker controls.' });
+          return;
+        }
+
+        await interaction.reply({
+          flags: MessageFlags.Ephemeral,
+          embeds: [buildRaidGoldReferenceEmbed(false)],
+          components: buildRaidGoldReferenceComponents(ownerId, false),
+        });
+        return;
+      }
+
+      if (interaction.customId.startsWith('raidgoldacts:')) {
+        const [, ownerId, mode] = interaction.customId.split(':');
+        if (interaction.user.id !== ownerId) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Not your tracker controls.' });
+          return;
+        }
+
+        const includeLowerActs = mode === 'show';
+        await interaction.update({
+          embeds: [buildRaidGoldReferenceEmbed(includeLowerActs)],
+          components: buildRaidGoldReferenceComponents(ownerId, includeLowerActs),
+        });
+        return;
+      }
+
+      if (interaction.customId.startsWith('raidcount:')) {
+        const [, ownerId, toonId, countText] = interaction.customId.split(':');
+        if (interaction.user.id !== ownerId) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Not your tracker controls.' });
+          return;
+        }
+
+        const toon = getToons(ownerId).find(t => String(t.id) === String(toonId));
+        if (!toon) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'Toon not found.' });
+          return;
+        }
+
+        const requestedCount = Number(countText);
+        const allowedCounts = allowedVisibleRaidCounts(toon.ilevel);
+        if (!allowedCounts.includes(requestedCount)) {
+          await interaction.reply({ flags: MessageFlags.Ephemeral, content: 'That raid count is not available for this toon.' });
+          return;
+        }
+
+        setRaidDisplayPreference(Number(toonId), requestedCount);
+        setRaidUiState(ownerId, { selectedToonId: toonId });
+
+        const view = buildActivitiesView(ownerId, interaction.user.username);
+        await interaction.update({ content: view.content, embeds: view.embeds, components: view.components });
+        rememberTrackedRaidsMessage(ownerId, { guildId: interaction.guildId, channelId: interaction.channelId, messageId: interaction.message.id, username: interaction.user.username });
+        return;
+      }
+
       if (interaction.customId.startsWith('actbtn:') || interaction.customId.startsWith('act:')) {
         let payload = interaction.customId;
         if (interaction.customId.startsWith('actbtn:')) {
@@ -1467,7 +1773,7 @@ client.on(Events.InteractionCreate, async interaction => {
 
         const updatedStates = getToons(ownerId).map((toon) => {
           const eligibleAll = uniqueActivitiesByName(eligibleActivitiesForToon(toon.id, toon.ilevel));
-          const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, 3);
+          const eligibleBase = pickActivitiesForDisplay(toon.id, eligibleAll, getVisibleRaidCountForToon(toon));
           const completionCount = eligibleBase.filter(a => !!a.checked).length;
           return {
             toon,
@@ -1475,13 +1781,9 @@ client.on(Events.InteractionCreate, async interaction => {
           };
         });
 
-        const anyIncomplete = updatedStates.some(t => t.hasIncomplete);
-        const orderedUpdatedStates = anyIncomplete
-          ? [...updatedStates].sort((a, b) => {
-              if (a.hasIncomplete !== b.hasIncomplete) return Number(b.hasIncomplete) - Number(a.hasIncomplete);
-              return (b.toon.ilevel ?? 0) - (a.toon.ilevel ?? 0);
-            })
-          : [...updatedStates].sort((a, b) => (b.toon.ilevel ?? 0) - (a.toon.ilevel ?? 0));
+        const orderedUpdatedStates = [...updatedStates].sort(
+          (a, b) => (b.toon.ilevel ?? 0) - (a.toon.ilevel ?? 0),
+        );
 
         const currentState = orderedUpdatedStates.find(t => String(t.toon.id) === String(toonId));
         let nextFocusedToonId = toonId;

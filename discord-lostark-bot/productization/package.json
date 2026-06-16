@@ -1,0 +1,17 @@
+{
+  "name": "discord-lostark-bot-productization",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Isolated staging/productization track. Does NOT affect the live guild bot (which runs ../src/index.js). Resolves better-sqlite3/discord.js from the parent node_modules.",
+  "scripts": {
+    "test": "node --test \"test/*.test.js\"",
+    "migrate": "node ops/migrate.js",
+    "migrate:dry": "node ops/migrate.js --dry-run",
+    "backup": "node ops/backup.js",
+    "restore": "node ops/restore.js",
+    "diag": "node ops/diagnostics.js",
+    "staging": "node staging-bot.js",
+    "staging:deploy": "node staging-bot.js --deploy --deploy-only"
+  }
+}

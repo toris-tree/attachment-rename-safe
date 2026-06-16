@@ -1,0 +1,28 @@
+# Runtime artifacts — never tracked.
+node_modules/
+
+# Live data + SQLite sidecars (recover via backups, not git).
+lostark.db
+lostark*.db
+*.db
+*.db-wal
+*.db-shm
+
+# Single-instance locks.
+.bot-instance.lock
+.bot-instance.*.lock
+
+# Secrets. NEVER commit a real .env (.env.example held the live token once).
+.env
+.env.bak.*
+.env.staging
+
+# Backups produced by ops/backup.js.
+backups/
+
+# Stale editor/migration leftovers.
+*.bak
+src/*.bak.js
+src/index.bak.js
+index.js
+index.js.bak

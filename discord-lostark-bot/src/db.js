@@ -42,6 +42,12 @@ CREATE TABLE IF NOT EXISTS toon_activity_mode_prefs (
   PRIMARY KEY (toon_id, base_name)
 );
 
+CREATE TABLE IF NOT EXISTS toon_raid_display_prefs (
+  toon_id INTEGER PRIMARY KEY,
+  visible_count INTEGER NOT NULL DEFAULT 3,
+  updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS tracked_raids_messages (
   discord_id TEXT PRIMARY KEY,
   guild_id TEXT,
@@ -102,6 +108,13 @@ INSERT INTO toon_activity_mode_prefs(toon_id, base_name, activity_id, updated_at
 VALUES (?, ?, ?, CURRENT_TIMESTAMP)
 ON CONFLICT(toon_id, base_name)
 DO UPDATE SET activity_id=excluded.activity_id, updated_at=CURRENT_TIMESTAMP
+`);
+const getRaidDisplayPrefStmt = db.prepare(`SELECT visible_count FROM toon_raid_display_prefs WHERE toon_id = ?`);
+const setRaidDisplayPrefStmt = db.prepare(`
+INSERT INTO toon_raid_display_prefs(toon_id, visible_count, updated_at)
+VALUES (?, ?, CURRENT_TIMESTAMP)
+ON CONFLICT(toon_id)
+DO UPDATE SET visible_count=excluded.visible_count, updated_at=CURRENT_TIMESTAMP
 `);
 
 const getTrackedRaidsMessagesStmt = db.prepare(`SELECT discord_id, guild_id, channel_id, message_id, username FROM tracked_raids_messages`);
@@ -215,6 +228,14 @@ export function getActivityModePreference(toonId, baseName) {
 
 export function setActivityModePreference(toonId, baseName, activityId) {
   return setModePrefStmt.run(toonId, baseName, activityId);
+}
+
+export function getRaidDisplayPreference(toonId) {
+  return getRaidDisplayPrefStmt.get(toonId)?.visible_count ?? null;
+}
+
+export function setRaidDisplayPreference(toonId, visibleCount) {
+  return setRaidDisplayPrefStmt.run(toonId, visibleCount);
 }
 
 

@@ -1,0 +1,28 @@
+# lostark-bot-staging.service  — TEMPLATE, NOT INSTALLED.
+#
+# This is intentionally NOT placed in ~/.config/systemd/user and NOT enabled,
+# so it cannot affect the live lostark-bot.service. To run staging as a service
+# (only after you have a separate staging Discord app + .env.staging):
+#
+#   cp productization/systemd/lostark-bot-staging.service ~/.config/systemd/user/
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now lostark-bot-staging.service
+#
+# It uses a different DB, lock file, and token, so it is fully isolated from
+# production. The live lostark-bot.service is never touched by these steps.
+
+[Unit]
+Description=Discord Lost Ark Bot (STAGING / public beta)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/home/tori/.openclaw/workspace/discord-lostark-bot
+Environment=NODE_ENV=staging
+ExecStart=/usr/bin/node /home/tori/.openclaw/workspace/discord-lostark-bot/productization/staging-bot.js
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=default.target
