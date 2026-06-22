@@ -14,8 +14,9 @@ Commands:
   run-cycle                  Detect changes, refresh packs, run AUTO_SAFE, and report
 
 Safety contract:
-  - AUTO_SAFE submissions: only own infrastructure (GitHub release description, UTM log, stats)
-  - All external community/directory/newsletter actions are HUMAN_GATE: never posted autonomously
+  - AUTO_SAFE submissions: only own infrastructure (GitHub release description, UTM log, stats, owned-page verification)
+  - AUTO_APPROVABLE actions: deterministic, reversible, non-external packet generation + validation only
+  - Public posting, outreach, credentials, paid channels, app-store publishing, and reputation-risk actions stay HUMAN_GATE
   - No credentials written to output files
   - All state append-only to state/*.jsonl; output/* is gitignored
 """
@@ -34,12 +35,15 @@ QUEUE_LOG       = STATE_DIR / 'queue.jsonl'
 STATS_LOG       = STATE_DIR / 'stats.jsonl'
 TRACKING_PATH   = STATE_DIR / 'tracking.json'
 SUPPRESSIONS_PATH = STATE_DIR / 'suppressions.json'
+EXECUTIONS_LOG  = STATE_DIR / 'executions.jsonl'
 DROP_OFF_DIR = pathlib.Path('/mnt/dropoff')
 
 PROJECTS_URL = 'https://projects.cepcar.top/projects.json'
 TOKEN_PATH   = pathlib.Path('/home/tori/.config/tori-github/public-extension-repo-create-token')
 GITHUB_OWNER = 'toris-tree'
 STALE_QUEUE_DAYS = 7
+ACTION_CLASSES = ('AUTO_SAFE', 'AUTO_APPROVABLE', 'HUMAN_GATE', 'SUPPRESSED')
+ENGINE_POLICY_VERSION = '2026-06-22-phase2.6'
 
 UTM_SOURCE_MAP = {
     'hacker-news-show-hn':  'hackernews',
@@ -210,13 +214,17 @@ def _classify_project_work(projects: Optional[list] = None) -> list[dict]:
         fingerprint = _project_fingerprint(proj)
         state = tracking.get('projects', {}).get(slug, {})
         prior = state.get('last_generated_fingerprint')
-        if prior == fingerprint:
+        prior_policy = state.get('last_policy_version')
+        if prior == fingerprint and prior_policy == ENGINE_POLICY_VERSION:
             continue
+        change_type = 'new' if not prior else 'changed'
+        if prior == fingerprint and prior_policy != ENGINE_POLICY_VERSION:
+            change_type = 'policy'
         out.append({
             'project': proj,
             'slug': slug,
             'fingerprint': fingerprint,
-            'change_type': 'new' if not prior else 'changed',
+            'change_type': change_type,
             'previous_fingerprint': prior,
         })
     return out
@@ -275,6 +283,24 @@ def load_tracking() -> dict:
 def _save_tracking(data: dict):
     TRACKING_PATH.parent.mkdir(parents=True, exist_ok=True)
     TRACKING_PATH.write_text(json.dumps(_normalize_tracking(data), indent=2) + '\n')
+
+def _record_execution(record: dict):
+    _append_jsonl(EXECUTIONS_LOG, record)
+
+def _target_state(project_state: dict, target_id: str) -> dict:
+    states = project_state.setdefault('target_states', {})
+    if target_id not in states or not isinstance(states[target_id], dict):
+        states[target_id] = {}
+    return states[target_id]
+
+def _artifact_dir(slug: str) -> pathlib.Path:
+    path = OUTPUT_DIR / slug / 'actions'
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+def _artifact_path(slug: str, target_id: str) -> pathlib.Path:
+    safe = re.sub(r'[^a-zA-Z0-9._-]+', '-', target_id).strip('-')
+    return _artifact_dir(slug) / f'{safe}.json'
 
 
 # ── Copy templates ─────────────────────────────────────────────────────────
@@ -647,6 +673,220 @@ def _applicable_targets(proj: dict, all_targets: list) -> list:
     ]
 
 
+def _classify_target_action(proj: dict, target: dict) -> tuple[str, str]:
+    if target.get('lane') == 'AUTO_SAFE':
+        return 'AUTO_SAFE', 'owned_reversible'
+
+    category = target.get('category')
+    submission_method = target.get('submission_method')
+    risk = target.get('risk')
+
+    # Low-risk public forms are still external, but the safe/autonomous portion
+    # is deterministic packet preparation and validation. The loop completes
+    # that work and retires it unless validation fails.
+    if category in ('directory', 'newsletter') and risk == 'low':
+        return 'AUTO_APPROVABLE', 'deterministic_packet_only'
+
+    if category == 'community':
+        return 'HUMAN_GATE', 'public_reputation_risk'
+    if category == 'awesome-list':
+        return 'HUMAN_GATE', 'external_pr_public_posting'
+    if category == 'app-store':
+        return 'HUMAN_GATE', 'credentials_or_paid_or_review_gate'
+    if submission_method in ('github_pr', 'cli_vsce', 'cli_ovsx', 'web_form'):
+        return 'HUMAN_GATE', 'external_submission'
+    return 'HUMAN_GATE', 'manual_review_required'
+
+
+def _validate_auto_approvable_packet(target_entry: dict, packet: dict) -> list[str]:
+    issues: list[str] = []
+    copy = packet.get('copy') or {}
+    tmpl = target_entry.get('copy_template')
+
+    if tmpl == 'directory_listing':
+        required = ['tagline', 'description_short', 'description_long', 'homepage', 'url']
+        for key in required:
+            if not copy.get(key):
+                issues.append(f'missing:{key}')
+        if not str(copy.get('homepage', '')).startswith('http'):
+            issues.append('invalid:homepage')
+        if len(str(copy.get('description_long', ''))) < 40:
+            issues.append('too_short:description_long')
+    elif tmpl == 'newsletter_tip':
+        if not copy.get('text'):
+            issues.append('missing:text')
+        if len(str(copy.get('text', ''))) > 300:
+            issues.append('too_long:text')
+        if not str(copy.get('url', '')).startswith('http'):
+            issues.append('invalid:url')
+    else:
+        issues.append(f'unsupported_template:{tmpl}')
+
+    if target_entry.get('action_class') not in ACTION_CLASSES:
+        issues.append('invalid:action_class')
+    return issues
+
+
+def _upsert_queue_item(item: dict) -> dict:
+    queue = load_queue()
+    for existing in queue:
+        if existing.get('queue_key') == item.get('queue_key'):
+            existing.update(item)
+            _save_queue(queue)
+            return existing
+    queue.append(item)
+    _save_queue(queue)
+    return item
+
+
+def _resolve_queue_item(queue_key: str, resolution: str) -> None:
+    queue = load_queue()
+    changed = False
+    for item in queue:
+        if item.get('queue_key') == queue_key and item.get('status') in ('repair', 'pending', 'suppressed'):
+            item['status'] = 'resolved'
+            item['outcome'] = resolution
+            item['submitted'] = _now()
+            changed = True
+    if changed:
+        _save_queue(queue)
+
+
+def _ensure_repair_item(slug: str, target_entry: dict, project_fingerprint: str, reason: str, evidence_path: str = '') -> dict:
+    now = _now()
+    window_key = target_entry.get('window_key') or target_entry.get('frequency') or 'once_per_project'
+    queue_key = _queue_key(slug, target_entry['target_id'], window_key)
+    return _upsert_queue_item({
+        'id': str(uuid.uuid4())[:8],
+        'slug': slug,
+        'target_id': target_entry['target_id'],
+        'target_name': target_entry['target_name'],
+        'status': 'repair',
+        'action_class': target_entry.get('action_class'),
+        'created': now,
+        'last_refreshed': now,
+        'submitted': None,
+        'outcome': reason,
+        'queue_key': queue_key,
+        'window_key': window_key,
+        'project_fingerprint': project_fingerprint,
+        'frequency': target_entry.get('frequency'),
+        'risk': target_entry.get('risk'),
+        'evidence_path': evidence_path,
+    })
+
+
+def _build_auto_approvable_packet(proj: dict, target_entry: dict) -> dict:
+    return {
+        'slug': proj['slug'],
+        'project_name': proj['name'],
+        'target_id': target_entry['target_id'],
+        'target_name': target_entry['target_name'],
+        'action_class': target_entry.get('action_class'),
+        'classification_reason': target_entry.get('classification_reason'),
+        'generated_at': _now(),
+        'copy': target_entry.get('copy') or {},
+        'notes': target_entry.get('notes', ''),
+        'submit_url': target_entry.get('url', ''),
+        'project_url': _primary_url(proj),
+        'github': proj.get('github', ''),
+    }
+
+
+def _execute_auto_approvable_target(proj: dict, target_entry: dict, project_state: dict, project_fingerprint: str) -> dict:
+    state = _target_state(project_state, target_entry['target_id'])
+    completion_key = f"{project_fingerprint}:{target_entry['target_id']}"
+    window_key = target_entry.get('window_key') or _target_window_key(proj, target_entry)
+    if state.get('completion_key') == completion_key and state.get('status') == 'auto_completed':
+        return {'status': 'skipped', 'target_id': target_entry['target_id']}
+
+    packet = _build_auto_approvable_packet(proj, target_entry)
+    evidence_path = _artifact_path(proj['slug'], target_entry['target_id'])
+    issues = _validate_auto_approvable_packet(target_entry, packet)
+    if issues:
+        if evidence_path.exists():
+            evidence_path.unlink()
+        state.update({
+            'action_class': target_entry['action_class'],
+            'status': 'failed_verification',
+            'completion_key': completion_key,
+            'last_attempt_at': _now(),
+            'verification_issues': issues,
+            'evidence_path': str(evidence_path),
+        })
+        _ensure_repair_item(proj['slug'], target_entry, project_fingerprint, ';'.join(issues), str(evidence_path))
+        _record_execution({
+            'id': str(uuid.uuid4())[:8],
+            'slug': proj['slug'],
+            'target_id': target_entry['target_id'],
+            'action_class': target_entry['action_class'],
+            'event': 'verification_failed',
+            'at': _now(),
+            'project_fingerprint': project_fingerprint,
+            'issues': issues,
+            'evidence_path': str(evidence_path),
+        })
+        return {'status': 'failed_verification', 'target_id': target_entry['target_id'], 'issues': issues}
+
+    evidence_path.write_text(json.dumps(packet, indent=2) + '\n')
+    state.update({
+        'action_class': target_entry['action_class'],
+        'status': 'auto_completed',
+        'completion_key': completion_key,
+        'last_attempt_at': _now(),
+        'verified_at': _now(),
+        'verification_issues': [],
+        'evidence_path': str(evidence_path),
+    })
+    _resolve_queue_item(_queue_key(proj['slug'], target_entry['target_id'], window_key), 'auto_completed')
+    _append_jsonl(SUBMISSIONS_LOG, {
+        'id': str(uuid.uuid4())[:8],
+        'slug': proj['slug'],
+        'target_id': target_entry['target_id'],
+        'lane': target_entry['action_class'],
+        'action': 'auto_packet_prepared',
+        'at': _now(),
+        'project_fingerprint': project_fingerprint,
+        'evidence_path': str(evidence_path),
+    })
+    _record_execution({
+        'id': str(uuid.uuid4())[:8],
+        'slug': proj['slug'],
+        'target_id': target_entry['target_id'],
+        'action_class': target_entry['action_class'],
+        'event': 'auto_completed',
+        'at': _now(),
+        'project_fingerprint': project_fingerprint,
+        'evidence_path': str(evidence_path),
+    })
+    return {'status': 'auto_completed', 'target_id': target_entry['target_id'], 'evidence_path': str(evidence_path)}
+
+
+def _verify_projects_hub(proj: dict) -> tuple[bool, list[str]]:
+    issues = []
+    try:
+        projects = load_projects()
+    except Exception:
+        projects = []
+    if not any(row.get('slug') == proj['slug'] for row in projects):
+        issues.append('missing_slug_in_projects_json')
+    if not _primary_url(proj):
+        issues.append('missing_primary_url')
+    return (not issues), issues
+
+
+def _verify_feed_xml(proj: dict) -> tuple[bool, list[str]]:
+    issues = []
+    try:
+        with urllib.request.urlopen(urllib.request.Request('https://projects.cepcar.top/feed.xml', headers={'User-Agent': 'tori-promo-engine'}), timeout=10) as r:
+            body = r.read().decode('utf-8', errors='replace')
+    except Exception as exc:
+        return False, [f'feed_fetch_failed:{type(exc).__name__}']
+    if proj['slug'] not in body and proj['name'] not in body:
+        issues.append('project_not_in_feed')
+    return (not issues), issues
+
+
 # ── Commands ────────────────────────────────────────────────────────────────
 
 def cmd_detect() -> list:
@@ -671,12 +911,10 @@ def _refresh_queue_items(slug: str, proj: dict, pack: dict, announce: bool = Tru
         'refreshed_suppressed': [],
         'unchanged': [],
     }
-    targets_by_id = {t['target_id']: t for t in pack['targets']}
 
     for t_entry in pack['targets']:
-        if t_entry['lane'] != 'HUMAN_GATE':
-            continue
-        window_key = _target_window_key(proj, t_entry)
+        action_class = t_entry.get('action_class', t_entry.get('lane', 'HUMAN_GATE'))
+        window_key = t_entry.get('window_key') or _target_window_key(proj, t_entry)
         suppression = _find_suppression(slug, t_entry['target_id'], window_key)
         qkey = _queue_key(slug, t_entry['target_id'], window_key)
         existing = next((q for q in queue_items if q.get('queue_key') == qkey), None)
@@ -693,7 +931,15 @@ def _refresh_queue_items(slug: str, proj: dict, pack: dict, announce: bool = Tru
                 None,
             )
 
-        desired_status = 'suppressed' if suppression else 'pending'
+        if action_class == 'SUPPRESSED':
+            desired_status = 'suppressed'
+        elif action_class == 'HUMAN_GATE':
+            desired_status = 'suppressed' if suppression else 'pending'
+        elif action_class == 'AUTO_APPROVABLE':
+            desired_status = 'resolved'
+        else:
+            desired_status = 'resolved'
+
         if existing:
             changed = False
             before_status = existing.get('status')
@@ -704,12 +950,13 @@ def _refresh_queue_items(slug: str, proj: dict, pack: dict, announce: bool = Tru
                 'frequency': t_entry.get('frequency'),
                 'risk': t_entry.get('risk'),
                 'target_name': t_entry['target_name'],
+                'action_class': action_class,
                 'last_refreshed': now,
             }.items():
                 if existing.get(key) != value:
                     existing[key] = value
                     changed = True
-            if before_status in ('pending', 'suppressed') and before_status != desired_status:
+            if before_status in ('pending', 'suppressed', 'repair', 'resolved') and before_status != desired_status:
                 existing['status'] = desired_status
                 changed = True
             if suppression:
@@ -736,12 +983,16 @@ def _refresh_queue_items(slug: str, proj: dict, pack: dict, announce: bool = Tru
                 summary['unchanged'].append(existing['target_id'])
             continue
 
+        if action_class not in ('HUMAN_GATE', 'SUPPRESSED'):
+            continue
+
         item = {
             'id': str(uuid.uuid4())[:8],
             'slug': slug,
             'target_id': t_entry['target_id'],
             'target_name': t_entry['target_name'],
             'status': desired_status,
+            'action_class': action_class,
             'created': now,
             'last_refreshed': now,
             'submitted': None,
@@ -829,17 +1080,34 @@ def _generate_project(slug: str, announce: bool = True) -> dict:
 
     # 6. Per-target copy
     for t in app_targets:
+        action_class, classification_reason = _classify_target_action(proj, t)
+        window_key = _target_window_key(proj, t)
         copy = _generate_target_copy(proj, t, pack)
         pack['targets'].append({
             'target_id':   t['id'],
             'target_name': t['name'],
             'lane':        t['lane'],
+            'action_class': action_class,
+            'classification_reason': classification_reason,
             'risk':        t.get('risk', 'low'),
             'category':    t['category'],
             'frequency':   t.get('frequency'),
+            'window_key':  window_key,
+            'copy_template': t.get('copy_template'),
+            'submission_method': t.get('submission_method'),
             'url':         t.get('url', ''),
             'notes':       t.get('notes', ''),
             'copy':        copy,
+        })
+        _record_execution({
+            'id': str(uuid.uuid4())[:8],
+            'slug': slug,
+            'target_id': t['id'],
+            'event': 'classified',
+            'at': _now(),
+            'action_class': action_class,
+            'classification_reason': classification_reason,
+            'project_fingerprint': project_fingerprint,
         })
 
     # 7. Save launch pack
@@ -866,6 +1134,7 @@ def _generate_project(slug: str, announce: bool = True) -> dict:
     state.update({
         'project_fingerprint': project_fingerprint,
         'last_generated_fingerprint': project_fingerprint,
+        'last_policy_version': ENGINE_POLICY_VERSION,
         'last_generated_at': _now(),
         'last_generated_target_count': len(app_targets),
     })
@@ -894,8 +1163,9 @@ def _submit_project(slug: str, announce: bool = True) -> dict:
     project_fingerprint = pack.get('project_fingerprint') or _project_fingerprint(proj)
     tracking = load_tracking()
     state = _project_state(tracking, slug)
-
+    target_entries = {t['target_id']: t for t in pack.get('targets', [])}
     done = []
+    failed = []
 
     # --- AUTO_SAFE 1: save UTM links ---
     if state.get('utm_links_fingerprint') != project_fingerprint:
@@ -907,6 +1177,11 @@ def _submit_project(slug: str, announce: bool = True) -> dict:
             'target_id': 'utm-generation', 'lane': 'AUTO_SAFE',
             'action': 'utm_links_recorded', 'at': _now(), 'project_fingerprint': project_fingerprint,
         })
+        _record_execution({
+            'id': str(uuid.uuid4())[:8], 'slug': slug, 'target_id': 'utm-generation',
+            'action_class': 'AUTO_SAFE', 'event': 'auto_completed', 'at': _now(),
+            'project_fingerprint': project_fingerprint,
+        })
         if announce:
             print(f"[submit] UTM links recorded ({len(pack['utm_links'])} links)")
         done.append('utm-generation')
@@ -914,7 +1189,7 @@ def _submit_project(slug: str, announce: bool = True) -> dict:
         print(f"[submit] UTM links already current, skipping")
 
     # --- AUTO_SAFE 2: GitHub stats baseline ---
-    if state.get('github_stats_fingerprint') != project_fingerprint:
+    if state.get('github_stats_fingerprint') != project_fingerprint and proj.get('github'):
         stats = _fetch_github_stats(proj)
         if stats:
             _append_jsonl(STATS_LOG, stats)
@@ -924,13 +1199,20 @@ def _submit_project(slug: str, announce: bool = True) -> dict:
                 'action': 'stats_recorded', 'at': _now(), 'stars': stats.get('stars', 0),
                 'project_fingerprint': project_fingerprint,
             })
+            _record_execution({
+                'id': str(uuid.uuid4())[:8], 'slug': slug, 'target_id': 'github-stats-baseline',
+                'action_class': 'AUTO_SAFE', 'event': 'auto_completed', 'at': _now(),
+                'project_fingerprint': project_fingerprint,
+            })
             state['github_stats_fingerprint'] = project_fingerprint
             state['last_stats_fetched_at'] = stats.get('fetched')
             if announce:
                 print(f"[submit] GitHub stats recorded: {stats.get('stars',0)} stars, "
                       f"{stats.get('forks',0)} forks, {stats.get('open_issues',0)} open issues")
             done.append('github-stats-baseline')
-    elif announce:
+        else:
+            failed.append({'target_id': 'github-stats-baseline', 'reason': 'stats_fetch_failed'})
+    elif announce and proj.get('github'):
         print(f"[submit] GitHub stats already current, skipping")
 
     # --- AUTO_SAFE 3: enhance GitHub release description ---
@@ -947,15 +1229,68 @@ def _submit_project(slug: str, announce: bool = True) -> dict:
                     'action': 'release_description_updated', 'at': _now(),
                     'project_fingerprint': project_fingerprint,
                 })
+                _record_execution({
+                    'id': str(uuid.uuid4())[:8], 'slug': slug, 'target_id': 'github-release-enhance',
+                    'action_class': 'AUTO_SAFE', 'event': 'auto_completed', 'at': _now(),
+                    'project_fingerprint': project_fingerprint,
+                })
                 state['release_enhance_fingerprint'] = project_fingerprint
                 state['release_enhanced_at'] = _now()
                 if announce:
                     print(f"[submit] GitHub release description updated")
                 done.append('github-release-enhance')
-            elif announce:
-                print(f"[submit] GitHub release description update skipped (no release or no permission)")
+            else:
+                _record_execution({
+                    'id': str(uuid.uuid4())[:8], 'slug': slug, 'target_id': 'github-release-enhance',
+                    'action_class': 'AUTO_SAFE', 'event': 'skipped', 'at': _now(),
+                    'project_fingerprint': project_fingerprint, 'reason': 'release_update_skipped',
+                })
+                if announce:
+                    print(f"[submit] GitHub release description update skipped (no release or no permission)")
     elif announce and state.get('release_enhance_fingerprint') == project_fingerprint:
         print(f"[submit] Release description already current, skipping")
+
+    # --- AUTO_SAFE 4: verify projects hub presence ---
+    if state.get('projects_hub_fingerprint') != project_fingerprint:
+        ok, issues = _verify_projects_hub(proj)
+        if ok:
+            _append_jsonl(SUBMISSIONS_LOG, {
+                'id': str(uuid.uuid4())[:8], 'slug': slug,
+                'target_id': 'projects-hub', 'lane': 'AUTO_SAFE',
+                'action': 'projects_hub_verified', 'at': _now(),
+                'project_fingerprint': project_fingerprint,
+            })
+            _record_execution({
+                'id': str(uuid.uuid4())[:8], 'slug': slug, 'target_id': 'projects-hub',
+                'action_class': 'AUTO_SAFE', 'event': 'verified', 'at': _now(),
+                'project_fingerprint': project_fingerprint,
+            })
+            state['projects_hub_fingerprint'] = project_fingerprint
+            state['projects_hub_verified_at'] = _now()
+            done.append('projects-hub')
+        else:
+            failed.append({'target_id': 'projects-hub', 'reason': ';'.join(issues)})
+
+    # --- AUTO_SAFE 5: verify feed entry ---
+    if state.get('feed_xml_fingerprint') != project_fingerprint:
+        ok, issues = _verify_feed_xml(proj)
+        if ok:
+            _append_jsonl(SUBMISSIONS_LOG, {
+                'id': str(uuid.uuid4())[:8], 'slug': slug,
+                'target_id': 'feed-xml', 'lane': 'AUTO_SAFE',
+                'action': 'feed_xml_verified', 'at': _now(),
+                'project_fingerprint': project_fingerprint,
+            })
+            _record_execution({
+                'id': str(uuid.uuid4())[:8], 'slug': slug, 'target_id': 'feed-xml',
+                'action_class': 'AUTO_SAFE', 'event': 'verified', 'at': _now(),
+                'project_fingerprint': project_fingerprint,
+            })
+            state['feed_xml_fingerprint'] = project_fingerprint
+            state['feed_xml_verified_at'] = _now()
+            done.append('feed-xml')
+        else:
+            failed.append({'target_id': 'feed-xml', 'reason': ';'.join(issues)})
 
     state['last_submit_fingerprint'] = project_fingerprint
     state['last_submit_at'] = _now()
@@ -964,7 +1299,7 @@ def _submit_project(slug: str, announce: bool = True) -> dict:
     if announce:
         print(f"\n[submit] AUTO_SAFE complete: {len(done)} action(s) taken")
         print(f"         Run 'queue {slug}' to see HUMAN_GATE items.")
-    return {'done': done, 'project': proj, 'pack': pack}
+    return {'done': done, 'failed': failed, 'project': proj, 'pack': pack}
 
 
 def cmd_submit(slug: str) -> list:
@@ -1170,17 +1505,44 @@ def _latest_stats_by_slug() -> dict[str, dict]:
             latest[row['slug']] = row
     return latest
 
+
+def _execute_auto_targets(proj: dict, pack: dict) -> dict:
+    tracking = load_tracking()
+    project_state = _project_state(tracking, proj['slug'])
+    project_fingerprint = pack.get('project_fingerprint') or _project_fingerprint(proj)
+    completed = []
+    failed = []
+    skipped = []
+
+    for target_entry in pack.get('targets', []):
+        if target_entry.get('action_class') != 'AUTO_APPROVABLE':
+            continue
+        result = _execute_auto_approvable_target(proj, target_entry, project_state, project_fingerprint)
+        if result['status'] == 'auto_completed':
+            completed.append(result)
+        elif result['status'] == 'failed_verification':
+            failed.append(result)
+        else:
+            skipped.append(result)
+
+    _save_tracking(tracking)
+    return {'completed': completed, 'failed': failed, 'skipped': skipped}
+
 def _queue_status_snapshot(stale_days: int = STALE_QUEUE_DAYS) -> dict:
     queue = load_queue()
     pending = [q for q in queue if q.get('status') == 'pending']
     suppressed = [q for q in queue if q.get('status') == 'suppressed']
     submitted = [q for q in queue if q.get('status') == 'submitted']
+    repair = [q for q in queue if q.get('status') == 'repair']
+    resolved = [q for q in queue if q.get('status') == 'resolved']
     stale = [q for q in pending if _queue_item_is_stale(q, stale_days=stale_days)]
     return {
         'queue': queue,
         'pending': pending,
         'suppressed': suppressed,
         'submitted': submitted,
+        'repair': repair,
+        'resolved': resolved,
         'stale': stale,
     }
 
@@ -1198,10 +1560,12 @@ def _build_cycle_report(cycle: dict) -> str:
         '## Summary',
         f"- Projects checked: {cycle['projects_checked']}",
         f"- Projects processed: {len(cycle['processed'])}",
-        f"- AUTO_SAFE actions taken: {len(cycle['auto_done'])}",
-        f"- New pending HUMAN_GATE items: {len(cycle['action_required']['new'])}",
-        f"- Changed pending HUMAN_GATE items: {len(cycle['action_required']['changed'])}",
-        f"- Stale pending HUMAN_GATE items: {len(cycle['action_required']['stale'])}",
+        f"- AUTO_SAFE actions taken: {len(cycle['auto_safe_done'])}",
+        f"- AUTO_APPROVABLE actions completed: {len(cycle['auto_approvable_done'])}",
+        f"- Failed verification items: {len(cycle['failed_auto'])}",
+        f"- New pending HUMAN_GATE items: {len(cycle['action_required']['human_new'])}",
+        f"- Changed pending HUMAN_GATE items: {len(cycle['action_required']['human_changed'])}",
+        f"- Stale pending HUMAN_GATE items: {len(cycle['action_required']['human_stale'])}",
         f"- Suppressed targets: {len(cycle['suppressed'])}",
         '',
     ]
@@ -1214,21 +1578,31 @@ def _build_cycle_report(cycle: dict) -> str:
     else:
         lines += ['## What changed', '- No new or changed projects detected.', '']
 
-    lines += ['## AUTO_SAFE completed']
-    if cycle['auto_done']:
-        for item in cycle['auto_done']:
+    lines += ['## Autonomous Completions']
+    if cycle['auto_safe_done'] or cycle['auto_approvable_done']:
+        for item in cycle['auto_safe_done']:
             lines.append(f"- `{item['slug']}` → `{item['target_id']}`")
+        for item in cycle['auto_approvable_done']:
+            lines.append(f"- `{item['slug']}` → `{item['target_id']}` (packet verified)")
     else:
-        lines.append('- No AUTO_SAFE actions were needed.')
+        lines.append('- No autonomous work was needed.')
+    lines.append('')
+
+    lines += ['## Failed Verification']
+    if cycle['failed_auto']:
+        for item in cycle['failed_auto']:
+            lines.append(f"- `{item['slug']}` → `{item['target_id']}`: {item['reason']}")
+    else:
+        lines.append('- No auto-action verification failures.')
     lines.append('')
 
     lines += ['## Needs Sam']
-    if cycle['action_required']['new'] or cycle['action_required']['changed'] or cycle['action_required']['stale']:
-        for item in cycle['action_required']['new']:
+    if cycle['action_required']['human_new'] or cycle['action_required']['human_changed'] or cycle['action_required']['human_stale']:
+        for item in cycle['action_required']['human_new']:
             lines.append(f"- NEW: `{item['slug']}` → `{item['target_id']}`")
-        for item in cycle['action_required']['changed']:
+        for item in cycle['action_required']['human_changed']:
             lines.append(f"- CHANGED: `{item['slug']}` → `{item['target_id']}`")
-        for item in cycle['action_required']['stale']:
+        for item in cycle['action_required']['human_stale']:
             age = _age_days(item.get('last_refreshed') or item.get('created'))
             lines.append(f"- STALE: `{item['slug']}` → `{item['target_id']}` ({age} day(s) old)")
     else:
@@ -1268,7 +1642,6 @@ def cmd_report(slug: Optional[str] = None) -> None:
     all_q    = queue_snapshot['queue']
     all_stats = _read_jsonl(STATS_LOG)
     tracking  = load_tracking()
-    suppressions = load_suppressions().get('items', [])
 
     lines = [
         "# Tori Promotion Engine — Next-Launch Report",
@@ -1282,29 +1655,37 @@ def cmd_report(slug: Optional[str] = None) -> None:
 
         # Submissions
         proj_subs = [x for x in all_subs if x.get('slug') == s]
-        auto_done = [x for x in proj_subs if x.get('action') not in ('generate',)]
-        lines.append("### What was submitted (AUTO_SAFE)")
+        auto_done = [x for x in proj_subs if x.get('action') not in ('generate',) and x.get('lane') in ('AUTO_SAFE', 'AUTO_APPROVABLE')]
+        lines.append("### Autonomous completions")
         if auto_done:
             for x in auto_done:
-                lines.append(f"- {x['target_id']}  ({x['at'][:10]})")
+                lines.append(f"- {x['target_id']}  [{x.get('lane')}]  ({x['at'][:10]})")
         else:
-            lines.append("- Nothing yet — run `submit <slug>`")
+            lines.append("- Nothing yet.")
         lines.append("")
 
         # Queue status
         proj_q = [x for x in all_q if x.get('slug') == s]
-        pending  = [x for x in proj_q if x['status'] == 'pending']
+        pending  = [x for x in proj_q if x['status'] == 'pending' and x.get('action_class') == 'HUMAN_GATE']
         suppressed = [x for x in proj_q if x['status'] == 'suppressed']
         done_q   = [x for x in proj_q if x['status'] == 'submitted']
+        repair_q = [x for x in proj_q if x['status'] == 'repair']
 
-        lines.append("### Human-gate queue status")
+        lines.append("### Queue status")
         lines.append(f"- Pending:   {len(pending)} target(s)")
+        lines.append(f"- Repair:    {len(repair_q)} target(s)")
         lines.append(f"- Suppressed: {len(suppressed)} target(s)")
         lines.append(f"- Submitted: {len(done_q)} target(s)")
         if done_q:
             for x in done_q:
                 lines.append(f"  - {x['target_name']}  ({x.get('submitted','')[:10]})")
         lines.append("")
+
+        if repair_q:
+            lines.append("### Failed verification / repair")
+            for item in repair_q:
+                lines.append(f"- {item['target_name']}: {item.get('outcome', 'verification failed')}")
+            lines.append("")
 
         # Prioritized next actions
         if pending:
@@ -1400,7 +1781,9 @@ def cmd_run_cycle(stale_days: int = STALE_QUEUE_DAYS) -> dict:
     projects = load_projects()
     work = _classify_project_work(projects)
     processed = []
-    auto_done = []
+    auto_safe_done = []
+    auto_approvable_done = []
+    failed_auto = []
     suppressed = []
     new_pending = []
     changed_pending = []
@@ -1416,7 +1799,11 @@ def cmd_run_cycle(stale_days: int = STALE_QUEUE_DAYS) -> dict:
             for tid in (queue_summary['new_suppressed'] + queue_summary['refreshed_suppressed'])
         )
         submitted = _submit_project(item['slug'], announce=False)
-        auto_done.extend({'slug': item['slug'], 'target_id': tid} for tid in submitted['done'])
+        auto_safe_done.extend({'slug': item['slug'], 'target_id': tid} for tid in submitted['done'])
+        failed_auto.extend({'slug': item['slug'], 'target_id': row['target_id'], 'reason': row['reason']} for row in submitted.get('failed', []))
+        auto_exec = _execute_auto_targets(generated['project'], generated['pack'])
+        auto_approvable_done.extend({'slug': item['slug'], 'target_id': row['target_id']} for row in auto_exec['completed'])
+        failed_auto.extend({'slug': item['slug'], 'target_id': row['target_id'], 'reason': ';'.join(row.get('issues', []))} for row in auto_exec['failed'])
 
     queue_snapshot = _queue_status_snapshot(stale_days=stale_days)
     stale_items = [
@@ -1432,29 +1819,45 @@ def cmd_run_cycle(stale_days: int = STALE_QUEUE_DAYS) -> dict:
         }
         for item in queue_snapshot['suppressed']
     ]
+    repair_rows = [
+        {'slug': item['slug'], 'target_id': item['target_id'], 'reason': item.get('outcome', 'verification failed')}
+        for item in queue_snapshot['repair']
+    ]
     stats = _latest_stats_by_slug()
 
     cycle = {
         'generated_at': _now(),
         'projects_checked': len(projects),
         'processed': processed,
-        'auto_done': auto_done,
+        'auto_safe_done': auto_safe_done,
+        'auto_approvable_done': auto_approvable_done,
+        'failed_auto': failed_auto + repair_rows,
         'suppressed': suppressed_rows,
         'stats': stats,
         'action_required': {
+            'human_new': new_pending,
+            'human_changed': changed_pending,
+            'human_stale': stale_items,
             'new': new_pending,
             'changed': changed_pending,
             'stale': stale_items,
+        },
+        'queue_counts': {
+            'AUTO_SAFE': len(auto_safe_done),
+            'AUTO_APPROVABLE': len(auto_approvable_done),
+            'HUMAN_GATE': len(queue_snapshot['pending']),
+            'SUPPRESSED': len(queue_snapshot['suppressed']),
+            'REPAIR': len(queue_snapshot['repair']),
         },
     }
     report_text = _build_cycle_report(cycle)
     report_path = _write_report(f'promo-engine-run-cycle-{_today()}.md', report_text)
     cycle['report_path'] = str(report_path)
 
-    if new_pending or changed_pending or stale_items:
+    if new_pending or changed_pending or stale_items or failed_auto or repair_rows:
         print(
             "ACTION_REQUIRED "
-            f"new={len(new_pending)} changed={len(changed_pending)} stale={len(stale_items)} "
+            f"new={len(new_pending)} changed={len(changed_pending)} stale={len(stale_items)} failed={len(failed_auto) + len(repair_rows)} "
             f"report={report_path}"
         )
     else:

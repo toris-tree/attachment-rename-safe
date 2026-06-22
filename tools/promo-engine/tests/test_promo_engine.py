@@ -30,6 +30,7 @@ def _isolated_engine(tmp_path, monkeypatch):
     monkeypatch.setattr(eng, 'STATS_LOG',       tmp_path / 'state' / 'stats.jsonl')
     monkeypatch.setattr(eng, 'TRACKING_PATH',   tmp_path / 'state' / 'tracking.json')
     monkeypatch.setattr(eng, 'SUPPRESSIONS_PATH', tmp_path / 'state' / 'suppressions.json')
+    monkeypatch.setattr(eng, 'EXECUTIONS_LOG',  tmp_path / 'state' / 'executions.jsonl')
     monkeypatch.setattr(eng, 'DROP_OFF_DIR', tmp_path / 'dropoff')
     monkeypatch.setattr(eng, 'load_projects',   _fixture_projects)
     monkeypatch.setattr(eng, '_github_api',     lambda *a, **k: ({}, 0))
@@ -38,6 +39,8 @@ def _isolated_engine(tmp_path, monkeypatch):
         'stars': 0, 'forks': 0, 'open_issues': 0, 'watchers': 0,
     })
     monkeypatch.setattr(eng, '_update_release_description', lambda *a, **k: False)
+    monkeypatch.setattr(eng, '_verify_projects_hub', lambda proj: (True, []))
+    monkeypatch.setattr(eng, '_verify_feed_xml', lambda proj: (True, []))
 
 
 # ── Target database tests ──────────────────────────────────────────────────
@@ -65,6 +68,24 @@ class TestTargets:
             if t['lane'] == 'HUMAN_GATE':
                 assert 'risk' in t, f"HUMAN_GATE target {t['id']} missing risk"
                 assert t['risk'] in ('low', 'medium', 'high'), f"Bad risk in {t['id']}"
+
+    def test_directory_targets_become_auto_approvable(self):
+        proj = _proj('vscode-exact-file-preview')
+        target = next(t for t in eng.load_targets() if t['id'] == 'devhunt')
+        action_class, reason = eng._classify_target_action(proj, target)
+        assert action_class == 'AUTO_APPROVABLE'
+
+    def test_public_community_targets_remain_human_gate(self):
+        proj = _proj('vscode-exact-file-preview')
+        target = next(t for t in eng.load_targets() if t['id'] == 'hacker-news-show-hn')
+        action_class, reason = eng._classify_target_action(proj, target)
+        assert action_class == 'HUMAN_GATE'
+
+    def test_app_store_targets_remain_human_gate(self):
+        proj = _proj('vscode-exact-file-preview')
+        target = next(t for t in eng.load_targets() if t['id'] == 'vscode-marketplace')
+        action_class, reason = eng._classify_target_action(proj, target)
+        assert action_class == 'HUMAN_GATE'
 
     def test_no_reddit_in_targets(self):
         for t in eng.load_targets():
@@ -313,6 +334,12 @@ class TestGenerateCommand:
         q2 = len(eng.load_queue())
         assert q1 == q2, "Second generate should not duplicate queue items"
 
+    def test_generate_excludes_auto_approvable_targets_from_human_queue(self, tmp_path, monkeypatch):
+        _isolated_engine(tmp_path, monkeypatch)
+        eng.cmd_generate('vscode-exact-file-preview')
+        queue = eng.load_queue()
+        assert not any(q['target_id'] == 'devhunt' and q['status'] == 'pending' for q in queue)
+
 
 # ── submit command tests ───────────────────────────────────────────────────
 
@@ -528,6 +555,35 @@ class TestSuppressionsAndCycle:
         assert report.exists()
         text = report.read_text()
         assert 'Needs Sam' in text
+
+    def test_run_cycle_auto_completes_low_risk_packets(self, tmp_path, monkeypatch):
+        _isolated_engine(tmp_path, monkeypatch)
+        cycle = eng.cmd_run_cycle()
+        assert any(item['target_id'] == 'devhunt' for item in cycle['auto_approvable_done'])
+        packet = tmp_path / 'output' / 'vscode-exact-file-preview' / 'actions' / 'devhunt.json'
+        assert packet.exists()
+
+    def test_run_cycle_auto_packet_is_idempotent(self, tmp_path, monkeypatch):
+        _isolated_engine(tmp_path, monkeypatch)
+        cycle1 = eng.cmd_run_cycle()
+        cycle2 = eng.cmd_run_cycle()
+        assert cycle1['auto_approvable_done']
+        assert cycle2['auto_approvable_done'] == []
+
+    def test_failed_auto_verification_creates_repair_item(self, tmp_path, monkeypatch):
+        _isolated_engine(tmp_path, monkeypatch)
+        original = eng._directory_listing
+        monkeypatch.setattr(eng, '_directory_listing', lambda proj: {'tagline': '', 'description_short': '', 'description_long': '', 'homepage': '', 'download': '', 'license': 'MIT', 'price': 'Free'})
+        cycle = eng.cmd_run_cycle()
+        assert cycle['failed_auto']
+        queue = eng.load_queue()
+        assert any(item['status'] == 'repair' for item in queue)
+
+    def test_true_human_gate_preserved_in_queue(self, tmp_path, monkeypatch):
+        _isolated_engine(tmp_path, monkeypatch)
+        eng.cmd_run_cycle()
+        queue = eng.load_queue()
+        assert any(q['target_id'] == 'hacker-news-show-hn' and q['status'] == 'pending' for q in queue)
 
 
 # Allow running standalone
