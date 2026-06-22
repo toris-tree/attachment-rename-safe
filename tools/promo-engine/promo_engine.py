@@ -1552,6 +1552,15 @@ def _write_report(filename: str, report_text: str) -> pathlib.Path:
     report_path.write_text(report_text)
     return report_path
 
+def _build_leads_summary_section() -> str:
+    """Read lead state and return a concise section for the cycle report."""
+    try:
+        import lead_intake as li
+        return li.build_leads_report_section()
+    except Exception as exc:
+        return f'## Lead Capture & Profit Pipeline\n\n_Unavailable: {exc}_\n'
+
+
 def _build_cycle_report(cycle: dict) -> str:
     lines = [
         '# Tori Promotion Engine — Run Cycle Report',
@@ -1628,6 +1637,8 @@ def _build_cycle_report(cycle: dict) -> str:
     else:
         lines.append('- No GitHub stats available.')
     lines.append('')
+
+    lines.append(_build_leads_summary_section())
 
     return '\n'.join(lines)
 
@@ -1904,6 +1915,8 @@ def main():
     cyc = sub.add_parser('run-cycle', help='Run the scheduler-safe promotion loop')
     cyc.add_argument('--stale-days', type=int, default=STALE_QUEUE_DAYS)
 
+    sub.add_parser('lead-cycle', help='Run the lead intake cycle (capture→classify→actions→insights→report)')
+
     args = ap.parse_args()
 
     if args.cmd == 'detect':
@@ -1924,6 +1937,9 @@ def main():
         cmd_report(args.slug)
     elif args.cmd == 'run-cycle':
         cmd_run_cycle(args.stale_days)
+    elif args.cmd == 'lead-cycle':
+        import lead_intake as li
+        li.cmd_run_cycle()
     else:
         ap.print_help()
 

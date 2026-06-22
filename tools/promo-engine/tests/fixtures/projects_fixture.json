@@ -20,7 +20,27 @@
       },
       "release_page": "https://github.com/toris-tree/vscode-exact-file-preview/releases/tag/v0.1.0-beta",
       "version": "0.1.0-beta",
-      "released": "2026-06-22"
+      "released": "2026-06-22",
+      "ctas": [
+        {
+          "type": "bug_report",
+          "label": "Report a bug",
+          "url": "https://github.com/toris-tree/vscode-exact-file-preview/issues/new?labels=bug&title=Bug+report",
+          "intent": "user_support"
+        },
+        {
+          "type": "commercial_inquiry",
+          "label": "Commercial use or custom integration",
+          "url": "https://github.com/toris-tree/vscode-exact-file-preview/issues/new?labels=commercial&title=Commercial+inquiry",
+          "intent": "buyer"
+        },
+        {
+          "type": "feature_request",
+          "label": "Request a feature",
+          "url": "https://github.com/toris-tree/vscode-exact-file-preview/issues/new?labels=enhancement&title=Feature+request",
+          "intent": "contributor"
+        }
+      ]
     },
     {
       "slug": "github-timeline-focus",
