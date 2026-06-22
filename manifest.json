@@ -1,0 +1,10 @@
+{
+  "id": "attachment-rename-safe",
+  "name": "Attachment Rename Safe",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Rename attachments referenced in the current note with a safe preview and link updates.",
+  "author": "Sam",
+  "authorUrl": "",
+  "isDesktopOnly": false
+}

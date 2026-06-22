@@ -1,0 +1,9 @@
+{
+  "name": "obsidian-attachment-rename-safe",
+  "version": "0.1.0",
+  "description": "Minimal Obsidian plugin MVP for safe attachment renaming in the current note.",
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node --check main.js && node --check lib/rename-core.js"
+  }
+}
