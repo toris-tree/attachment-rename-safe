@@ -83,6 +83,9 @@ VALID_INTENTS = {'buyer', 'user_support', 'contributor', 'user'}
 MARKETPLACE_URLS = {
     'vscode-exact-file-preview': 'https://marketplace.visualstudio.com/items?itemName=toris-tree.vscode-exact-file-preview',
 }
+OPEN_VSX_URLS = {
+    'vscode-exact-file-preview': 'https://open-vsx.org/extension/toris-tree/vscode-exact-file-preview',
+}
 VALID_TYPES   = {'bug_report', 'commercial_inquiry', 'feature_request',
                  'contributor', 'custom_work', 'waitlist', 'inquiry', 'marketplace_install'}
 
@@ -268,8 +271,11 @@ def build_projects_json():
                 "github": "https://github.com/toris-tree/vscode-exact-file-preview",
                 "project_page": "https://projects.cepcar.top/vscode-exact-file-preview/",
                 "marketplace": MARKETPLACE_URLS['vscode-exact-file-preview'],
+                "open_vsx": OPEN_VSX_URLS['vscode-exact-file-preview'],
                 "download": {"label": "Install from VS Code Marketplace",
                              "url": MARKETPLACE_URLS['vscode-exact-file-preview']},
+                "download_open_vsx": {"label": "Install from Open VSX",
+                                      "url": OPEN_VSX_URLS['vscode-exact-file-preview']},
                 "download_vsix": {"label": "Download .vsix (0.1.0)",
                                   "url": "https://github.com/toris-tree/vscode-exact-file-preview/releases/download/v0.1.0-beta/vscode-exact-file-preview-0.1.0.vsix"},
                 "release_page": "https://github.com/toris-tree/vscode-exact-file-preview/releases/tag/v0.1.0-beta",
@@ -400,6 +406,7 @@ def build_index_html():
         </div>
         <div class="card-actions">
           <a href="{MARKETPLACE_URLS['vscode-exact-file-preview']}" class="btn btn-primary">&#128230; Install</a>
+          <a href="{OPEN_VSX_URLS['vscode-exact-file-preview']}" class="btn btn-secondary">Open VSX</a>
           <a href="/vscode-exact-file-preview/" class="btn btn-secondary">Details &#8594;</a>
         </div>
 {v}
@@ -628,11 +635,20 @@ def build_attachment_rename_safe_page():
     )
 
 
+OPEN_VSX_BTN = (
+    '<a href="https://open-vsx.org/extension/toris-tree/vscode-exact-file-preview"'
+    ' class="btn btn-secondary">&#128230; Open VSX</a>'
+)
+
 def build_vscode_page_updated(original):
     inv = _get_involved("https://github.com/toris-tree/vscode-exact-file-preview",
                         "VS Code Exact File Preview")
     updated = original.replace('  </style>', f'{CTA_PAGE_CSS}\n  </style>')
     updated = updated.replace('  </main>\n\n  <footer>', f'{inv}\n\n  </main>\n\n  <footer>')
+    # Inject Open VSX button after the Marketplace install button if not already present
+    marketplace_btn = '<a href="https://marketplace.visualstudio.com/items?itemName=toris-tree.vscode-exact-file-preview" class="btn btn-primary">&#128230; Install from Marketplace</a>'
+    if OPEN_VSX_BTN not in updated and marketplace_btn in updated:
+        updated = updated.replace(marketplace_btn, marketplace_btn + '\n      ' + OPEN_VSX_BTN)
     return updated
 
 
@@ -739,14 +755,11 @@ def main():
     print(f'  new tree: {new_tree[:8]}')
 
     msg = (
-        'Add CTA conversion surface to all project pages\n\n'
-        '- projects.json: ctas[] on all 4 projects (bug/commercial/feature/contributor)\n'
-        '- index.html: CTA rows on every card; cards link to project pages\n'
-        '- vscode-exact-file-preview/: Get Involved section added\n'
-        '- github-timeline-focus/index.html: new project page + Get Involved\n'
-        '- attachment-rename-safe/index.html: new project page + Get Involved\n'
-        '- lostark-raid-bot/: Get Involved section (tori-projects fallback)\n'
-        '- sitemap.xml: 2 new pages added'
+        'Add Open VSX install links to vscode-exact-file-preview surfaces\n\n'
+        '- projects.json: open_vsx field + download_open_vsx CTA\n'
+        '- index.html: Open VSX button on vscode card\n'
+        '- vscode-exact-file-preview/index.html: Open VSX button in hero-actions\n'
+        '- All other pages: unchanged (re-rendered for consistency)'
     )
     new_commit = _create_commit(new_tree, parent_sha, msg)
     print(f'  commit: {new_commit[:8]}')
