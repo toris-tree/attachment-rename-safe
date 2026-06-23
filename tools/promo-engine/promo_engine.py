@@ -1561,6 +1561,23 @@ def _build_leads_summary_section() -> str:
         return f'## Lead Capture & Profit Pipeline\n\n_Unavailable: {exc}_\n'
 
 
+def _build_dist_measurement_sections(projects: list) -> str:
+    """Return distribution measurement summaries for all projects that have measurements."""
+    try:
+        import dist_measure as dm
+        parts = []
+        for proj in projects:
+            slug = proj['slug']
+            measurements = dm.load_measurements_for_slug(slug)
+            if measurements:
+                parts.append(dm.build_measurement_summary_section(slug))
+        if not parts:
+            return ''
+        return '\n'.join(parts)
+    except Exception as exc:
+        return f'## Distribution Measurement\n\n_Unavailable: {exc}_\n'
+
+
 def _build_cycle_report(cycle: dict) -> str:
     lines = [
         '# Tori Promotion Engine — Run Cycle Report',
@@ -1639,6 +1656,10 @@ def _build_cycle_report(cycle: dict) -> str:
     lines.append('')
 
     lines.append(_build_leads_summary_section())
+
+    dist_sections = _build_dist_measurement_sections(cycle.get('projects') or load_projects())
+    if dist_sections:
+        lines.append(dist_sections)
 
     return '\n'.join(lines)
 
@@ -1838,6 +1859,7 @@ def cmd_run_cycle(stale_days: int = STALE_QUEUE_DAYS) -> dict:
 
     cycle = {
         'generated_at': _now(),
+        'projects': projects,
         'projects_checked': len(projects),
         'processed': processed,
         'auto_safe_done': auto_safe_done,
@@ -1917,6 +1939,21 @@ def main():
 
     sub.add_parser('lead-cycle', help='Run the lead intake cycle (capture→classify→actions→insights→report)')
 
+    dm_measure = sub.add_parser('dist-measure', help='Measure distribution channels (installs/views/leads/PR)')
+    dm_measure.add_argument('--slug', default=None)
+
+    dm_check = sub.add_parser('dist-check', help='Lightweight daily distribution check (quiet unless delta)')
+    dm_check.add_argument('--slug', default=None)
+
+    dm_report = sub.add_parser('dist-report', help='Full distribution report')
+    dm_report.add_argument('--slug', default=None)
+
+    dm_day7 = sub.add_parser('dist-day7', help='Day 7 gate report for distribution experiment')
+    dm_day7.add_argument('--slug', default=None)
+
+    dm_day14 = sub.add_parser('dist-day14', help='Day 14 gate report for distribution experiment')
+    dm_day14.add_argument('--slug', default=None)
+
     args = ap.parse_args()
 
     if args.cmd == 'detect':
@@ -1940,6 +1977,21 @@ def main():
     elif args.cmd == 'lead-cycle':
         import lead_intake as li
         li.cmd_run_cycle()
+    elif args.cmd == 'dist-measure':
+        import dist_measure as dm
+        dm.cmd_measure(args.slug)
+    elif args.cmd == 'dist-check':
+        import dist_measure as dm
+        dm.cmd_check(args.slug)
+    elif args.cmd == 'dist-report':
+        import dist_measure as dm
+        dm.cmd_report(args.slug)
+    elif args.cmd == 'dist-day7':
+        import dist_measure as dm
+        dm.cmd_day7(args.slug)
+    elif args.cmd == 'dist-day14':
+        import dist_measure as dm
+        dm.cmd_day14(args.slug)
     else:
         ap.print_help()
 
