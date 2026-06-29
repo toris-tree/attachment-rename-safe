@@ -144,6 +144,7 @@ Within active project roots, also ignore runtime-heavy workflow state by default
 - Active runtime map: [ACTIVE_ARCHITECTURE.md](/home/tori/.openclaw/workspace/docs/core/ACTIVE_ARCHITECTURE.md)
 - Layout and stable roots: [README_LAYOUT.md](/home/tori/.openclaw/workspace/README_LAYOUT.md)
 - Agent quick pointer: [OPENCLAW.md](/home/tori/.openclaw/workspace/OPENCLAW.md)
+- Music downloader capability contract: [MUSIC_DOWNLOADER_CAPABILITY.md](/home/tori/.openclaw/workspace/docs/core/MUSIC_DOWNLOADER_CAPABILITY.md)
 - Private Docs v2 north-star: [PRIVATE_DOCS_V2_GOAL.md](/home/tori/.openclaw/workspace/docs/projects/private-docs-v2/PRIVATE_DOCS_V2_GOAL.md)
 
 When files/dirs are added, moved, retired, archived, or generated, update this file,
