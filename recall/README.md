@@ -27,6 +27,7 @@ Purpose: pointer-only index for context recovery. Keep this file short.
 - Add pointers only. No long dumps, logs, or secrets.
 
 ## Context anchors (auto)
+- `~/.openclaw/workspace/projects/stem-games-hub/games/bridge-load-tester` — STEM bridge game project pointer
 - `~/.openclaw/workspace/automation/bill-email-detector.json` — stable script/automation pointer
 - `~/.openclaw/workspace/automation/CHANGELOG.jsonl` — stable script/automation pointer
 - `~/.openclaw/workspace/automation/market-signal-assistant.json` — stable script/automation pointer
@@ -68,6 +69,7 @@ Purpose: pointer-only index for context recovery. Keep this file short.
 - `~/.openclaw/workspace/projects/market-signal-assistant/scripts/hourly_scan.py` — stable script/automation pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_extreme_golden_alerts.py` — stable script/automation pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_signal_alerts.py` — stable script/automation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/weekly_alert_audit.py` — stable script/automation pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/sentinel/cli.py` — project context pointer
 - `~/.openclaw/workspace/projects/shorts-controller/audit.ndjson` — project context pointer
 - `~/.openclaw/workspace/projects/shorts-controller/IDS_AND_CONTRACT.md` — project context pointer
@@ -99,6 +101,7 @@ Purpose: pointer-only index for context recovery. Keep this file short.
 - `~/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite` — project runtime state pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/state/market_data.sqlite` — project runtime state pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/state/provider_health.json` — project runtime state pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/runtime/local/msa-holdings/holdings_snapshot.json` — MSA holdings snapshot runtime pointer
 - `~/.openclaw/workspace/projects/zephyrus-control/review_listener.py` — project context pointer
 - `~/.openclaw/workspace/projects/zephyrus-control` — project context pointer
 - `~/.openclaw/workspace/projects/zephyrus-control/reviews.jsonl` — project context pointer
@@ -117,6 +120,9 @@ Purpose: pointer-only index for context recovery. Keep this file short.
 - `~/.openclaw/workspace/.learnings/LEARNINGS.md` — learning log pointer
 - `~/.openclaw/workspace/recall/market-signal-system.md` — recall context pointer
 - `~/.openclaw/workspace/recall/` — recall context pointer
+- `~/.openclaw/workspace/TODOS.md` — workspace task backlog pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/time_sync.py` — WSL-safe time sync gate pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_time_sync.py` — time sync regression test pointer
 - `cd ~/.openclaw/workspace/projects/market-signal-assistant && python3 scripts/pending_sentinel_escalations.py` — Sentinel review-first escalation command
 - `~/.openclaw/workspace/projects/market-signal-assistant/scripts/pending_sentinel_escalations.py` — stable script/automation pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/config/sentinel_v2_policy.json` — project context pointer
@@ -124,6 +130,7 @@ Purpose: pointer-only index for context recovery. Keep this file short.
 - `~/.openclaw/workspace/projects/market-signal-assistant/sentinel/v2_review.py` — project context pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_sentinel_v2_review.py` — project context pointer
 - `~/.openclaw/workspace/recall/.anchors-sync.json` — recall context pointer
+- `~/.openclaw/workspace/scripts` — key scripts directory pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/sentinel` — project context pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/state` — project context pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/live/price_context.py`
@@ -144,6 +151,7 @@ Purpose: pointer-only index for context recovery. Keep this file short.
 - `~/.openclaw/workspace/projects/market-signal-assistant/scripts/finviz_discovery.py` — stable script/automation pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/scripts/weekend_event_scan.py` — stable script/automation pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/config/focus_positions.json` — project context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/contrarian_catalyst_overrides.json` — contrarian catalyst override config pointer
 - `~/.openclaw/workspace/automation/daily-9am-no-model-report.json` — automation candidate pointer
 - `~/.openclaw/workspace/automation/msa-sentinel-escalation-check.json` — automation candidate pointer
 - `~/.openclaw/workspace/automation/REGISTRY.json` — automation registry pointer
@@ -155,3 +163,144 @@ Purpose: pointer-only index for context recovery. Keep this file short.
 - `~/.openclaw/workspace/projects/market-signal-assistant/data/candidate-radar` — candidate radar data directory pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/sentinel/escalations` — Sentinel escalation packet directory pointer
 - `~/.openclaw/workspace/projects/market-signal-assistant/state/engine.db` — market signal engine DB pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts` — project context pointer
+- `~/.openclaw/workspace/automation/msa-market-alert-scan.json` — deterministic MSA scan automation pointer
+- `~/.openclaw/workspace/automation/msa-market-alert-delivery.json` — deterministic MSA delivery automation pointer
+- `~/.openclaw/workspace/scripts/msa_market_alert_scan.sh` — deterministic MSA scan launcher
+- `~/.openclaw/workspace/scripts/msa_market_alert_delivery.sh` — deterministic MSA delivery launcher
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/build_signal_alert_outbox.py` — MSA alert outbox builder pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/deliver_pending_market_alerts.py` — MSA alert delivery pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/holdings_thesis.py` — MSA holdings thesis state pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/holdings_thesis_qa.py` — MSA thesis QA pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/candidate_lifecycle.py` — MSA candidate lifecycle pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/alert_outcomes.py` — MSA alert outcomes pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/holdings_thesis_qa.jsonl` — MSA thesis QA state pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/candidate_lifecycle.jsonl` — MSA candidate lifecycle state pointer
+- `~/.openclaw/workspace/automation/msa-post-open-healthcheck.json` — MSA post-open healthcheck automation pointer
+- `~/.openclaw/workspace/scripts/msa_post_open_healthcheck.py` — MSA post-open healthcheck script pointer
+- `~/.openclaw/workspace/systemd/msa-post-open-healthcheck.service` — MSA post-open healthcheck service pointer
+- `~/.openclaw/workspace/systemd/msa-post-open-healthcheck.timer` — MSA post-open healthcheck timer pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/morning_brief.py` — MSA morning brief presentation-layer pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/candidate_quality.py` — MSA candidate quality engine pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/evaluate_candidate_signals.py` — MSA candidate signal evaluation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/compare_candidate_logic.py` — MSA candidate logic comparison pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/backfill_candidate_quality.py` — MSA candidate backfill runner pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/compare_candidate_backfill.py` — MSA candidate backfill comparison pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/candidate_signal_log.jsonl` — MSA candidate signal state pointer
+- `~/.openclaw/workspace/config/expected_bills.json` — recurring bill audit config pointer
+- `~/.openclaw/workspace/scripts/bill_audit.py` — bill audit script pointer
+- `~/.openclaw/workspace/scripts/run_bill_email_detector.sh` — bill detector launcher pointer
+- `~/.openclaw/workspace/scripts/receipt_ingest_worker.mjs` — receipt ingest worker pointer
+- `~/.openclaw/workspace/hooks/receipt-approve/index.js` — receipt approval hook pointer
+- `~/.openclaw/workspace/hooks/signal-group-router-enqueue/index.js` — Signal router enqueue hook pointer
+- `~/.openclaw/workspace/automation/immich-tcp-watchdog.json` — automation registry pointer
+- `~/.openclaw/workspace/automation/nightly-improvement-directive.json` — automation registry pointer
+- `~/.openclaw/workspace/automation/openclaw-maint-daily-check.json` — automation registry pointer
+- `~/.openclaw/workspace/automation/RISKS.jsonl` — automation risk log pointer
+- `~/.openclaw/workspace/automation/tori-comfort-backup-weekly.json` — weekly comfort backup automation pointer
+- `~/.openclaw/workspace/automation/openclaw-backup-d.json` — retired legacy backup automation record pointer
+- `~/.openclaw/workspace/scripts/tori_comfort_backup.sh` — weekly comfort backup script pointer
+- `~/.openclaw/workspace/state/lostark_na_online_state.json` — Lost Ark online-state runtime pointer
+- `~/.openclaw/workspace/discord-lostark-bot/lostark.db` — Lost Ark bot runtime DB pointer
+- `~/.openclaw/workspace/plugins/codex-usage-router/index.js` — Codex usage Signal/router plugin pointer
+- `~/.openclaw/workspace/scripts/codex_profile_usage.py` — Codex profile usage checker pointer
+- `~/.openclaw/workspace/scripts/oc_status.sh` — Codex usage wrapper command pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/alert_candidates.py` — MSA alert candidate engine pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/discovery_baskets.json` — MSA discovery baskets config pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/msa_candidate_radar_review.json` — MSA candidate-radar review state pointer
+- `~/.openclaw/workspace/systemd/msa-candidate-radar.service` — MSA candidate-radar service pointer
+- `~/.openclaw/workspace/systemd/msa-candidate-radar.timer` — MSA candidate-radar timer pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/holdings_analysis.py` — MSA holdings analysis pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/holdings_state.py` — MSA holdings state update pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/evaluate_candidate_alerts.py` — MSA candidate alert evaluation pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/tax_lot_context.json` — MSA tax-lot context pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/docs/BEST_PRACTICE_STOCK_DECISION_FRAMEWORK.md` — MSA stock-decision framework pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/decision_types.py` — MSA decision type contract pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/data_readiness.py` — MSA readiness gate pointer
+- `~/.openclaw/workspace/runtime/local/market-signal-assistant/etrade/status.json` — MSA E*TRADE runtime status pointer
+- `~/.openclaw/workspace/projects/traccar` — Traccar project pointer
+- `~/.openclaw/workspace/projects/traccar/traccar-migration.md` — Traccar migration runbook pointer
+- `~/.openclaw/workspace/projects/traccar/traccar-migration.summary.md` — Traccar migration summary pointer
+- `~/.openclaw/workspace/scripts/pi_traccar_healthcheck.sh` — Traccar/Pi healthcheck script pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/reports/weekly_outcome_review` — MSA weekly outcome review directory pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/data/candidate-radar/finviz_discovery.json` — MSA candidate radar latest discovery snapshot pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/data/candidate-radar/state.json` — MSA candidate radar state pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/runtime/local/msa-holdings/holdings_events.jsonl` — MSA holdings event log pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/readiness_context.py` — MSA readiness context builder pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/readiness_population.py` — MSA readiness population pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/stock_decision.py` — MSA stock decision engine pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/providers/nasdaq.py` — MSA Nasdaq analyst/provider pointer
+- `~/.openclaw/workspace/projects/mil-engine/schema.py` — mil-engine case schema pointer
+- `~/.openclaw/workspace/projects/mil-engine/loader.py` — mil-engine data loader pointer
+- `~/.openclaw/workspace/projects/mil-engine/data/imports/current_candidates.template.json` — mil-engine current-candidate template pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/full_report_v0_6.md` — mil-engine latest full report pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/current_candidates_v1_0.md` — mil-engine current candidates report pointer
+- `~/.openclaw/workspace/projects/mil-engine/mil_engine.sqlite` — mil-engine local SQLite state pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/logs/msa_audit.jsonl` — MSA audit log pointer
+- `~/.openclaw/workspace/projects/stem-games-hub` — STEM games project pointer
+- `~/.openclaw/workspace/projects/stem-games-hub/games/chemistry-reaction-lab/index.html` — chemistry lab entrypoint pointer
+- `~/.openclaw/workspace/projects/stem-games-hub/games/chemistry-reaction-lab/app.js` — chemistry lab behavior pointer
+- `~/.openclaw/workspace/projects/stem-games-hub/games/chemistry-reaction-lab/build-study-notes.js` — chemistry lab study-notes generator pointer
+- `~/.openclaw/workspace/scripts/backup_maintenance.sh` — backup maintenance script pointer
+- `~/.openclaw/workspace/runtime/local/bill-email-detector` — bill detector runtime state pointer
+- `~/.openclaw/workspace/logs/bill-email-detector.cron.log` — bill detector cron log pointer
+- `~/.openclaw/workspace/runtime/local/market-signal-assistant/etrade` — MSA E*TRADE runtime state pointer
+- `~/.openclaw/workspace/runtime/local/service-watchdog` — local service watchdog runtime pointer
+- `~/.openclaw/workspace/runtime/local/sia-low-token-bridge` — low-token bridge runtime pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/provider_health.json` — MSA provider health state pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite` — MSA engine runtime state pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/state/market_data.sqlite` — MSA market data runtime DB pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/common.py` — MSA shared module pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/portfolio_constraints.json` — MSA portfolio constraint config pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/config/sector_map.json` — MSA sector map config pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/eval_entry_policy.py` — MSA entry-policy engine pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/exit_discipline.py` — MSA exit-discipline engine pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/market_data_store.py` — MSA market-data store pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/live/portfolio_constraints.py` — MSA portfolio-constraint engine pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/audit_alert_evaluation_readiness.py` — MSA alert-readiness audit script pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_exit_discipline.py` — MSA exit-discipline regression test pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_holdings_analysis.py` — MSA holdings-analysis regression test pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_morning_brief.py` — MSA morning-brief regression test pointer
+- `~/.openclaw/workspace/projects/mil-engine` — MIL historical bottleneck backtest project pointer
+- `~/.openclaw/workspace/projects/mil-engine/README.md` — MIL project scope and layout pointer
+- `~/.openclaw/workspace/projects/mil-engine/AGENTS.md` — MIL local agent instructions pointer
+- `~/.openclaw/workspace/projects/mil-engine/docs/research_canon.md` — MIL research canon pointer
+- `~/.openclaw/workspace/projects/mil-engine/data/imports/historical_cases.jsonl` — MIL historical cases import pointer
+- `~/.openclaw/workspace/projects/mil-engine/cli.py` — MIL CLI entrypoint pointer
+- `~/.openclaw/workspace/projects/mil-engine/quality.py` — MIL quality logic pointer
+- `~/.openclaw/workspace/projects/mil-engine/source_independence.py` — MIL source-independence logic pointer
+- `~/.openclaw/workspace/projects/mil-engine/sector_profiles.py` — MIL sector profile logic pointer
+- `~/.openclaw/workspace/projects/mil-engine/report.py` — MIL report generator pointer
+- `~/.openclaw/workspace/projects/mil-engine/scorer.py` — MIL scoring engine pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports` — MIL calibration reports directory pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/backtest_v0_1.md` — MIL backtest report pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/runtime/local` — MSA runtime-local state directory pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/runtime/local/market_data.sqlite` — MSA runtime-local market data DB pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/runtime/local/msa-positions/position_exit_events.jsonl` — MSA position exit-events runtime pointer
+- `~/.openclaw/workspace/automation/market-holdings-assistant.json` — automation registry pointer
+- `~/.openclaw/workspace/projects/mil-engine/data/imports/current_candidates.jsonl` — MIL current-candidates import pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/backtest_v0_6.md` — MIL backtest report pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/calibration_diagnostics_v0_8.md` — MIL calibration diagnostics report pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/false_positive_calibration_matrix_v0_9.md` — MIL false-positive calibration report pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/current_candidates_v1_1.md` — MIL current-candidates report pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/manual_evidence_pass_power_transformers_gev_siemens_fluxco_v1_3.md` — MIL manual evidence pass report pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/manual_evidence_pass_gas_turbines_canon_ladder_v1_3.md` — MIL gas-turbines canon-ladder evidence pass pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/hooks/openclaw-market-assistant/index.js` — MSA in-project hook entrypoint pointer
+- `~/.openclaw/workspace/projects/mil-engine/data/imports/current_candidate_falsifiers.template.json` — MIL falsifier import template pointer
+- `~/.openclaw/workspace/projects/mil-engine/data/imports/current_candidate_falsifiers.jsonl` — MIL falsifier import data pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/current_candidate_falsifiers_stage1.md` — MIL falsifier stage-1 report pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/gev_primary_source_manifest_for_named_project_search.md` — MIL GEV primary-source manifest pointer
+- `~/.openclaw/workspace/projects/mil-engine/reports/needs_review_ai_assisted_classification_design.md` — MIL AI-assisted classification design note pointer
+- `~/.openclaw/workspace/runtime/local/immich-tcp-watchdog/state.json` — immich TCP watchdog runtime state pointer
+- `~/.openclaw/workspace/runtime/local/market-signal-alerts` — market-signal alerts runtime directory pointer
+- `~/.openclaw/workspace/runtime/local/market-signal-alerts/state.json` — market-signal alerts runtime state pointer
+- `~/.openclaw/workspace/runtime/local/msa-sentinel-escalation-check` — MSA sentinel escalation-check runtime pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_alert_candidates.py` — MSA alert candidate coverage pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/tests/test_alert_outcomes.py` — MSA alert outcomes coverage pointer
+- `~/.openclaw/workspace/runtime/local/msa-market-alerts/latest_scan.json` — MSA market-alert latest scan snapshot pointer
+- `~/.openclaw/workspace/runtime/local/msa-market-alerts/scan/scanner_state.json` — MSA market-alert scan runtime state pointer
+- `~/.openclaw/workspace/runtime/local/msa-market-alerts/delivery/delivery_state.json` — MSA market-alert delivery runtime state pointer
+- `~/.openclaw/workspace/runtime/local/service-watchdog/status.json` — service-watchdog status pointer
+- `~/.openclaw/workspace/runtime/local/sia-low-token-bridge/state.json` — low-token bridge runtime state pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/scripts/migrate_outcome_schema.py` — MSA outcome-schema migration script pointer
+- `~/.openclaw/workspace/projects/market-signal-assistant/eval/outcome_writer.py` — MSA outcome-writer pointer

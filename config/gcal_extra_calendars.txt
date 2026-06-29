@@ -1,0 +1,5 @@
+# Extra calendar IDs to query in addition to those returned by list_calendars
+# (example: your primary calendarId, often your Gmail address)
+isamuelpark@gmail.com
+
+park2660a@gmail.com

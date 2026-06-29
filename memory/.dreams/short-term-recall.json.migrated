@@ -1,0 +1,667 @@
+{
+  "version": 1,
+  "updatedAt": "2026-05-12T21:14:05.016Z",
+  "entries": {
+    "memory:memory/2026-02-24.md:43:67": {
+      "key": "memory:memory/2026-02-24.md:43:67",
+      "path": "memory/2026-02-24.md",
+      "startLine": 43,
+      "endLine": 67,
+      "source": "memory",
+      "snippet": "- Added `market_link.py` helper to post a link to Telegram by ID. - Wanted auto-reply in Telegram for messages like `link H5`; needed bot privacy disabled + a hook to respond. ## 2026-02-24 08:44 EST — Status + next action queue - Restored stable state before work: - Single systemd gateway path in use - Daily briefing sending again - Market briefing sending again - Telegram `link H#` flow now replying with stored links (tested with H5) - Live-exec discussion: - Sam asked how to let assistant execute terminal commands directly instead of copy/paste. - Plan: switch OpenClaw exec approvals/security to a balanced live mode (prompt-on-miss), then test with a safe command and keep rol",
+      "recallCount": 5,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 2.2492067903280257,
+      "maxScore": 0.4987912476062774,
+      "firstRecalledAt": "2026-05-11T18:11:04.706Z",
+      "lastRecalledAt": "2026-05-12T16:53:45.882Z",
+      "queryHashes": [
+        "1407bd57c98d",
+        "c0d647b83e7a",
+        "5f23c9c16a3b",
+        "6845d9d3f716",
+        "d712080d4ad7"
+      ],
+      "recallDays": [
+        "2026-05-11",
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "gateway",
+        "market-link.py",
+        "auto-reply",
+        "live-exec",
+        "copy/paste",
+        "approvals/security",
+        "prompt-on-miss",
+        "added"
+      ]
+    },
+    "memory:memory/2026-02-28.md:21:42": {
+      "key": "memory:memory/2026-02-28.md:21:42",
+      "path": "memory/2026-02-28.md",
+      "startLine": 21,
+      "endLine": 42,
+      "source": "memory",
+      "snippet": "- 2026-02-28 09:00:47 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 19ms · auth token · AsusA17 (172.17. │ | Summary: 0 critical · 1 warn · 1 info | │ Update │ pnpm · npm latest 2026.2.26 │ | │ Signal │ ON │ OK │ configured │ ## Executive summary (checkpoint update) - Stabilized Discord after repeated spam/loop behavior by removing invalid config keys and applying a workflow freeze to Project Shorts + Project Video channels. - Confirmed LostArk bot is healthy and disabled voice-channel mode safely (`VOICE_CHANNEL_ENABLED=false`). - Completed Gmail OAuth connectivity for `tori.oc2660@gmail.com` and verified API access; inbox triage/delete flow works. - Local mode",
+      "recallCount": 6,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 2.6709308952093123,
+      "maxScore": 0.4841571509838104,
+      "firstRecalledAt": "2026-05-11T18:11:04.706Z",
+      "lastRecalledAt": "2026-05-12T16:53:45.882Z",
+      "queryHashes": [
+        "1407bd57c98d",
+        "c0d647b83e7a",
+        "5f23c9c16a3b",
+        "5908772a61da",
+        "6845d9d3f716",
+        "d712080d4ad7"
+      ],
+      "recallDays": [
+        "2026-05-11",
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "gateway",
+        "127.0.0.1",
+        "172.17",
+        "2026.2.26",
+        "spam/loop",
+        "voice-channel",
+        "voice-channel-enabled",
+        "tori.oc2660"
+      ]
+    },
+    "memory:memory/2026-02-24.md:64:96": {
+      "key": "memory:memory/2026-02-24.md:64:96",
+      "path": "memory/2026-02-24.md",
+      "startLine": 64,
+      "endLine": 96,
+      "source": "memory",
+      "snippet": "- Restored market link reply flow (`link H#`) in Telegram by repairing hook packaging/loading and group policy behavior. - Enabled live command execution workflow (exec approvals set to `allowlist` + `on-miss`) so assistant can run commands directly. - Re-enforced rule: Docker/WebUI gateway must not poll Telegram; stopped docker gateways and verified Telegram absent in docker profile config. ## Codes ran today (grouped) + why - **State and health verification** - `openclaw status` - `openclaw security audit --deep` - `openclaw update status` - `openclaw status --deep` - `openclaw gateway probe` - `docker ps --format 'table {{.Names}}\\t{{.Ports}}'` - `ss -ltnp | grep ':18789 '`",
+      "recallCount": 1,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.4817785084247589,
+      "maxScore": 0.4817785084247589,
+      "firstRecalledAt": "2026-05-11T18:11:04.706Z",
+      "lastRecalledAt": "2026-05-11T18:11:04.706Z",
+      "queryHashes": [
+        "1407bd57c98d"
+      ],
+      "recallDays": [
+        "2026-05-11"
+      ],
+      "conceptTags": [
+        "gateway",
+        "packaging/loading",
+        "on-miss",
+        "re-enforced",
+        "docker/webui",
+        "restored",
+        "market",
+        "link"
+      ]
+    },
+    "memory:memory/2026-02-24.md:110:133": {
+      "key": "memory:memory/2026-02-24.md:110:133",
+      "path": "memory/2026-02-24.md",
+      "startLine": 110,
+      "endLine": 133,
+      "source": "memory",
+      "snippet": "- `journalctl --user -u 'market-briefing@*.service' -n 120 --no-pager` - `systemctl --user start market-briefing@am.service && journalctl --user -u market-briefing@am.service -n 80 --no-pager` - **Why:** verify scheduled automation resumed and isolate market-vs-daily failure causes. - **Market link reply feature repair** - `rg ... scripts config` (excluding node_modules) - `openclaw hooks list` - `openclaw hooks install /home/tori/.openclaw/workspace/hooks/market-link-reply` - `openclaw logs --follow` - `sed -n '1,200p' /home/tori/.openclaw/hooks/market-link-reply/index.ts` - `cat > .../HOOK.md` and `cat > .../index.ts` (workspace + installed hook copies) - `sed -i ... /",
+      "recallCount": 6,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 2.714933404326439,
+      "maxScore": 0.4808031231164932,
+      "firstRecalledAt": "2026-05-11T18:11:04.706Z",
+      "lastRecalledAt": "2026-05-12T16:41:15.321Z",
+      "queryHashes": [
+        "1407bd57c98d",
+        "32631b0ea6dd",
+        "c0d647b83e7a",
+        "5f23c9c16a3b",
+        "5908772a61da",
+        "6845d9d3f716"
+      ],
+      "recallDays": [
+        "2026-05-11",
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "market-briefing",
+        "no-pager",
+        "am.service",
+        "market-vs-daily",
+        "node-modules",
+        "home/tori",
+        "hook.md",
+        "index.ts"
+      ]
+    },
+    "memory:memory/2026-02-23.md:12:24": {
+      "key": "memory:memory/2026-02-23.md:12:24",
+      "path": "memory/2026-02-23.md",
+      "startLine": 12,
+      "endLine": 24,
+      "source": "memory",
+      "snippet": "- Wrapper `gcal_run_counter.sh` logs run timestamps to `~/.openclaw/workspace/state/gcal_runs.log` while running `skills/google-calendar-sa/scripts/list_events.mjs`. - Checker `gcal_spike_check.sh` counts runs in last 15 min and sends Telegram alert if >=150. - Hooking via OpenClaw cron/system-event failed due to container exec trying to mkdir `/home/node`; switched to systemd user timer/service to run checker every 15 minutes. - End-to-end alert verified by temporarily setting threshold low and generating a run entry. - Daily briefing setup: - Created `daily_briefing.sh` (calendar next 24h, weather for ZIP 23456, todos from TODAY.md) and systemd timer at 8am America/New_York to Te",
+      "recallCount": 1,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.47763059139251707,
+      "maxScore": 0.47763059139251707,
+      "firstRecalledAt": "2026-05-11T18:11:04.706Z",
+      "lastRecalledAt": "2026-05-11T18:11:04.706Z",
+      "queryHashes": [
+        "1407bd57c98d"
+      ],
+      "recallDays": [
+        "2026-05-11"
+      ],
+      "conceptTags": [
+        "gcal-run-counter.sh",
+        "gcal-spike-check.sh",
+        "cron/system-event",
+        "home/node",
+        "timer/service",
+        "end-to-end",
+        "daily-briefing.sh",
+        "today.md"
+      ]
+    },
+    "memory:memory/2026-02-24.md:146:162": {
+      "key": "memory:memory/2026-02-24.md:146:162",
+      "path": "memory/2026-02-24.md",
+      "startLine": 146,
+      "endLine": 162,
+      "source": "memory",
+      "snippet": "- **Feb 23:** stabilized Telegram poller conflicts (409), built backup/restore archives, rotated exposed token, and stood up daily+market briefing automations plus calendar spike watchdog. - **Feb 24:** recovered mixed gateway/docker state, standardized single active gateway, restored Telegram + briefings, iterated `link H#` hook flow, enabled live exec with approvals, enforced no Telegram poller in Docker path, and cleaned security warnings. - **Current:** token rotation completed again, health checks green, with remaining follow-up to finalize clean `link H#` behavior after rotation. ## Executive summary (short/clean) Over the last three days, we moved from unstable multi-gateway Telegram",
+      "recallCount": 5,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 2.2177749335765835,
+      "maxScore": 0.477418303489685,
+      "firstRecalledAt": "2026-05-11T18:11:04.706Z",
+      "lastRecalledAt": "2026-05-12T16:41:15.321Z",
+      "queryHashes": [
+        "1407bd57c98d",
+        "c0d647b83e7a",
+        "5f23c9c16a3b",
+        "5908772a61da",
+        "6845d9d3f716"
+      ],
+      "recallDays": [
+        "2026-05-11",
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "backup",
+        "gateway",
+        "backup/restore",
+        "gateway/docker",
+        "follow-up",
+        "short/clean",
+        "multi-gateway",
+        "feb"
+      ]
+    },
+    "memory:memory/2026-02-27.md:1:23": {
+      "key": "memory:memory/2026-02-27.md:1:23",
+      "path": "memory/2026-02-27.md",
+      "startLine": 1,
+      "endLine": 23,
+      "source": "memory",
+      "snippet": "# $(date +%F) ## Executive summary - Completed and stabilized multiple automations (Discord bot ops, voice pipeline tuning, backup checks, OCR/ingredient workflow). - Enabled continuous STT auto-tuning and benchmark-driven profile updates for lower latency. - Maintained operational logging so all major actions remain reviewable. ## Detailed summary - Confirmed Lost Ark Discord bot build/testing completion and cleared related active to-dos. - Added Discord voice command support and service auto-start validation; handled allowlist and command deployment fixes. - Implemented STT performance improvements (direct decode path, fast defaults, benchmark harness, auto-tune cron). - Added backup ver",
+      "recallCount": 2,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.9146491259336471,
+      "maxScore": 0.47593370676040647,
+      "firstRecalledAt": "2026-05-11T18:11:04.706Z",
+      "lastRecalledAt": "2026-05-12T16:53:45.882Z",
+      "queryHashes": [
+        "1407bd57c98d",
+        "d712080d4ad7"
+      ],
+      "recallDays": [
+        "2026-05-11",
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "backup",
+        "ocr/ingredient",
+        "auto-tuning",
+        "benchmark-driven",
+        "build/testing",
+        "to-dos",
+        "auto-start",
+        "auto-tune"
+      ]
+    },
+    "memory:memory/2026-02-27.md:162:182": {
+      "key": "memory:memory/2026-02-27.md:162:182",
+      "path": "memory/2026-02-27.md",
+      "startLine": 162,
+      "endLine": 182,
+      "source": "memory",
+      "snippet": "- 2026-02-27 09:00:28 EST | │ Gateway │ local · ws://127.0.0.1:18789 (local loopback) · reachable 53ms · auth token · AsusA17 (172.17. │ | Summary: 0 critical · 1 warn · 1 info | │ Update │ available · pnpm · npm update 2026.2.26 │ | │ Signal │ ON │ OK │ configured │ ## Additional commands (backlog + system scan) - **Backlog capture and workspace task discovery** - `git status --short --branch` - `rg -n \"TODO|FIXME|HACK|XXX|TBD\" /home/tori/.openclaw/workspace --hidden -g '!.git'` - `rg -n \"TODO|FIXME|HACK|XXX|TBD|\\[ \\]\" /home/tori/.openclaw/workspace --hidden -g '!.git' -g '!**/node_modules/**' -g '!**/.venv/**'` - `ls -1 /home/tori/.openclaw/workspace | rg -n \"BACKLOG\\\\.md|TODOS\\\\.",
+      "recallCount": 5,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 2.231687134504318,
+      "maxScore": 0.47548536956310267,
+      "firstRecalledAt": "2026-05-11T18:11:04.706Z",
+      "lastRecalledAt": "2026-05-12T16:53:45.882Z",
+      "queryHashes": [
+        "1407bd57c98d",
+        "32631b0ea6dd",
+        "c0d647b83e7a",
+        "5908772a61da",
+        "d712080d4ad7"
+      ],
+      "recallDays": [
+        "2026-05-11",
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "gateway",
+        "127.0.0.1",
+        "172.17",
+        "2026.2.26",
+        "home/tori",
+        "openclaw/workspace",
+        "node-modules",
+        "local"
+      ]
+    },
+    "memory:memory/2026-02-24.md:30:49": {
+      "key": "memory:memory/2026-02-24.md:30:49",
+      "path": "memory/2026-02-24.md",
+      "startLine": 30,
+      "endLine": 49,
+      "source": "memory",
+      "snippet": "- Root cause: Docker container bind-mounted the *same* config/state dir as systemd (`/home/tori/.openclaw -> /home/node/.openclaw`), so both gateways shared Telegram token/config and fought over polling. - Proposed fix: isolate Docker to its own config/state dir (`/home/tori/.openclaw-docker`) while keeping workspace mount shared. - Compose uses env vars from `/home/tori/openclaw/.env`: - `OPENCLAW_CONFIG_DIR` and `OPENCLAW_WORKSPACE_DIR`. - Needs `OPENCLAW_CONFIG_DIR=/home/tori/.openclaw-docker` for Docker isolation. - When Docker was pointed at a fresh `.openclaw-docker`, the web UI lost paired devices/auth until state was copied over. - Recovery commands Sam used: created `.openclaw",
+      "recallCount": 5,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 2.216978102922439,
+      "maxScore": 0.45970465540885924,
+      "firstRecalledAt": "2026-05-11T18:14:41.078Z",
+      "lastRecalledAt": "2026-05-12T16:41:15.321Z",
+      "queryHashes": [
+        "32631b0ea6dd",
+        "c0d647b83e7a",
+        "5f23c9c16a3b",
+        "5908772a61da",
+        "6845d9d3f716"
+      ],
+      "recallDays": [
+        "2026-05-11",
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "gateway",
+        "bind-mounted",
+        "config/state",
+        "home/tori",
+        "home/node",
+        "token/config",
+        "openclaw-docker",
+        "home/tori/openclaw"
+      ]
+    },
+    "memory:memory/2026-02-23.md:1:14": {
+      "key": "memory:memory/2026-02-23.md:1:14",
+      "path": "memory/2026-02-23.md",
+      "startLine": 1,
+      "endLine": 14,
+      "source": "memory",
+      "snippet": "## 2026-02-23 — Session notes - Switched runtime model to default: ollama/qwen2.5:1.5b (was openai-codex/gpt-5.2 earlier). - Backup to USB: mounted Windows D: in WSL via `sudo mount -t drvfs D: /mnt/d`; created tar.gz archives of `/home/tori/.openclaw` and `/home/tori/.openclaw/workspace` to `/mnt/d/openclaw-backups/`. - Token leak incident: Telegram bot token was pasted into chat; user rotated token via BotFather; advised to store tokens in local files (chmod 600) and avoid pasting. - Gateway troubleshooting: - Port conflicts on 18789; moved gateway to 18800 by editing systemd user unit and OPENCLAW_GATEWAY_PORT. - Telegram getUpdates 409 conflict indicated multiple pollers; stabilized",
+      "recallCount": 2,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.8973513960838317,
+      "maxScore": 0.4532645463943481,
+      "firstRecalledAt": "2026-05-11T18:14:41.078Z",
+      "lastRecalledAt": "2026-05-11T18:26:42.893Z",
+      "queryHashes": [
+        "32631b0ea6dd",
+        "c0d647b83e7a"
+      ],
+      "recallDays": [
+        "2026-05-11"
+      ],
+      "conceptTags": [
+        "backup",
+        "backups",
+        "gateway",
+        "gpt",
+        "openai",
+        "ollama/qwen2.5",
+        "1.5b",
+        "openai-codex/gpt-5.2"
+      ]
+    },
+    "memory:memory/2026-02-24.md:127:147": {
+      "key": "memory:memory/2026-02-24.md:127:147",
+      "path": "memory/2026-02-24.md",
+      "startLine": 127,
+      "endLine": 147,
+      "source": "memory",
+      "snippet": "- `sed -i 's|/home/node/.openclaw|/home/tori/.openclaw|g' ~/.openclaw/agents/main/sessions/sessions.json` - **Why:** stop EACCES errors caused by stale container absolute paths in session metadata. - **Live-exec enablement** - `openclaw approvals get` - `openclaw approvals get --json` - `openclaw approvals allowlist add --agent main \"/home/tori/.openclaw/workspace/**\"` - `python3 ... edit ~/.openclaw/exec-approvals.json` (set `security=allowlist`, `ask=on-miss`, `askFallback=deny`) - **Why:** let assistant run commands directly while keeping approval guardrails. - **Hardening “Telegram not in Docker/WebUI gateway” rule** - `docker stop openclaw-openclaw-gateway-1 || true`",
+      "recallCount": 3,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 1.301342639327049,
+      "maxScore": 0.4451615154743194,
+      "firstRecalledAt": "2026-05-11T18:26:42.893Z",
+      "lastRecalledAt": "2026-05-12T16:41:15.321Z",
+      "queryHashes": [
+        "c0d647b83e7a",
+        "5908772a61da",
+        "6845d9d3f716"
+      ],
+      "recallDays": [
+        "2026-05-11",
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "gateway",
+        "home/node",
+        "home/tori",
+        "live-exec",
+        "openclaw/workspace",
+        "openclaw/exec-approvals.json",
+        "on-miss",
+        "docker/webui"
+      ]
+    },
+    "memory:memory/2026-02-27.md:45:63": {
+      "key": "memory:memory/2026-02-27.md:45:63",
+      "path": "memory/2026-02-27.md",
+      "startLine": 45,
+      "endLine": 63,
+      "source": "memory",
+      "snippet": "- `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/7c8bc33f-41bf-4322-8f32-5346301712eb'` - `web_search` attempts failed (missing Brave API key in gateway env) - Created `/home/tori/.openclaw/workspace/ideas-2026-02-27.md` - **Why:** user requested practical monetization ideas with implementation plans in a dated ideas document. - **Voice request: secure social/browser automation expansion** - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/697485b5-5a40-42b9-ac61-4f6fb7f2a21a'` - `/home/tori/.openclaw/workspace/scripts/voice_roundtrip.sh '/home/tori/.openclaw/media/inbound/dff5e33b-13ce",
+      "recallCount": 3,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 1.3035551607608795,
+      "maxScore": 0.44333649873733516,
+      "firstRecalledAt": "2026-05-12T16:37:01.237Z",
+      "lastRecalledAt": "2026-05-12T16:53:45.882Z",
+      "queryHashes": [
+        "5908772a61da",
+        "6845d9d3f716",
+        "d712080d4ad7"
+      ],
+      "recallDays": [
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "gateway",
+        "home/tori",
+        "web-search",
+        "social/browser",
+        "home",
+        "tori",
+        "openclaw",
+        "scripts"
+      ]
+    },
+    "memory:memory/2026-02-28.md:33:73": {
+      "key": "memory:memory/2026-02-28.md:33:73",
+      "path": "memory/2026-02-28.md",
+      "startLine": 33,
+      "endLine": 73,
+      "source": "memory",
+      "snippet": "- Project Shorts: `#shorts-ideas`, `#shorts-video`, `#hash-tags` - Project Video: `#trends`, `#research`, `#yesorno`, `#script` - Discord transport status is healthy (`ON / OK`). ### LostArk bot - Service status verified running under systemd. - Implemented voice-channel disable gate in bot code and `.env`. - Restarted service and validated login/runtime health. ### Gmail - Installed/configured gog auth flow with OAuth desktop client JSON. - Completed Gmail token auth for `tori.oc2660@gmail.com`. - Verified label listing and unread triage capability. - Added hard rule: never send email without explicit `APPROVE SEND`. ### Local model + STT - Local provider and model mapping configured",
+      "recallCount": 2,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.8649305939674377,
+      "maxScore": 0.44368559718132017,
+      "firstRecalledAt": "2026-05-12T16:37:01.237Z",
+      "lastRecalledAt": "2026-05-12T16:41:15.321Z",
+      "queryHashes": [
+        "5908772a61da",
+        "6845d9d3f716"
+      ],
+      "recallDays": [
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "shorts-ideas",
+        "shorts-video",
+        "hash-tags",
+        "voice-channel",
+        "login/runtime",
+        "installed/configured",
+        "tori.oc2660",
+        "gmail.com"
+      ]
+    },
+    "memory:memory/2026-02-28.md:1:24": {
+      "key": "memory:memory/2026-02-28.md:1:24",
+      "path": "memory/2026-02-28.md",
+      "startLine": 1,
+      "endLine": 24,
+      "source": "memory",
+      "snippet": "# 2026-02-28 Daily Notes ## Executive Summary - Ran STT auto-tune monitor cron at 3:38 AM EST. No profile changes detected. - Ran STT auto-tune monitor cron at 1:38 PM EST. No profile changes detected. ## Detailed Summary - Executed autotune_stt.sh as part of ongoing STT optimization. Script completed successfully with exit code 0 and no output, indicating no adjustments were needed. - Another execution at 1:38 PM EST: completed successfully with exit code 0 and no output, no adjustments needed. ## Codes Ran Today ### STT Optimization - Command: /home/tori/.openclaw/workspace/scripts/autotune_stt.sh (at 3:38 AM EST) - Purpose: Continuous STT latency optimization. - Outcome: Success (e",
+      "recallCount": 2,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.8636155813932418,
+      "maxScore": 0.444646942615509,
+      "firstRecalledAt": "2026-05-12T16:37:01.237Z",
+      "lastRecalledAt": "2026-05-12T16:53:45.882Z",
+      "queryHashes": [
+        "5908772a61da",
+        "d712080d4ad7"
+      ],
+      "recallDays": [
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "auto-tune",
+        "autotune-stt.sh",
+        "home/tori",
+        "executive",
+        "summary",
+        "ran",
+        "stt",
+        "auto"
+      ]
+    },
+    "memory:memory/2026-02-24.md:88:115": {
+      "key": "memory:memory/2026-02-24.md:88:115",
+      "path": "memory/2026-02-24.md",
+      "startLine": 88,
+      "endLine": 115,
+      "source": "memory",
+      "snippet": "- **Channel/plugin operations** - `openclaw channels capabilities` - `openclaw channels login --channel discord` - `openclaw plugins list` - `openclaw plugins enable discord` - `openclaw plugins doctor` - `openclaw channels add --channel discord` - `openclaw update` - `openclaw channels resolve --help` - **Why:** diagnose provider support, enable Discord plugin, and check channel command compatibility by version. - **Telegram recovery and policy checks** - `openclaw channels add --channel telegram --token \"$TG_TOKEN\"` (via hidden prompt variable) - `ls -l ~/.openclaw/credentials` - `cat ~/.openclaw/credentials/telegram-default-allowFrom.json` - `python3 ... read/ed",
+      "recallCount": 1,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.4421799302101135,
+      "maxScore": 0.4421799302101135,
+      "firstRecalledAt": "2026-05-12T16:41:15.321Z",
+      "lastRecalledAt": "2026-05-12T16:41:15.321Z",
+      "queryHashes": [
+        "6845d9d3f716"
+      ],
+      "recallDays": [
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "channel/plugin",
+        "tg-token",
+        "openclaw/credentials",
+        "read/ed",
+        "channel",
+        "plugin",
+        "operations",
+        "openclaw"
+      ]
+    },
+    "memory:memory/2026-02-21.md:1:14": {
+      "key": "memory:memory/2026-02-21.md:1:14",
+      "path": "memory/2026-02-21.md",
+      "startLine": 1,
+      "endLine": 14,
+      "source": "memory",
+      "snippet": "# 2026-02-21 ## What changed - … ## Decisions - … ## Commands / Config - … ## Issues / Next steps - …",
+      "recallCount": 1,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.4367799401283264,
+      "maxScore": 0.4367799401283264,
+      "firstRecalledAt": "2026-05-12T16:53:45.882Z",
+      "lastRecalledAt": "2026-05-12T16:53:45.882Z",
+      "queryHashes": [
+        "d712080d4ad7"
+      ],
+      "recallDays": [
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "what",
+        "changed",
+        "decisions",
+        "commands",
+        "config",
+        "issues",
+        "steps"
+      ]
+    },
+    "memory:memory/daily/2026-05-12.md:1:11": {
+      "key": "memory:memory/daily/2026-05-12.md:1:11",
+      "path": "memory/daily/2026-05-12.md",
+      "startLine": 1,
+      "endLine": 11,
+      "source": "memory",
+      "snippet": "## Executive Summary - Adopted the lean memory layout: `memory/daily/`, `memory/raw/`, and `memory/archive/`. - Root `MEMORY.md` stays at the workspace root for OpenClaw compatibility and should remain short. - Added a daily template plus an empty raw log file for 2026-05-12. - Updated `AGENTS.md` so future sessions read/write `memory/daily/YYYY-MM-DD.md` and treat `memory/raw/YYYY-MM-DD.jsonl` as append-only detail. - Saved the preferred Zephyrus local-memory model routing in `TOOLS.md` and tested the embedding endpoint: `localhost:11434` is not listening from this host, so verification was retried against `10.0.0.69:11434`. - Implemented OpenClaw local semantic memory embeddings using Zeph",
+      "recallCount": 2,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 1.23876991697738,
+      "maxScore": 0.6249100829037569,
+      "firstRecalledAt": "2026-05-12T21:04:34.349Z",
+      "lastRecalledAt": "2026-05-12T21:14:05.016Z",
+      "queryHashes": [
+        "b8e85489241b"
+      ],
+      "recallDays": [
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "embedding",
+        "embeddings",
+        "memory/daily",
+        "memory/raw",
+        "memory/archive",
+        "memory.md",
+        "agents.md",
+        "read/write"
+      ]
+    },
+    "memory:memory/daily/2026-05-12.md:86:105": {
+      "key": "memory:memory/daily/2026-05-12.md:86:105",
+      "path": "memory/daily/2026-05-12.md",
+      "startLine": 86,
+      "endLine": 105,
+      "source": "memory",
+      "snippet": "- Audited the last ~12 days of MSA golden behavior: found internal `ACTIONABLE_GOLDEN` hits for only two symbols (`RKLB`, `BILL`), confirmed all such alerts were suppressed from external delivery by observe-only mode, confirmed the live actionable engine currently scans only 11 symbols (`watchlist + active holdings`), and identified that the current `clean_actionable` rule still allows `CHOP`/`TRANSITION` regimes and `ELEVATED` risk, which is too loose for Sam's intended meaning of golden. - Applied the first golden-calibration pass: tightened `live/state_machine.py` so `GOLDEN` now requires `execution_state == CLEAN` and `distance_from_ma20_atr <= 1.5`, tightened `config/state_priority_matr",
+      "recallCount": 1,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.6853045820953801,
+      "maxScore": 0.6853045820953801,
+      "firstRecalledAt": "2026-05-12T21:04:39.677Z",
+      "lastRecalledAt": "2026-05-12T21:04:39.677Z",
+      "queryHashes": [
+        "9fb2f42b6b58"
+      ],
+      "recallDays": [
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "actionable-golden",
+        "observe-only",
+        "clean-actionable",
+        "golden-calibration",
+        "live/state-machine.py",
+        "execution-state",
+        "distance-from-ma20-atr",
+        "1.5"
+      ]
+    },
+    "memory:memory/daily/2026-05-12.md:288:304": {
+      "key": "memory:memory/daily/2026-05-12.md:288:304",
+      "path": "memory/daily/2026-05-12.md",
+      "startLine": 288,
+      "endLine": 304,
+      "source": "memory",
+      "snippet": "- Read recall sync state and current anchor index, scanned recent sandbox memory plus workspace stable-pointer candidates since `2026-05-12T14:20:00Z`, and added one new durable pointer for the MSA golden-calibration note. - Updated `recall/README.md` under `## Context anchors (auto)` and advanced `recall/.anchors-sync.json` to `2026-05-12T20:20:00Z`. - Ran the weekday MSA usefulness review and found intraday holding-thesis alerts were still too loose: a focus holding (`BILL`) at 56% was generating a routine thesis-watch alert even though governance says holdings should stay quiet unless the thesis is clearly broken or there is a strong exit. - Tightened `projects/market-signal-assistant/scr",
+      "recallCount": 1,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.6081576897810714,
+      "maxScore": 0.6081576897810714,
+      "firstRecalledAt": "2026-05-12T21:04:39.677Z",
+      "lastRecalledAt": "2026-05-12T21:04:39.677Z",
+      "queryHashes": [
+        "9fb2f42b6b58"
+      ],
+      "recallDays": [
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "stable-pointer",
+        "2026-05-12t14",
+        "golden-calibration",
+        "recall/readme.md",
+        "anchors-sync.json",
+        "2026-05-12t20",
+        "holding-thesis",
+        "thesis-watch"
+      ]
+    },
+    "memory:memory/daily/2026-05-12.md:269:289": {
+      "key": "memory:memory/daily/2026-05-12.md:269:289",
+      "path": "memory/daily/2026-05-12.md",
+      "startLine": 269,
+      "endLine": 289,
+      "source": "memory",
+      "snippet": "# set agents.defaults.memorySearch to provider=local, fallback=none, local.contextSize=2048 # restart OpenClaw PY openclaw memory status --deep --agent main python3 - <<'PY' # POST /api/embed to http://10.0.0.69:11434 for qwen-local-default-64k:latest, # qwen3.5:9b, qwen3-coder-next:latest PY python3 - <<'PY' # set agents.defaults.memorySearch.enabled = false again # restart OpenClaw PY ``` Why: verify whether local zero-hosted-token memory search is possible with the current environment before deciding between installing `node-llama-cpp` or adding a real Ollama embedding model. - Result: built-in local provider failed because `node-llama-cpp` is missing, and the current Ollama/localmodel ho",
+      "recallCount": 1,
+      "dailyCount": 0,
+      "groundedCount": 0,
+      "totalScore": 0.4834733187558249,
+      "maxScore": 0.4834733187558249,
+      "firstRecalledAt": "2026-05-12T21:04:39.677Z",
+      "lastRecalledAt": "2026-05-12T21:04:39.677Z",
+      "queryHashes": [
+        "9fb2f42b6b58"
+      ],
+      "recallDays": [
+        "2026-05-12"
+      ],
+      "conceptTags": [
+        "embedding",
+        "agents.defaults.memorysearch",
+        "local.contextsize",
+        "api/embed",
+        "10.0.0.69",
+        "qwen-local-default-64k",
+        "qwen3.5",
+        "qwen3-coder-next"
+      ]
+    }
+  }
+}

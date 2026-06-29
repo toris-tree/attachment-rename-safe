@@ -101,6 +101,11 @@ Other live services:
 ### Signal DM ingress
 - DM image enqueue: `hooks/dm-image-router-enqueue/index.js`
 - DM voice reply fast/legacy path: `hooks/signal-dm-voice-reply/index.js`
+- Sam personal Tori DM router: `hooks/tori-dm-unified-router/index.js` ->
+  `tools/tori_dm_router.py`. Music requests are handled by the scoped
+  `tools/music_downloader.py` Zephy1 adapter, which may add/read/run only through
+  the contracted queue wrappers; direct `run-download-queue.ps1` execution remains
+  forbidden.
 
 ### Other external hooks
 - Market link reply: `hooks/market-link-reply/index.ts`

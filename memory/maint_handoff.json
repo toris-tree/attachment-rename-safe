@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "phase": "readonly_milestone_complete",
+  "source_of_truth": "/home/tori/.openclaw-maint/blueprint/docs/next_session_resume.v1.json",
+  "require_explicit_approval_for_any_mutation": true,
+  "protected_flows": [
+    "openclaw-receipt-worker.service",
+    "openclaw-ingredients-worker.service",
+    "signal-cli-daemon",
+    "Signal-related routing/hooks",
+    "receipt / ingredients scripts",
+    "related queues, media dirs, credentials, and service files"
+  ],
+  "components": {
+    "receipt-worker": {
+      "state": "healthy",
+      "policy": "protected",
+      "decision": "NOOP"
+    },
+    "ingredients-worker": {
+      "state": "healthy",
+      "policy": "protected",
+      "decision": "NOOP"
+    },
+    "router-worker": {
+      "state": "broken_restart_loop",
+      "policy": "unprotected",
+      "decision": "BLOCKED_MISSING_TARGET",
+      "only_candidate_fix": "single_line_execstart_wrapper_path_substitution",
+      "approval_required_before_execution": true
+    },
+    "signal-cli-daemon": {
+      "state": "inactive_degraded",
+      "policy": "protected",
+      "decision": "BLOCKED_PROTECTED"
+    }
+  },
+  "router_candidate": {
+    "target_file": "/home/tori/.config/systemd/user/openclaw-router-worker.service",
+    "target_field": "ExecStart",
+    "from": "/home/tori/.openclaw/workspace/openclaw-repair-governor/heartbeat-runner.mjs",
+    "to": "/home/tori/.openclaw/workspace/tools/repair-governor/examples/wrappers/heartbeat-runner.mjs",
+    "status": "approval_ready_non_executed"
+  }
+}

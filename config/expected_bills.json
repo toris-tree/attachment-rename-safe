@@ -1,0 +1,69 @@
+{
+  "bills": [
+    {
+      "key": "verizon_fios_2660_annapolis",
+      "display_name": "Verizon Fios - 2660 Annapolis Cir",
+      "match": {
+        "company_names": [
+          "Verizon Fios - 2660 Annapolis Cir",
+          "Verizon"
+        ],
+        "amount_near": 74.99,
+        "amount_tolerance": 5.0
+      },
+      "expected_frequency": "monthly",
+      "expected_day_range": [1, 20],
+      "stable_amount": true,
+      "expected_amount": 74.99,
+      "amount_alert_abs": 5.0,
+      "amount_alert_pct": 0.08
+    },
+    {
+      "key": "verizon_fios_911_fluvanna",
+      "display_name": "Verizon Fios - 911 Fluvanna Rd",
+      "match": {
+        "company_names": [
+          "Verizon Fios - 911 Fluvanna Rd",
+          "Verizon"
+        ],
+        "amount_near": 89.99,
+        "amount_tolerance": 5.0
+      },
+      "expected_frequency": "monthly",
+      "expected_day_range": [1, 20],
+      "stable_amount": true,
+      "expected_amount": 89.99,
+      "amount_alert_abs": 5.0,
+      "amount_alert_pct": 0.08
+    },
+    {
+      "key": "verizon_wireless",
+      "display_name": "Verizon Wireless",
+      "match": {
+        "company_names": [
+          "Verizon Wireless",
+          "Verizon"
+        ],
+        "amount_min": 110.0,
+        "amount_max": 170.0
+      },
+      "expected_frequency": "monthly",
+      "expected_day_range": [1, 20],
+      "stable_amount": false,
+      "amount_alert_pct": 0.25
+    },
+    {
+      "key": "usaa_insurance",
+      "display_name": "USAA",
+      "match": {
+        "company_names": [
+          "USAA"
+        ]
+      },
+      "expected_frequency": "monthly",
+      "expected_day_range": [1, 20],
+      "stable_amount": false,
+      "amount_alert_pct": 0.25
+    }
+  ]
+}

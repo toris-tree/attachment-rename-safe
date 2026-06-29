@@ -1,0 +1,139 @@
+{
+  "schema_version": 2,
+  "default_lane": "review",
+  "source_accounts": {
+    "tori_personal_dm": "+15714430537",
+    "workflow_ingest_and_alerts": "+15719103288"
+  },
+  "targets": {
+    "user_owner": "+17577530396",
+    "wife": "+17578175818"
+  },
+  "lanes": {
+    "personal_tori_dm": {
+      "description": "Conversational Tori DM lane from the Tori personal Signal source to the user/owner target.",
+      "source_numbers": [
+        "+15714430537"
+      ],
+      "target_numbers": [
+        "+17577530396"
+      ],
+      "allow_classes": [
+        "personal_request",
+        "document_question",
+        "correction",
+        "preference",
+        "outcome",
+        "chatter"
+      ],
+      "summarization_allowed": false,
+      "personal_memory_allowed": false,
+      "cls_learning_allowed": false,
+      "exec_allowed": false,
+      "terminal_allowed": false,
+      "private_doc_qa_allowed": false,
+      "future_summarization_allowed_after_approval": true,
+      "future_cls_audit_allowed_after_approval": true
+    },
+    "wife_conversation": {
+      "description": "Protected family conversation lane from the Tori personal Signal source to wife target. No dangerous capabilities.",
+      "source_numbers": [
+        "+15714430537"
+      ],
+      "target_numbers": [
+        "+17578175818"
+      ],
+      "allow_classes": [
+        "personal_request",
+        "correction",
+        "preference",
+        "outcome",
+        "chatter"
+      ],
+      "summarization_allowed": false,
+      "personal_memory_allowed": false,
+      "cls_learning_allowed": false,
+      "exec_allowed": false,
+      "terminal_allowed": false,
+      "private_doc_qa_allowed": false,
+      "protected": true,
+      "future_family_only_features_require_explicit_approval": true
+    },
+    "workflow_ingest": {
+      "description": "Receipts/ingredients workflow ingest from workflow Signal source to user or wife target. No conversational learning.",
+      "source_numbers": [
+        "+15719103288"
+      ],
+      "target_numbers": [
+        "+17577530396",
+        "+17578175818"
+      ],
+      "allow_classes": [
+        "workflow_ingest"
+      ],
+      "summarization_allowed": false,
+      "personal_memory_allowed": false,
+      "cls_learning_allowed": false,
+      "exec_allowed": false,
+      "terminal_allowed": false,
+      "private_doc_qa_allowed": false
+    },
+    "alert_notification": {
+      "description": "System alerts/notifications from workflow Signal source to user/owner only.",
+      "source_numbers": [
+        "+15719103288"
+      ],
+      "target_numbers": [
+        "+17577530396"
+      ],
+      "allow_classes": [
+        "alert_system"
+      ],
+      "summarization_allowed": false,
+      "personal_memory_allowed": false,
+      "cls_learning_allowed": false,
+      "exec_allowed": false,
+      "terminal_allowed": false,
+      "private_doc_qa_allowed": false
+    },
+    "review": {
+      "description": "Unknown, mixed, disallowed, or ambiguous Signal traffic. Human review only; no learning.",
+      "source_numbers": [],
+      "target_numbers": [],
+      "allow_classes": [
+        "unknown_review"
+      ],
+      "summarization_allowed": false,
+      "personal_memory_allowed": false,
+      "cls_learning_allowed": false,
+      "exec_allowed": false,
+      "terminal_allowed": false,
+      "private_doc_qa_allowed": false
+    }
+  },
+  "routing_priority": [
+    "source_account_or_number",
+    "target_number",
+    "direct_vs_group_context",
+    "message_classifier_fallback"
+  ],
+  "event_classes": [
+    "alert_system",
+    "workflow_ingest",
+    "personal_request",
+    "document_question",
+    "correction",
+    "preference",
+    "outcome",
+    "chatter",
+    "unknown_review"
+  ],
+  "audit_notes": [
+    "+15714430537 is the Tori personal DM source/account.",
+    "+15719103288 is the receipts/ingredients source/account and should be the alert/notification source/account.",
+    "+17577530396 is the user/owner target.",
+    "+17578175818 is the wife target and remains protected from exec, terminal, private-doc Q&A, CLS learning, memory, and summarization.",
+    "Alerts/notifications are allowed only from +15719103288 to +17577530396 by default.",
+    "Alerts/notifications to +17578175818 route to review/blocked by default."
+  ]
+}

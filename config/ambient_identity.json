@@ -1,0 +1,17 @@
+{
+  "_comment": "Identity & scope map for Signal Ambient Context v1. people[*].targets = the Tori Signal account number/uuid that person DMs; senders = that person's own number(s). Add household members here without code changes.",
+  "people": {
+    "sam": {
+      "display": "Sam",
+      "senders": ["+15714430537"],
+      "targets": ["+17577530396", "08b55621-e041-404b-a8cb-9c6af364b487"]
+    },
+    "wife": {
+      "display": "Sam's wife",
+      "senders": [],
+      "targets": ["+17578175818"]
+    }
+  },
+  "default_person": null,
+  "household": "household"
+}

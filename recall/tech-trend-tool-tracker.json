@@ -1,0 +1,317 @@
+[
+  {
+    "tool": "auto-editor",
+    "category": "video editing",
+    "freeType": "open-source",
+    "lastSuggested": "2026-03-02T09:08:00-05:00",
+    "source": "https://github.com/WyattBlue/auto-editor/releases/tag/29.8.1"
+  },
+  {
+    "tool": "ComfyUI",
+    "category": "image generation / video workflows",
+    "freeType": "open-source",
+    "lastSuggested": "2026-03-02T09:08:00-05:00",
+    "source": "https://github.com/Comfy-Org/ComfyUI/releases/tag/v0.15.1"
+  },
+  {
+    "tool": "Fooocus",
+    "category": "image generation",
+    "freeType": "open-source",
+    "lastSuggested": "2026-03-02T09:24:00-05:00",
+    "source": "https://github.com/lllyasviel/Fooocus"
+  },
+  {
+    "tool": "HunyuanVideo",
+    "category": "video creation",
+    "freeType": "open-source",
+    "lastSuggested": "2026-03-02T09:08:00-05:00",
+    "source": "https://github.com/Tencent-Hunyuan/HunyuanVideo"
+  },
+  {
+    "tool": "InvokeAI",
+    "category": "image generation",
+    "freeType": "open-source",
+    "lastSuggested": "2026-03-02T09:08:00-05:00",
+    "source": "https://github.com/invoke-ai/InvokeAI/releases/tag/v6.11.1"
+  },
+  {
+    "tool": "LTX-Video",
+    "category": "video creation",
+    "freeType": "open-source",
+    "lastSuggested": "2026-03-02T09:08:00-05:00",
+    "source": "https://github.com/Lightricks/LTX-Video"
+  },
+  {
+    "tool": "Mochi 1",
+    "category": "video creation",
+    "freeType": "open-source",
+    "lastSuggested": "2026-03-02T09:24:00-05:00",
+    "source": "https://github.com/genmoai/mochi"
+  },
+  {
+    "tool": "Open-Sora",
+    "category": "video creation",
+    "freeType": "open-source",
+    "lastSuggested": "2026-03-02T09:24:00-05:00",
+    "source": "https://github.com/hpcaitech/Open-Sora"
+  },
+  {
+    "tool": "Stable Diffusion WebUI Forge",
+    "category": "image generation",
+    "freeType": "open-source",
+    "lastSuggested": "2026-03-02T09:24:00-05:00",
+    "source": "https://github.com/lllyasviel/stable-diffusion-webui-forge"
+  },
+  {
+    "tool": "Video2X",
+    "category": "video editing / enhancement",
+    "freeType": "open-source",
+    "lastSuggested": "2026-03-02T09:24:00-05:00",
+    "source": "https://github.com/k4yt3x/video2x"
+  },
+  {
+    "tool": "Wan2.1",
+    "category": "video creation",
+    "freeType": "open-source",
+    "source": "https://github.com/Wan-Video/Wan2.1",
+    "lastSuggested": "2026-03-16T08:45:00-04:00"
+  },
+  {
+    "tool": "DiffSynth-Studio",
+    "category": "video creation / editing",
+    "freeType": "open-source",
+    "source": "https://github.com/modelscope/DiffSynth-Studio",
+    "lastSuggested": "2026-03-16T08:45:00-04:00"
+  },
+  {
+    "tool": "FramePack",
+    "category": "video creation",
+    "freeType": "open-source",
+    "source": "https://github.com/lllyasviel/FramePack",
+    "lastSuggested": "2026-03-16T08:45:00-04:00"
+  },
+  {
+    "tool": "Adobe Firefly",
+    "category": "image generation / video creation",
+    "freeType": "free tier",
+    "source": "https://www.adobe.com/products/firefly/plans.html",
+    "lastSuggested": "2026-03-16T08:45:00-04:00"
+  },
+  {
+    "tool": "Descript",
+    "category": "video editing",
+    "freeType": "free tier",
+    "source": "https://www.descript.com/pricing",
+    "lastSuggested": "2026-03-16T08:45:00-04:00"
+  },
+  {
+    "tool": "Runway",
+    "category": "video creation / editing",
+    "freeType": "free tier",
+    "source": "https://runwayml.com/pricing/",
+    "lastSuggested": "2026-03-23T08:45:00-04:00"
+  },
+  {
+    "tool": "Pika",
+    "category": "video creation",
+    "freeType": "free tier",
+    "source": "https://pika.art/pricing",
+    "lastSuggested": "2026-03-23T08:45:00-04:00"
+  },
+  {
+    "tool": "Kling AI",
+    "category": "video creation",
+    "freeType": "free tier",
+    "source": "https://klingai.com/global/pricing",
+    "lastSuggested": "2026-03-23T08:45:00-04:00"
+  },
+  {
+    "tool": "Leonardo AI",
+    "category": "image generation",
+    "freeType": "free tier",
+    "source": "https://leonardo.ai/pricing",
+    "lastSuggested": "2026-03-23T08:45:00-04:00"
+  },
+  {
+    "tool": "Krita AI Diffusion",
+    "category": "image generation",
+    "freeType": "open-source",
+    "source": "https://github.com/Acly/krita-ai-diffusion",
+    "lastSuggested": "2026-03-23T08:45:00-04:00"
+  },
+  {
+    "tool": "VACE",
+    "category": "video creation / editing",
+    "freeType": "open-source",
+    "source": "https://github.com/ali-vilab/VACE",
+    "lastSuggested": "2026-03-30T08:45:00-04:00"
+  },
+  {
+    "tool": "Luma Dream Machine",
+    "category": "video creation",
+    "freeType": "free tier",
+    "source": "https://lumalabs.ai/pricing",
+    "lastSuggested": "2026-03-30T08:45:00-04:00"
+  },
+  {
+    "tool": "PixVerse",
+    "category": "video creation",
+    "freeType": "free tier",
+    "source": "https://pixverse.ai/pricing",
+    "lastSuggested": "2026-03-30T08:45:00-04:00"
+  },
+  {
+    "tool": "Ideogram",
+    "category": "image generation",
+    "freeType": "free tier",
+    "source": "https://ideogram.ai/pricing",
+    "lastSuggested": "2026-03-30T08:45:00-04:00"
+  },
+  {
+    "tool": "CapCut",
+    "category": "video editing",
+    "freeType": "free tier",
+    "source": "https://www.capcut.com/pricing",
+    "lastSuggested": "2026-03-30T08:45:00-04:00"
+  },
+  {
+    "tool": "OpusClip",
+    "category": "video editing",
+    "freeType": "free tier",
+    "source": "https://www.opus.pro/pricing",
+    "lastSuggested": "2026-04-06T08:45:00-04:00"
+  },
+  {
+    "tool": "Krea AI",
+    "category": "image generation / video creation",
+    "freeType": "free tier",
+    "source": "https://www.krea.ai/pricing",
+    "lastSuggested": "2026-04-06T08:45:00-04:00"
+  },
+  {
+    "tool": "Vidu",
+    "category": "video creation",
+    "freeType": "free tier",
+    "source": "https://www.vidu.com/pricing",
+    "lastSuggested": "2026-04-06T08:45:00-04:00"
+  },
+  {
+    "tool": "AUTOMATIC1111 Stable Diffusion WebUI",
+    "category": "image generation",
+    "freeType": "open-source",
+    "source": "https://github.com/AUTOMATIC1111/stable-diffusion-webui",
+    "lastSuggested": "2026-04-06T08:45:00-04:00"
+  },
+  {
+    "tool": "CogVideoX",
+    "category": "video creation",
+    "freeType": "open-source",
+    "source": "https://github.com/zai-org/CogVideo",
+    "lastSuggested": "2026-04-06T08:45:00-04:00"
+  },
+  {
+    "tool": "SwarmUI",
+    "category": "image generation",
+    "freeType": "open-source",
+    "source": "https://github.com/mcmonkeyprojects/SwarmUI",
+    "lastSuggested": "2026-04-13T08:45:00-04:00"
+  },
+  {
+    "tool": "VEED.io",
+    "category": "video editing",
+    "freeType": "free tier",
+    "source": "https://www.veed.io/pricing",
+    "lastSuggested": "2026-04-13T08:45:00-04:00"
+  },
+  {
+    "tool": "Kapwing",
+    "category": "video editing",
+    "freeType": "free tier",
+    "source": "https://www.kapwing.com/pricing",
+    "lastSuggested": "2026-04-13T08:45:00-04:00"
+  },
+  {
+    "tool": "InVideo AI",
+    "category": "video creation / editing",
+    "freeType": "free tier",
+    "source": "https://invideo.io/pricing/",
+    "lastSuggested": "2026-04-13T08:45:00-04:00"
+  },
+  {
+    "tool": "Pixlr",
+    "category": "image generation / editing",
+    "freeType": "free tier",
+    "source": "https://pixlr.com/pricing/",
+    "lastSuggested": "2026-04-13T08:45:00-04:00"
+  },
+  {
+    "tool": "Haiper",
+    "category": "video creation",
+    "freeType": "free tier",
+    "source": "https://haiper.ai/",
+    "lastSuggested": "2026-04-20T08:45:00-04:00"
+  },
+  {
+    "tool": "Riverside",
+    "category": "video editing",
+    "freeType": "free tier",
+    "source": "https://riverside.com/pricing",
+    "lastSuggested": "2026-04-20T08:45:00-04:00"
+  },
+  {
+    "tool": "Vizard",
+    "category": "video editing",
+    "freeType": "free tier",
+    "source": "https://vizard.ai/pricing",
+    "lastSuggested": "2026-04-20T08:45:00-04:00"
+  },
+  {
+    "tool": "Recraft",
+    "category": "image generation",
+    "freeType": "free tier",
+    "source": "https://www.recraft.ai/pricing",
+    "lastSuggested": "2026-04-20T08:45:00-04:00"
+  },
+  {
+    "tool": "SD.Next",
+    "category": "image generation (self-hosted)",
+    "freeType": "open-source",
+    "source": "https://github.com/vladmandic/sdnext",
+    "lastSuggested": "2026-04-20T08:45:00-04:00"
+  },
+  {
+    "tool": "Frame",
+    "category": "video creation / editing",
+    "freeType": "open-source",
+    "source": "https://github.com/aregrid/frame",
+    "lastSuggested": "2026-04-27T08:45:00-04:00"
+  },
+  {
+    "tool": "CutScript",
+    "category": "video editing",
+    "freeType": "open-source",
+    "source": "https://github.com/DataAnts-AI/CutScript",
+    "lastSuggested": "2026-04-27T08:45:00-04:00"
+  },
+  {
+    "tool": "Qwen-Image",
+    "category": "image generation",
+    "freeType": "open-source",
+    "source": "https://github.com/QwenLM/Qwen-Image",
+    "lastSuggested": "2026-04-27T08:45:00-04:00"
+  },
+  {
+    "tool": "Higgsfield",
+    "category": "video creation",
+    "freeType": "free tier",
+    "source": "https://higgsfield.ai/pricing",
+    "lastSuggested": "2026-04-27T08:45:00-04:00"
+  },
+  {
+    "tool": "Clipchamp",
+    "category": "video editing",
+    "freeType": "free tier",
+    "source": "https://clipchamp.com/en/pricing/",
+    "lastSuggested": "2026-04-27T08:45:00-04:00"
+  }
+]

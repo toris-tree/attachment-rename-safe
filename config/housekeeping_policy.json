@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "do_not_move_paths": [
+    "/home/tori/.openclaw/workspace",
+    "/home/tori/.openclaw/workspace-wife",
+    "/home/tori/.openclaw/sandbox",
+    "/home/tori/.openclaw/sandboxes",
+    "/home/tori/.openclaw/tools/signal-cli",
+    "/home/tori/.openclaw/tools/whispercpp",
+    "/home/tori/.openclaw/tts/piper",
+    "/home/tori/.openclaw/workspace/tools/kokoro-bridge",
+    "/home/tori/.openclaw/workspace/tools/piper-bridge"
+  ],
+  "safe_cleanup_patterns": [
+    "__pycache__",
+    ".pytest_cache",
+    "*.pyc",
+    "*:Zone.Identifier",
+    "*.jsonl.reset.*"
+  ],
+  "safe_cleanup_roots": [
+    "/home/tori/.openclaw/workspace/archive",
+    "/home/tori/.openclaw/workspace/tmp",
+    "/home/tori/.openclaw/workspace/out"
+  ],
+  "preferred_destinations": {
+    "zip_packages": "/home/tori/.openclaw/workspace/archive/zip-packages",
+    "debug_outputs": "/home/tori/.openclaw/workspace/archive/debug-outputs",
+    "media_dumps": "/home/tori/.openclaw/workspace/archive/media-dumps",
+    "one_off_files": "/home/tori/.openclaw/workspace/archive/one-off-files",
+    "root_file_backups": "/home/tori/.openclaw/workspace/backups/root-files"
+  },
+  "rules": [
+    "Never rename active runtime paths unless the old path is preserved.",
+    "Before moving a path used by scripts, services, cron, hooks, or configs, audit references first.",
+    "Prefer archive-or-copy over direct move for path-sensitive assets.",
+    "Treat tools, bridges, sandboxes, and workspaces as path-sensitive by default."
+  ]
+}
