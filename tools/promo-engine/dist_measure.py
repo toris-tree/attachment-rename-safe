@@ -341,7 +341,7 @@ def fetch_leads_channel(slug: str) -> dict:
     leads_log = STATE_DIR / 'leads.jsonl'
     if not leads_log.exists():
         return {'total': 0, 'buyers': 0, 'contributors': 0, 'user_support': 0,
-                'pending_actions': 0, 'fetch_ok': True}
+                'service_offer': 0, 'pending_actions': 0, 'fetch_ok': True}
     rows = []
     for line in leads_log.read_text().splitlines():
         line = line.strip()
