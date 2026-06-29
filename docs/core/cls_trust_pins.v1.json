@@ -1,0 +1,11 @@
+{
+  "pins_version": 1,
+  "updated": "2026-06-28",
+  "updated_by": "codex: bounded TLDR refresh after promote one",
+  "rule": "Human review remains required for critical trust/policy/risk changes. The local deterministic routine-repin lane may update this file only for single-file report-only changes in tools/openclaw_cls.py after strict classification, relevant tests, gate verify, witness verify, closed circuit, and zero staged queue all pass. Ambiguous diffs fail closed to human review.",
+  "sha256": {
+    "tools/openclaw_cls.py": "3ea7019ff8bb5d69bdda64b5757a5844dc5bf69d4ed5fed3b3b77e1c27e9cb9c",
+    "registry/substrate/policy.v1.json": "2873e6ead97ef04e3f51efd8e143d36c696f90cbd7c8f52661966e47aac4f10b",
+    "tools/cls_gate_fixtures.v1.json": "48e777ca069aaed1305f6557a4a54ff04cc3e3d48711f131c76fff865d2b56eb"
+  }
+}
