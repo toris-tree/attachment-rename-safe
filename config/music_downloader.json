@@ -1,0 +1,6 @@
+{
+  "enabled": true,
+  "allow_signal": true,
+  "allow_run": true,
+  "ssh_host": "zephyrus"
+}
