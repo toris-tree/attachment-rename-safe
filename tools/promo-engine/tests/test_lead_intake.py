@@ -126,10 +126,31 @@ class TestLeadClassification:
         assert cls == 'buyer'
         assert 'label' in reason
 
+    def test_workflow_adaptation_label_is_buyer(self):
+        lead = self._make_lead(title='Workflow adaptation request', labels=['workflow-adaptation'])
+        cls, reason = li.classify_lead(lead)
+        assert cls == 'buyer'
+        assert 'label' in reason
+
+    def test_service_offer_label_sets_service_kind(self):
+        lead = self._make_lead(
+            title='Need a VS Code workflow automated for our team',
+            labels=['commercial', 'service-offer', 'vscode-workflow-automation'],
+        )
+        kind, reason = li.classify_lead_kind(lead)
+        assert kind == 'service_offer'
+        assert 'label' in reason
+
     def test_bug_label_wins(self):
         lead = self._make_lead(title='Something about features', labels=['bug'])
         cls, reason = li.classify_lead(lead)
         assert cls == 'user_support'
+        assert 'label' in reason
+
+    def test_file_type_support_label_is_contributor_signal(self):
+        lead = self._make_lead(title='Support .abc files', labels=['file-type-support'])
+        cls, reason = li.classify_lead(lead)
+        assert cls == 'contributor'
         assert 'label' in reason
 
     def test_spam_label_is_noise(self):
@@ -206,6 +227,16 @@ class TestIssueToLead:
         assert lead['author'] == 'user'
         assert lead['classification'] is None
         assert lead['action_status'] == 'pending'
+        assert lead['lead_kind'] == 'product'
+
+    def test_service_issue_gets_service_kind(self):
+        proj  = _proj('vscode-exact-file-preview')
+        issue = self._make_issue(
+            title='Need a VS Code workflow automated for my team',
+            labels=['commercial', 'service-offer', 'vscode-workflow-automation'],
+        )
+        lead = li._issue_to_lead(proj, issue)
+        assert lead['lead_kind'] == 'service_offer'
 
     def test_email_in_body_is_redacted(self):
         proj  = _proj('vscode-exact-file-preview')
@@ -247,6 +278,7 @@ class TestCTAResolution:
         types = [c['type'] for c in ctas]
         assert 'bug_report' in types
         assert 'commercial_inquiry' in types
+        assert 'file_type_support' in types
 
     def test_explicit_ctas_override_defaults(self):
         proj = dict(_proj('vscode-exact-file-preview'))
@@ -272,6 +304,14 @@ class TestCTAResolution:
         for cta in ctas:
             if cta['type'] != 'waitlist':
                 assert 'github.com' in cta['url']
+
+    def test_exact_file_preview_ctas_use_trackable_labels(self):
+        proj = _proj('vscode-exact-file-preview')
+        ctas = li.resolve_ctas(proj)
+        urls = {c['type']: c['url'] for c in ctas}
+        assert 'file-type-support' in urls['file_type_support']
+        assert 'workflow-adaptation' in urls['commercial_inquiry']
+        assert 'service-offer' in urls['service_offer']
 
 
 # ══════════════════════════════════════════════════════════════════════════════
@@ -306,6 +346,15 @@ class TestNextActionGeneration:
         draft   = next(a for a in actions if a['action_type'] == 'reply_draft')
         assert 'MIT' in draft['content']
         assert 'testuser' in draft['content']
+
+    def test_service_buyer_reply_mentions_paid_engagement_shapes(self):
+        lead = self._lead('buyer')
+        lead['lead_kind'] = 'service_offer'
+        proj = _proj('vscode-exact-file-preview')
+        actions = li._generate_next_actions(lead, proj)
+        draft = next(a for a in actions if a['action_type'] == 'reply_draft')
+        assert 'VS Code workflow automation' in draft['content']
+        assert 'custom command/extension' in draft['content']
 
     def test_buyer_gets_promo_insight_action(self):
         lead    = self._lead('buyer')
@@ -485,6 +534,7 @@ class TestReportGeneration:
         assert '## Lead Capture & Profit Pipeline' in text
         assert 'New leads today' in text
         assert 'High-intent leads' in text
+        assert 'Service-offer leads' in text
         assert 'Recommended follow-up' in text
         assert 'Stale unhandled leads' in text
         assert 'Promo insights' in text
@@ -500,6 +550,7 @@ class TestReportGeneration:
             'labels': [],
             'classification': 'buyer',
             'classification_reason': 'keyword:commercial',
+            'lead_kind': 'service_offer',
             'classified_at': li._now(),
             'intent_score': 5,
             'action_status': 'pending',
@@ -509,6 +560,7 @@ class TestReportGeneration:
         text = li.build_leads_report_section()
         assert 'r001' in text
         assert 'buyer' in text
+        assert 'Service-offer leads: 1' in text
 
     def test_report_empty_state_graceful(self, tmp_path, monkeypatch):
         self._make_state(tmp_path, monkeypatch)

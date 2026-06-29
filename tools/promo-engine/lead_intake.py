@@ -43,6 +43,7 @@ INTAKE_POLICY_VERSION = '2026-06-22-v1'
 
 # Lead classifications
 CLASSIFICATIONS = ('buyer', 'user_support', 'contributor', 'noise', 'unknown')
+LEAD_KINDS = ('product', 'service_offer')
 
 # Intent scores (1–5)
 INTENT_SCORES = {
@@ -64,6 +65,11 @@ BUYER_KEYWORDS = [
     'white label', 'resell', 'bulk', 'team license', 'corporate', 'client project',
     'custom integration', 'monetize', 'monetise', 'sell', 'revenue', 'invoice',
     'contract', 'consulting', 'custom work', 'bespoke',
+    'workflow adaptation', 'adapt exact file preview', 'adapt for our', 'adapt for my',
+    'adapted for our', 'adapted for my', 'for our team', 'for our workflow',
+    'developer workflow automation', 'vs code workflow', 'vscode workflow',
+    'custom vs code extension', 'custom vscode extension', 'automated for your team',
+    'workflow automated for your team', 'small workflow fix', 'maintenance support',
 ]
 
 SUPPORT_KEYWORDS = [
@@ -212,14 +218,14 @@ def _default_ctas(proj: dict) -> list:
         },
         {
             'type': 'commercial_inquiry',
-            'label': 'Commercial use or custom integration',
-            'url': f'{gh}/issues/new?labels=commercial&title=Commercial+inquiry',
+            'label': 'Request workflow adaptation',
+            'url': f'{gh}/issues/new?labels=commercial%2Cworkflow-adaptation&title=Workflow+adaptation+request',
             'intent': 'buyer',
         },
         {
-            'type': 'feature_request',
-            'label': 'Request a feature',
-            'url': f'{gh}/issues/new?labels=enhancement&title=Feature+request',
+            'type': 'file_type_support',
+            'label': 'Request file type support',
+            'url': f'{gh}/issues/new?labels=enhancement%2Cfile-type-support&title=File+type+support+request',
             'intent': 'contributor',
         },
     ]
@@ -287,11 +293,11 @@ def classify_lead(lead: dict) -> tuple[str, str]:
         return 'noise', 'bot_author'
 
     # Explicit label-based classification
-    if any(l in ('commercial', 'commercial-inquiry', 'business') for l in labels):
+    if any(l in ('commercial', 'commercial-inquiry', 'business', 'workflow-adaptation') for l in labels):
         return 'buyer', 'label:commercial'
     if any(l in ('bug', 'bug-report') for l in labels):
         return 'user_support', 'label:bug'
-    if any(l in ('enhancement', 'feature-request', 'feature') for l in labels):
+    if any(l in ('enhancement', 'feature-request', 'feature', 'file-type-support') for l in labels):
         return 'contributor', 'label:enhancement'
     if any(l in ('spam', 'invalid', 'wontfix') for l in labels):
         return 'noise', 'label:spam_or_invalid'
@@ -310,6 +316,38 @@ def classify_lead(lead: dict) -> tuple[str, str]:
         return 'user_support', f'keyword:{support_match}'
 
     return 'unknown', 'no_match'
+
+
+def classify_lead_kind(lead: dict) -> tuple[str, str]:
+    labels = [l.lower() for l in (lead.get('labels') or [])]
+    text = f"{lead.get('title', '')} {lead.get('body_snippet', '')}".lower()
+
+    service_labels = {
+        'service-offer',
+        'service-inquiry',
+        'vscode-workflow-automation',
+        'workflow-automation',
+        'custom-vscode-extension',
+    }
+    if any(l in service_labels for l in labels):
+        return 'service_offer', 'label:service_offer'
+
+    service_phrases = (
+        'custom vs code extension',
+        'custom vscode extension',
+        'developer workflow automation',
+        'vs code workflow automated',
+        'vscode workflow automated',
+        'workflow automated for your team',
+        'need a vs code workflow automated',
+        'team workflow automation',
+        'maintenance/support',
+    )
+    for phrase in service_phrases:
+        if phrase in text:
+            return 'service_offer', f'keyword:{phrase}'
+
+    return 'product', 'default'
 
 
 # ── Next-action generation ──────────────────────────────────────────────────
@@ -331,6 +369,18 @@ def _generate_reply_draft(lead: dict, proj: dict) -> Optional[str]:
     title   = lead.get('title', '')
 
     if cls == 'buyer':
+        if lead.get('lead_kind') == 'service_offer':
+            return (
+                f"Hi @{author}, thanks for the VS Code workflow automation inquiry.\n\n"
+                f"Could you share a bit more about:\n"
+                f"- The workflow you want automated\n"
+                f"- Who uses it and how often\n"
+                f"- The files, commands, or systems involved\n"
+                f"- Any deadline or maintenance needs\n\n"
+                f"I can then suggest the smallest paid engagement that fits: a small workflow fix, "
+                f"a custom command/extension, team workflow automation, or maintenance/support.\n\n"
+                f"- Tori"
+            )
         return (
             f"Hi @{author}, thanks for the inquiry about commercial use of {name}!\n\n"
             f"{name} is MIT licensed, which means you can use it freely in commercial products "
@@ -556,6 +606,12 @@ def _issue_to_lead(proj: dict, issue: dict) -> dict:
     body   = issue.get('body', '') or ''
     author = (issue.get('user') or {}).get('login', 'unknown')
     labels = [l.get('name', '') for l in (issue.get('labels') or [])]
+    body_snippet = _redact(body)
+    lead_kind, lead_kind_reason = classify_lead_kind({
+        'title': title,
+        'body_snippet': body_snippet,
+        'labels': labels,
+    })
 
     lead = {
         'id':              str(uuid.uuid4())[:8],
@@ -564,11 +620,13 @@ def _issue_to_lead(proj: dict, issue: dict) -> dict:
         'slug':            proj['slug'],
         'captured_at':     _now(),
         'title':           title[:200],
-        'body_snippet':    _redact(body),
+        'body_snippet':    body_snippet,
         'author':          author,
         'url':             issue.get('html_url', ''),
         'state':           issue.get('state', 'open'),
         'labels':          labels,
+        'lead_kind':       lead_kind,
+        'lead_kind_reason': lead_kind_reason,
         'classification':  None,
         'classification_reason': None,
         'classified_at':   None,
@@ -646,6 +704,16 @@ def cmd_intake() -> dict:
         'url':             data.get('url', ''),
         'state':           data.get('state', 'open'),
         'labels':          data.get('labels', []),
+        'lead_kind':       data.get('lead_kind') or classify_lead_kind({
+            'title': data['title'][:200],
+            'body_snippet': _redact(data.get('body', '') or ''),
+            'labels': data.get('labels', []),
+        })[0],
+        'lead_kind_reason': data.get('lead_kind_reason') or classify_lead_kind({
+            'title': data['title'][:200],
+            'body_snippet': _redact(data.get('body', '') or ''),
+            'labels': data.get('labels', []),
+        })[1],
         'classification':  data.get('classification'),
         'classification_reason': data.get('classification_reason'),
         'classified_at':   _now() if data.get('classification') else None,
@@ -675,6 +743,9 @@ def cmd_classify(lead_id: Optional[str] = None) -> int:
 
     changed = []
     for lead in targets:
+        kind, kind_reason = classify_lead_kind(lead)
+        lead['lead_kind'] = kind
+        lead['lead_kind_reason'] = kind_reason
         cls, reason = classify_lead(lead)
         lead['classification']        = cls
         lead['classification_reason'] = reason
@@ -805,6 +876,11 @@ def build_leads_report_section(slug: Optional[str] = None) -> str:
         [l for l in leads if (l.get('intent_score') or 0) >= 4 and not l.get('suppressed')],
         key=lambda l: l.get('intent_score', 0), reverse=True,
     )
+    service_leads = [
+        l for l in leads
+        if l.get('lead_kind') == 'service_offer'
+        and not l.get('suppressed')
+    ]
     stale = [
         l for l in leads
         if l.get('action_status') == 'pending'
@@ -844,6 +920,20 @@ def build_leads_report_section(slug: Optional[str] = None) -> str:
             lines.append(f'  URL: {l.get("url","")}')
     else:
         lines.append('- No high-intent (buyer) leads outstanding.')
+    lines.append('')
+
+    # Paid-service funnel
+    lines += [f'### Service-offer leads ({len(service_leads)})']
+    if service_leads:
+        for l in service_leads[:5]:
+            age = _age_days(l.get('captured_at'))
+            lines.append(
+                f'- `{l["id"]}` [{l["slug"]}] {l.get("classification","?")} | '
+                f'age={age}d | {l.get("title","")[:70]}'
+            )
+            lines.append(f'  URL: {l.get("url","")}')
+    else:
+        lines.append('- No service-offer leads captured yet.')
     lines.append('')
 
     # Recommended follow-up (pending reply drafts)
@@ -891,6 +981,7 @@ def build_leads_report_section(slug: Optional[str] = None) -> str:
 
     lines += ['### Lead totals']
     lines.append(f'- Total leads: {len(leads)}')
+    lines.append(f'- Service-offer leads: {len(service_leads)}')
     for cls in ('buyer', 'contributor', 'user_support', 'unknown', 'noise', 'unclassified'):
         if by_class.get(cls):
             lines.append(f'  - {cls}: {by_class[cls]}')

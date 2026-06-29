@@ -357,6 +357,7 @@ def fetch_leads_channel(slug: str) -> dict:
         'fetch_ok':       True,
         'total':          len(rows),
         'buyers':         sum(1 for l in rows if l.get('classification') == 'buyer'),
+        'service_offer':  sum(1 for l in rows if l.get('lead_kind') == 'service_offer'),
         'contributors':   sum(1 for l in rows if l.get('classification') == 'contributor'),
         'user_support':   sum(1 for l in rows if l.get('classification') == 'user_support'),
         'pending_actions': sum(1 for l in rows if l.get('action_status') == 'pending'),
@@ -412,7 +413,7 @@ def compute_deltas(current: dict, previous: Optional[dict]) -> dict:
         deltas['marketplace_installs'] = d
 
     # Leads
-    for k in ('total', 'buyers', 'pending_actions'):
+    for k in ('total', 'buyers', 'service_offer', 'pending_actions'):
         d = _int_delta('leads', k)
         if d is not None:
             deltas[f'leads_{k}'] = d
@@ -502,9 +503,10 @@ def classify_signal(channels: dict, baseline_channels: Optional[dict],
     mkt_inst  = _safe_int((c.get('vscode_marketplace') or {}).get('installs')) or 0
     leads_tot = _safe_int((c.get('leads') or {}).get('total')) or 0
     buyers    = _safe_int((c.get('leads') or {}).get('buyers')) or 0
+    service_offer = _safe_int((c.get('leads') or {}).get('service_offer')) or 0
 
     # Commercial lead
-    if buyers > 0:
+    if buyers > 0 or service_offer > 0:
         return 'commercial_lead'
 
     # Promising thresholds
@@ -536,11 +538,15 @@ def recommend_action(channels: dict, gate_status: dict,
     ovsx_dl  = _safe_int((c.get('open_vsx') or {}).get('downloads')) or 0
     mkt_inst = _safe_int((c.get('vscode_marketplace') or {}).get('installs')) or 0
     buyers   = _safe_int((c.get('leads') or {}).get('buyers')) or 0
+    service_offer = _safe_int((c.get('leads') or {}).get('service_offer')) or 0
     pr_state = (c.get('awesome_vscode_pr') or {}).get('state')
     pr_action_req = (c.get('awesome_vscode_pr') or {}).get('action_required', False)
 
     if signal_class == 'commercial_lead':
-        return 'follow_up_lead', f'{buyers} buyer lead(s) pending reply draft — open lead_intake report'
+        return 'follow_up_lead', (
+            f'{buyers} buyer lead(s), {service_offer} service-offer lead(s) pending review — '
+            'open lead_intake report'
+        )
 
     if signal_class == 'stalled':
         return 'pivot_project', (
@@ -562,8 +568,8 @@ def recommend_action(channels: dict, gate_status: dict,
     # Installs but no stars/issues
     if (ovsx_dl > 0 or mkt_inst > 0) and stars == 0:
         return 'ask_for_feedback', (
-            f'{ovsx_dl + mkt_inst} install(s) but 0 stars. '
-            'Consider asking early users for feedback or a GitHub star via the README.'
+            f'{ovsx_dl + mkt_inst} install(s) but 0 stars and no leads. '
+            'Keep feedback running, but measure service-offer leads as the stronger conversion signal.'
         )
 
     # Flat installs after 7+ days
@@ -655,8 +661,11 @@ def should_emit_check_output(current: dict, previous: Optional[dict]) -> tuple[b
 
     # Buyer lead
     buyers = _safe_int((channels.get('leads') or {}).get('buyers')) or 0
+    service_offer = _safe_int((channels.get('leads') or {}).get('service_offer')) or 0
     if buyers > 0:
         reasons.append(f'buyer_lead: {buyers}')
+    if service_offer > 0:
+        reasons.append(f'service_offer_lead: {service_offer}')
 
     # Positive delta
     if previous:
@@ -783,6 +792,7 @@ def build_measurement_report(slug: str, measurements: list, proj: dict,
     lines.append('### Lead Intake')
     for key, label in (('total', 'total leads'),
                         ('buyers', 'buyer/commercial leads'),
+                        ('service_offer', 'service-offer leads'),
                         ('contributors', 'contributor leads'),
                         ('user_support', 'support requests'),
                         ('pending_actions', 'pending reply actions')):
@@ -821,8 +831,11 @@ def build_measurement_report(slug: str, measurements: list, proj: dict,
     if not (cc.get('vscode_marketplace') or {}).get('fetch_ok'):
         sam_actions.append('Check Marketplace installs manually: https://marketplace.visualstudio.com/manage/publishers/toris-tree')
     buyers = _cv('leads', 'buyers') or 0
+    service_offer = _cv('leads', 'service_offer') or 0
     if buyers > 0:
         sam_actions.append(f'Reply to {buyers} buyer lead(s) — run: python3 lead_intake.py report --slug {slug}')
+    if service_offer > 0:
+        sam_actions.append(f'Review {service_offer} service-offer lead(s) — run: python3 lead_intake.py report --slug {slug}')
 
     if sam_actions:
         lines += ['## Sam Actions Required', '']
@@ -874,6 +887,7 @@ def build_measurement_summary_section(slug: str) -> str:
     stars = _safe_int((cc.get('github') or {}).get('stars')) or 0
     leads = _safe_int((cc.get('leads') or {}).get('total')) or 0
     buyers = _safe_int((cc.get('leads') or {}).get('buyers')) or 0
+    service_offer = _safe_int((cc.get('leads') or {}).get('service_offer')) or 0
     pr_state = (cc.get('awesome_vscode_pr') or {}).get('state')
 
     deltas = compute_deltas(current, previous) if previous else {}
@@ -889,7 +903,7 @@ def build_measurement_summary_section(slug: str) -> str:
         f'| Open VSX downloads | {ovsx} | {deltas.get("open_vsx_downloads", "—")} |',
         f'| Marketplace installs | {mkt} | {deltas.get("marketplace_installs", "—")} |',
         f'| GitHub stars | {stars} | {deltas.get("github_stars", "—")} |',
-        f'| Leads (buyers) | {leads} ({buyers}) | {deltas.get("leads_total", "—")} |',
+        f'| Leads (buyers/service) | {leads} ({buyers}/{service_offer}) | {deltas.get("leads_total", "—")} |',
         f'| awesome-vscode PR | {pr_state or "not opened"} | — |',
         '',
         (

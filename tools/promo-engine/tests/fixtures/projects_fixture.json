@@ -14,6 +14,7 @@
       "tags": ["vscode", "preview", "developer-tools"],
       "github": "https://github.com/toris-tree/vscode-exact-file-preview",
       "project_page": "https://projects.cepcar.top/vscode-exact-file-preview/",
+      "service_offer": "https://projects.cepcar.top/services/vscode-workflow-automation/",
       "download": {
         "label": "Download .vsix (0.1.0-beta)",
         "url": "https://github.com/toris-tree/vscode-exact-file-preview/releases/download/v0.1.0-beta/vscode-exact-file-preview-0.1.0.vsix"
@@ -23,6 +24,12 @@
       "released": "2026-06-22",
       "ctas": [
         {
+          "type": "service_offer",
+          "label": "Need a VS Code workflow automated for your team?",
+          "url": "https://github.com/toris-tree/vscode-exact-file-preview/issues/new?labels=commercial%2Cservice-offer%2Cvscode-workflow-automation&title=VS%20Code%20workflow%20automation%20request",
+          "intent": "buyer"
+        },
+        {
           "type": "bug_report",
           "label": "Report a bug",
           "url": "https://github.com/toris-tree/vscode-exact-file-preview/issues/new?labels=bug&title=Bug+report",
@@ -30,14 +37,14 @@
         },
         {
           "type": "commercial_inquiry",
-          "label": "Commercial use or custom integration",
-          "url": "https://github.com/toris-tree/vscode-exact-file-preview/issues/new?labels=commercial&title=Commercial+inquiry",
+          "label": "Request workflow adaptation",
+          "url": "https://github.com/toris-tree/vscode-exact-file-preview/issues/new?labels=commercial%2Cworkflow-adaptation&title=Workflow+adaptation+request",
           "intent": "buyer"
         },
         {
-          "type": "feature_request",
-          "label": "Request a feature",
-          "url": "https://github.com/toris-tree/vscode-exact-file-preview/issues/new?labels=enhancement&title=Feature+request",
+          "type": "file_type_support",
+          "label": "Request file type support",
+          "url": "https://github.com/toris-tree/vscode-exact-file-preview/issues/new?labels=enhancement%2Cfile-type-support&title=File+type+support+request",
           "intent": "contributor"
         }
       ]

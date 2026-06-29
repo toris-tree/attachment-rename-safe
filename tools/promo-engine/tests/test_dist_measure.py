@@ -34,7 +34,7 @@ def _stub_channels(
     traffic_views=None, traffic_ok=True, traffic_error=None,
     ovsx_dl=0, ovsx_ok=True,
     mkt_inst=0, mkt_ok=True,
-    leads_total=0, buyers=0,
+    leads_total=0, buyers=0, service_offer=0,
     pr_state=None, pr_action_req=False,
 ):
     monkeypatch.setattr(dm, 'fetch_github_channel', lambda proj: {
@@ -57,6 +57,7 @@ def _stub_channels(
     })
     monkeypatch.setattr(dm, 'fetch_leads_channel', lambda slug: {
         'fetch_ok': True, 'total': leads_total, 'buyers': buyers,
+        'service_offer': service_offer,
         'contributors': 0, 'user_support': 0, 'pending_actions': 0,
     })
     pr_extra = {'url': 'https://github.com/viatsko/awesome-vscode/pull/999'} if pr_state else {}
@@ -133,7 +134,7 @@ class TestDeltaComputation:
                 'github_traffic': {'views_14d': kw.get('views', None)},
                 'open_vsx': {'downloads': kw.get('ovsx', 0)},
                 'vscode_marketplace': {'installs': kw.get('mkt', 0)},
-                'leads': {'total': kw.get('leads', 0), 'buyers': 0, 'pending_actions': 0},
+                'leads': {'total': kw.get('leads', 0), 'buyers': 0, 'service_offer': kw.get('service_offer', 0), 'pending_actions': 0},
                 'awesome_vscode_pr': {'state': kw.get('pr', None)},
             }
         }
@@ -191,7 +192,7 @@ class TestSignalClassification:
             'github_traffic':     {'fetch_ok': True, 'views_14d': kw.get('views', None)},
             'open_vsx':           {'fetch_ok': True, 'downloads': kw.get('ovsx', 0)},
             'vscode_marketplace': {'fetch_ok': True, 'installs': kw.get('mkt', 0)},
-            'leads':              {'fetch_ok': True, 'total': kw.get('leads', 0), 'buyers': kw.get('buyers', 0)},
+            'leads':              {'fetch_ok': True, 'total': kw.get('leads', 0), 'buyers': kw.get('buyers', 0), 'service_offer': kw.get('service_offer', 0)},
             'awesome_vscode_pr':  {'fetch_ok': True, 'state': None},
         }
 
@@ -213,6 +214,10 @@ class TestSignalClassification:
 
     def test_commercial_lead_beats_promising(self):
         c = self._ch(stars=10, ovsx=20, buyers=1)
+        assert dm.classify_signal(c, None, {}, 0) == 'commercial_lead'
+
+    def test_service_offer_lead_beats_promising(self):
+        c = self._ch(stars=0, ovsx=20, service_offer=1)
         assert dm.classify_signal(c, None, {}, 0) == 'commercial_lead'
 
     def test_stalled_after_14d_no_movement(self):
@@ -248,7 +253,7 @@ class TestRecommendation:
             'github_traffic':     {'fetch_ok': True, 'views_14d': None},
             'open_vsx':           {'fetch_ok': True, 'downloads': kw.get('ovsx', 0)},
             'vscode_marketplace': {'fetch_ok': True, 'installs': kw.get('mkt', 0)},
-            'leads':              {'fetch_ok': True, 'total': kw.get('leads', 0), 'buyers': kw.get('buyers', 0)},
+            'leads':              {'fetch_ok': True, 'total': kw.get('leads', 0), 'buyers': kw.get('buyers', 0), 'service_offer': kw.get('service_offer', 0)},
             'awesome_vscode_pr':  {'fetch_ok': True, 'state': kw.get('pr', None),
                                    'action_required': kw.get('pr_action', False)},
         }
@@ -295,7 +300,7 @@ class TestQuietCheck:
                 'github_traffic':     {'fetch_ok': True, 'views_14d': None},
                 'open_vsx':           {'fetch_ok': True, 'downloads': 0},
                 'vscode_marketplace': {'fetch_ok': True, 'installs': 0},
-                'leads':              {'fetch_ok': True, 'total': 0, 'buyers': kw.get('buyers', 0), 'pending_actions': 0},
+                'leads':              {'fetch_ok': True, 'total': 0, 'buyers': kw.get('buyers', 0), 'service_offer': kw.get('service_offer', 0), 'pending_actions': 0},
                 'awesome_vscode_pr':  {'fetch_ok': True, 'state': kw.get('pr', None)},
             },
             'gate_status': kw.get('gate', {
@@ -325,6 +330,13 @@ class TestQuietCheck:
         emit, reasons = dm.should_emit_check_output(r2, r1)
         assert emit
         assert any('buyer' in r for r in reasons)
+
+    def test_emit_on_service_offer_lead(self):
+        r1 = self._record()
+        r2 = self._record(service_offer=1)
+        emit, reasons = dm.should_emit_check_output(r2, r1)
+        assert emit
+        assert any('service_offer' in r for r in reasons)
 
     def test_emit_on_day7_gate_reached(self):
         r1 = self._record(gate={'day7_reached': False, 'day14_reached': False, 'day7_in_days': 1, 'day14_in_days': 8})
@@ -429,9 +441,15 @@ class TestMeasureIntegration:
 
     def test_cmd_check_quiet_on_no_change(self, tmp_path, monkeypatch, capsys):
         _isolated_dm(tmp_path, monkeypatch)
+        projects = _fixture_projects()
+        for p in projects:
+            if p['slug'] == 'vscode-exact-file-preview':
+                p['released'] = datetime.date.today().isoformat()
+        monkeypatch.setattr(dm, 'load_projects', lambda: projects)
         _stub_channels(monkeypatch)
         # Create two identical measurements
         proj = _vscode_proj()
+        proj['released'] = datetime.date.today().isoformat()
         for _ in range(2):
             r = dm.measure_project(proj)
             dm._append_jsonl(dm.MEASUREMENTS_LOG, r)
