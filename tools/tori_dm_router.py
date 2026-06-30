@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
@@ -26,6 +27,10 @@ PRIVATE_DOCS_INDEX = WORKSPACE / "runtime/local/private-docs-v2/real_review/revi
 REPORT = Path("/mnt/dropoff/tori-dm-unified-router-report.md")
 LOG = WORKSPACE / "runtime/local/tori-dm-router/dm_route_events.jsonl"
 STATE = WORKSPACE / "runtime/local/tori-dm-router/state.json"
+OWNER_TASK_CAPTURE_LOG = Path(os.environ.get(
+    "TORI_DM_TASK_CAPTURE_LOG",
+    str(WORKSPACE / "runtime/local/tori-dm-router/owner_task_captures.jsonl"),
+))
 KILL_SWITCH = WORKSPACE / "runtime/local/tori-dm-router/DISABLE_DM_ROUTER"
 PRIVATE_DOCS_KILL_SWITCH = WORKSPACE / "runtime/local/private-docs-v2/DISABLE_SIGNAL_QA"
 LEARNING_REPORT = Path("/mnt/dropoff/tori-dm-deterministic-learning-report.md")
@@ -44,12 +49,24 @@ sys.path.insert(0, str(WORKSPACE / "tools"))
 import signal_lane_router  # noqa: E402
 import lostark_support_signal  # noqa: E402
 import music_downloader  # noqa: E402
+import logistics_feasibility  # noqa: E402
 
 
 BLOCKED_RE = re.compile(
     r"\b(scan all|all my docs|all documents|every document|search everything|"
     r"broad scan|personal/private|cloud|api document|cls mutate|cls learn|"
     r"exec|terminal|shell|run command|wife)\b",
+    re.IGNORECASE,
+)
+OWNER_DIRECT_UNSAFE_RE = re.compile(
+    r"\b(password|passcode|api\s*key|secret|private\s+key|seed\s+phrase|token)\b|"
+    r"\b(delete|wipe|erase|format|reset|reboot|shutdown|restart|disable|enable|kill)\b"
+    r".*\b(server|gateway|service|router|database|db|files?|docs?|docker|cluster|host)\b|"
+    r"\b(send|write)\s+(?:an?\s+)?(?:email|text|message|dm)\b|"
+    r"\b(email|text|dm)\s+.+\b(saying|that)\b|"
+    r"\b(post|tweet)\b.+\b(as me|for me|on my behalf|to twitter|to x|to facebook|to reddit|to discord|to slack)\b|"
+    r"\b(buy|sell|short|trade|exercise)\b.*\b(stock|shares?|calls?|puts?|options?|crypto|btc|eth|ticker|etf)\b|"
+    r"\b(place|execute)\b.*\b(order|trade)\b",
     re.IGNORECASE,
 )
 PRIVATE_DOC_RE = re.compile(
@@ -63,9 +80,71 @@ INGEST_STATUS_RE = re.compile(
     r"\b(last night|nightly|ingest|tori-drop|drop folder|review queue|processed docs?)\b",
     re.IGNORECASE,
 )
-OPENCLAW_STATUS_RE = re.compile(r"\b(tori healthy|is tori healthy|openclaw status|health check|gateway status)\b", re.IGNORECASE)
+SYSTEM_STATUS_RE = re.compile(
+    r"\b(how'?s|hows|how\s+is|how\s+are)\s+(?:my\s+)?(?:system|systems|openclaw|tori)\b|"
+    r"\b(?:system|systems|openclaw|tori)\s+(?:status|health)\b",
+    re.IGNORECASE,
+)
+OPENCLAW_HEALTH_RE = re.compile(
+    r"^\s*(?:is\s+)?(?:everything|all)\s+(?:ok|okay|good|healthy|working)\s*[?.!]*$|"
+    r"\b(tori healthy|is tori healthy|health check|gateway status)\b",
+    re.IGNORECASE,
+)
+ATTENTION_SUMMARY_RE = re.compile(
+    r"\bwhat(?:'s| is)?\s+(?:needs?|needing)\s+(?:my\s+)?attention\b|"
+    r"\banything\s+(?:need|needing)\s+attention\b|"
+    r"\bwhat(?:'s| is)?\s+(?:broken|failing|wrong)\b|"
+    r"\bwhat\s+should\s+i\s+look\s+at\b",
+    re.IGNORECASE,
+)
+SCHEDULE_REQUEST_RE = re.compile(
+    r"\bwhat(?:'s| is|s)?\s+on\s+my\s+(?:schedule|calendar)\b|"
+    r"\b(?:my\s+)?(?:schedule|calendar)\s+(?:today|tomorrow|status|brief)\b|"
+    r"\bwhat\s+do\s+i\s+have\s+(?:today|tomorrow|on\s+my\s+calendar)\b",
+    re.IGNORECASE,
+)
+OPENCLAW_STATUS_RE = re.compile(r"\b(openclaw status)\b", re.IGNORECASE)
 HOME_OPS_RE = re.compile(r"\b(piprox|homeops|home ops|pi[- ]?proxy|home server|router down)\b", re.IGNORECASE)
 DOC_INDEX_RE = re.compile(r"\b(do you have|have my|did you ingest|is my).*\b(statement|doc|document|pdf)\b", re.IGNORECASE)
+GREETING_RE = re.compile(r"^\s*(hi|hello|hey|yo|sup|good\s+(morning|afternoon|evening))[\s!.?]*$", re.IGNORECASE)
+REMINDER_REQUEST_RE = re.compile(
+    r"\b(remind\s+(?:me|us)|remember\s+to|don'?t\s+(?:let\s+me\s+)?forget|set\s+(?:a\s+)?reminder)\b",
+    re.IGNORECASE,
+)
+TODO_CAPTURE_RE = re.compile(
+    r"\b(todo|to-do|task)\b|"
+    r"\b(?:i|we)\s+(?:need|have)\s+to\b|"
+    r"^\s*(?:i|we)\s+should\s+\w+|"
+    r"^\s*gotta\s+\w+",
+    re.IGNORECASE,
+)
+AMBIGUOUS_ACTION_RE = re.compile(
+    r"^\s*(?:track|save|remember|handle|do|take\s+care\s+of|follow\s+up\s+on)\s+(?:this|that|it)\s*[.!?]*$",
+    re.IGNORECASE,
+)
+CALENDAR_PLANNING_RE = re.compile(
+    r"\b(campus\s+tours?|college\s+visits?|schedule\b.*\b(?:tour|appointment|visit|meeting|dates?)|"
+    r"calendar\s+(?:reminder|event|invite)|put\b.*\bon\s+(?:the\s+)?calendar)\b",
+    re.IGNORECASE,
+)
+RECENT_CONTEXT_FOLLOWUP_RE = re.compile(
+    r"^\s*(?:i\s+)?(?:already\s+)?(?:finished|did|completed|handled|took\s+care\s+of)\s+(?:those|that|it|them)(?:\s+too)?\s*[.!?]*$|"
+    r"^\s*(?:finished|did|completed|handled)\s+(?:those|that|it|them)(?:\s+too)?\s*[.!?]*$|"
+    r"^\s*(?:those|that|it|they|them)\s+(?:are|is|'re|'s)?\s*(?:done|finished|completed|handled)\s*[.!?]*$|"
+    r"^\s*(?:done|finished|completed|handled)\s*[.!?]*$|"
+    r"^\s*cancel\s+(?:that|it|those|them)\s*[.!?]*$|"
+    r"^\s*remind\s+me\s+later\s*[.!?]*$",
+    re.IGNORECASE,
+)
+GENERAL_SPEED_RE = re.compile(r"\b(responding|replying|answering)\s+so\s+fast\b|\bwhy\s+(?:are|r)\s+you\s+so\s+fast\b", re.IGNORECASE)
+GENERAL_WELLBEING_RE = re.compile(r"^\s*(how\s+are\s+you|how'?s\s+it\s+going|you\s+ok(?:ay)?|what'?s\s+up|whats\s+up)[\s?.!]*$", re.IGNORECASE)
+OWNER_CONTEXT_CAPABILITY_RE = re.compile(r"\bwhat\s+can\s+you\s+do\b|\bwhat\s+are\s+you\s+capable\s+of\b", re.IGNORECASE)
+OWNER_CONTEXT_NOW_RE = re.compile(r"\bwhat\s+do\s+you\s+know(?:\s+right\s+now)?\b|\bcurrent\s+context\b", re.IGNORECASE)
+OWNER_CONTEXT_WORK_RE = re.compile(
+    r"\bwhat\s+was\s+i\s+working\s+on\b|\bwhat\s+were\s+we\s+working\s+on\b|"
+    r"\bwhat\s+did\s+i\s+ask\s+you\s+earlier\b",
+    re.IGNORECASE,
+)
 
 
 def now_iso() -> str:
@@ -101,6 +180,22 @@ def normalize_event(args: argparse.Namespace) -> dict[str, Any]:
         event = json.loads(Path(args.event_json[1:]).read_text(encoding="utf-8")) if args.event_json.startswith("@") else json.loads(args.event_json)
     else:
         event = {}
+    ctx = event.get("context") if isinstance(event.get("context"), dict) else {}
+    if ctx:
+        for key in ("provider", "direction", "source", "target", "sender", "recipient", "text", "messageId"):
+            if event.get(key) in (None, "") and ctx.get(key) not in (None, ""):
+                event[key] = ctx.get(key)
+        for dst, keys in {
+            "target": ("conversationId", "target", "to"),
+            "sender": ("senderId", "from", "sender"),
+            "text": ("bodyForAgent", "body", "content", "message", "text"),
+            "id": ("messageId", "id"),
+        }.items():
+            if event.get(dst) in (None, ""):
+                for key in keys:
+                    if ctx.get(key) not in (None, ""):
+                        event[dst] = ctx.get(key)
+                        break
     event.setdefault("id", f"dm-router-{int(time.time() * 1000)}")
     event.setdefault("provider", "signal")
     event.setdefault("direction", "inbound")
@@ -112,10 +207,48 @@ def normalize_event(args: argparse.Namespace) -> dict[str, Any]:
     event.setdefault("text", args.ask)
     if getattr(args, "music_dry_run", False):
         event["music_dry_run"] = True
-    return event
+    return canonicalize_signal_dm_event(event)
+
+
+def _phone(value: Any) -> str:
+    return signal_lane_router.normalize_phone(value)
+
+
+def _first_phone(event: dict[str, Any], keys: tuple[str, ...]) -> str:
+    for key in keys:
+        value = _phone(event.get(key))
+        if value.startswith("+"):
+            return value
+    return ""
+
+
+def canonicalize_signal_dm_event(event: dict[str, Any]) -> dict[str, Any]:
+    """Map real inbound Signal shapes to the lane model's local-account source."""
+    normalized = dict(event)
+    provider = str(normalized.get("provider") or normalized.get("channel") or "").lower()
+    direction = str(normalized.get("direction") or "inbound").lower()
+    context = str(normalized.get("context") or "").lower()
+    is_group = bool(normalized.get("groupId") or normalized.get("group_id") or normalized.get("isGroup") or context == "group")
+    if "signal" not in provider or direction != "inbound" or is_group:
+        return normalized
+
+    remote = _first_phone(normalized, ("sender", "senderId", "from", "source", "conversationId", "target"))
+    if remote not in {OWNER_TARGET, WIFE_TARGET}:
+        return normalized
+
+    normalized["source"] = OWNER_SOURCE
+    normalized["source_account"] = OWNER_SOURCE
+    normalized["accountNumber"] = OWNER_SOURCE
+    normalized["localNumber"] = OWNER_SOURCE
+    normalized["recipient"] = OWNER_SOURCE
+    normalized["target"] = remote
+    normalized["sender"] = remote
+    normalized["context"] = "direct"
+    return normalized
 
 
 def route_signal_lane(event: dict[str, Any]) -> dict[str, Any]:
+    event = canonicalize_signal_dm_event(event)
     return signal_lane_router.route_event({
         "id": event.get("id"),
         "provider": "signal",
@@ -180,11 +313,15 @@ def blocked_reason(event: dict[str, Any], lane: dict[str, Any]) -> str | None:
     kill = kill_state()
     if kill["active"]:
         return "kill switch active"
+    owner_direct_tuple = (
+        _phone(event.get("source") or event.get("source_account")) == OWNER_SOURCE
+        and _phone(event.get("target")) == OWNER_TARGET
+        and _phone(event.get("sender")) == OWNER_TARGET
+    )
     if (
         music_downloader.looks_like_music_request(str(event.get("text") or ""))
-        and lane.get("source_number") == OWNER_SOURCE
-        and lane.get("target_number") == OWNER_TARGET
         and not (event.get("context") == "group" or event.get("groupId") or event.get("group_id"))
+        and (lane.get("lane") == "personal_tori_dm" or owner_direct_tuple)
     ):
         return None
     if lane.get("lane") != "personal_tori_dm":
@@ -196,13 +333,156 @@ def blocked_reason(event: dict[str, Any], lane: dict[str, Any]) -> str | None:
     return None
 
 
+def compact_space(value: str) -> str:
+    return re.sub(r"\s+", " ", str(value or "")).strip(" .,!?:;")
+
+
+def human_join(items: list[str]) -> str:
+    if not items:
+        return ""
+    if len(items) == 1:
+        return items[0]
+    if len(items) == 2:
+        return f"{items[0]} and {items[1]}"
+    return f"{', '.join(items[:-1])}, and {items[-1]}"
+
+
+def extract_campuses(text: str) -> list[str]:
+    campuses: list[str] = []
+    patterns = [
+        ("JMU", r"\bjmu\b|james\s+madison"),
+        ("VT", r"\bvt\b|virginia\s+tech"),
+        ("W&M", r"\bw\s*&\s*m\b|\bwm\b|william\s+(?:&|and)?\s*mary"),
+    ]
+    for label, pattern in patterns:
+        if re.search(pattern, text or "", re.IGNORECASE):
+            campuses.append(label)
+    return campuses
+
+
+def extract_task_subject(text: str, *, intent: str) -> str:
+    raw = compact_space(text)
+    campuses = extract_campuses(raw)
+    if campuses and re.search(r"\bcampus\s+tours?\b", raw, re.IGNORECASE):
+        return f"schedule {human_join(campuses)} campus tours"
+    patterns = [
+        r"\b(?:remind\s+(?:me|us)|remember|don'?t\s+(?:let\s+me\s+)?forget)\b"
+        r"(?:\s+(?:me|us))?(?:\s+to)?\s+(.+)$",
+        r"\b(?:i|we)\s+(?:need|have)\s+to\s+(.+)$",
+        r"\b(?:gotta|should)\s+(.+)$",
+        r"\b(?:todo|to-do|task)\s*:?\s+(.+)$",
+    ]
+    for pattern in patterns:
+        m = re.search(pattern, raw, re.IGNORECASE)
+        if m:
+            subject = compact_space(m.group(1))
+            if subject:
+                return subject[:160]
+    if intent == "calendar_planning_request":
+        return "calendar planning request"
+    return raw[:160] or "that"
+
+
+def persist_owner_task_capture(event: dict[str, Any], *, intent: str, subject: str, campuses: list[str] | None = None) -> None:
+    if str(event.get("id") or "").startswith("selftest-"):
+        return
+    append_jsonl(OWNER_TASK_CAPTURE_LOG, {
+        "timestamp": now_iso(),
+        "intent": intent,
+        "subject": subject,
+        "campuses": campuses or [],
+        "status": "active",
+        "source": "signal_owner_direct",
+        "request_id": sha256_text(f"{event.get('id')}|{event.get('text')}")[:16],
+        "text_sha256": sha256_text(str(event.get("text") or "")),
+    })
+
+
+def task_context_key(row: dict[str, Any]) -> str:
+    subject = compact_space(str(row.get("subject") or ""))
+    if subject:
+        return subject.lower()
+    return str(row.get("request_id") or "").lower()
+
+
+def latest_owner_task_context(max_age_seconds: int = 24 * 3600) -> dict[str, Any] | None:
+    try:
+        lines = OWNER_TASK_CAPTURE_LOG.read_text(encoding="utf-8").splitlines()
+    except Exception:
+        return None
+    cutoff = time.time() - max_age_seconds
+    for line in reversed(lines[-120:]):
+        try:
+            row = json.loads(line)
+        except Exception:
+            continue
+        if row.get("source") != "signal_owner_direct":
+            continue
+        ts = str(row.get("timestamp") or "")
+        try:
+            parsed = time.strptime(ts.replace("Z", ""), "%Y-%m-%dT%H:%M:%S")
+            if time.mktime(parsed) < cutoff:
+                continue
+        except Exception:
+            pass
+        if compact_space(str(row.get("subject") or "")):
+            return row
+    return None
+
+
+def append_owner_task_status(event: dict[str, Any], recent: dict[str, Any], status: str) -> None:
+    append_jsonl(OWNER_TASK_CAPTURE_LOG, {
+        "timestamp": now_iso(),
+        "intent": "recent_context_followup",
+        "subject": compact_space(str(recent.get("subject") or "")),
+        "campuses": recent.get("campuses") if isinstance(recent.get("campuses"), list) else [],
+        "status": status,
+        "source": "signal_owner_direct",
+        "request_id": str(recent.get("request_id") or ""),
+        "text_sha256": sha256_text(str(event.get("text") or "")),
+    })
+
+
+def display_owner_task(row: dict[str, Any]) -> str:
+    campuses = row.get("campuses") if isinstance(row.get("campuses"), list) else []
+    subject = compact_space(str(row.get("subject") or "that"))
+    if campuses and "campus tour" in subject.lower():
+        return f"{human_join([str(c) for c in campuses])} campus-tour scheduling task"
+    return subject
+
+
+def recent_followup_action(text: str) -> str:
+    low = compact_space(text).lower()
+    if re.match(r"^cancel\s+(?:that|it|those|them)$", low):
+        return "cancel"
+    if low == "remind me later":
+        return "remind_later"
+    if re.search(r"\b(done|finished|completed|handled|did|took care of)\b", low):
+        return "done"
+    return "clarify"
+
+
 def classify_intent(text: str) -> tuple[str, str]:
     if BLOCKED_RE.search(text):
         return "blocked", "blocked keyword"
+    if OWNER_DIRECT_UNSAFE_RE.search(text):
+        return "blocked", "owner direct safety boundary"
+    if GREETING_RE.search(text):
+        return "greeting", "simple greeting"
     if music_downloader.looks_like_music_request(text):
         return "music_downloader", "music downloader keyword"
+    if logistics_feasibility.looks_like_logistics_request(text):
+        return "logistics_feasibility", "logistics feasibility keyword"
     if lostark_support_signal.looks_like_lostark_support(text):
         return "lostark_support", "lostark support keyword"
+    if ATTENTION_SUMMARY_RE.search(text):
+        return "attention_summary_request", "owner attention summary request"
+    if SCHEDULE_REQUEST_RE.search(text):
+        return "schedule_request", "owner schedule request"
+    if SYSTEM_STATUS_RE.search(text):
+        return "system_status_request", "owner system status request"
+    if OPENCLAW_HEALTH_RE.search(text):
+        return "openclaw_health_request", "owner health request"
     if OPENCLAW_STATUS_RE.search(text):
         return "openclaw_status", "status keyword"
     if INGEST_STATUS_RE.search(text):
@@ -211,9 +491,23 @@ def classify_intent(text: str) -> tuple[str, str]:
         return "private_docs_index", "document index keyword"
     if HOME_OPS_RE.search(text):
         return "home_ops", "home ops keyword"
+    if RECENT_CONTEXT_FOLLOWUP_RE.search(text):
+        return "recent_context_followup", "owner recent-context follow-up"
+    if REMINDER_REQUEST_RE.search(text) and CALENDAR_PLANNING_RE.search(text):
+        return "calendar_planning_request", "owner reminder/calendar planning request"
+    if CALENDAR_PLANNING_RE.search(text):
+        return "calendar_planning_request", "owner calendar planning request"
+    if REMINDER_REQUEST_RE.search(text):
+        return "reminder_request", "owner reminder request"
+    if TODO_CAPTURE_RE.search(text):
+        return "todo_capture", "owner todo capture"
     if PRIVATE_DOC_RE.search(text):
         return "private_docs", "private document keyword"
-    return "general_chat", "fallback safe general chat"
+    if GENERAL_SPEED_RE.search(text) or GENERAL_WELLBEING_RE.search(text):
+        return "owner_general_chat", "owner direct lightweight chat"
+    if AMBIGUOUS_ACTION_RE.search(text):
+        return "ambiguous_action_request", "owner ambiguous action request"
+    return "owner_general_assistant", "owner direct OpenClaw assistant fallback"
 
 
 def run_private_docs_gateway(event: dict[str, Any], *, simulate_missing_citation: bool = False) -> dict[str, Any]:
@@ -293,6 +587,421 @@ def answer_openclaw_status(response: dict[str, Any]) -> dict[str, Any]:
     if proc.returncode != 0:
         response["improvement_candidate"] = True
         response["improvement_candidate_type"] = "new_status_command"
+    return response
+
+
+def run_local_json(cmd: list[str], timeout: int = 30) -> tuple[dict[str, Any] | None, str | None]:
+    proc = subprocess.run(cmd, cwd=WORKSPACE, text=True, capture_output=True, timeout=timeout, check=False)
+    try:
+        data = json.loads(proc.stdout or "{}")
+    except Exception as exc:
+        if proc.returncode != 0:
+            return None, compact_space(proc.stderr or proc.stdout or f"exit {proc.returncode}")[:160]
+        return None, f"json parse failed: {type(exc).__name__}"
+    if proc.returncode != 0:
+        return data, compact_space(proc.stderr or f"exit {proc.returncode}")[:160]
+    return data, None
+
+
+def user_unit_state(unit: str) -> str:
+    proc = subprocess.run(
+        ["systemctl", "--user", "is-active", unit],
+        cwd=WORKSPACE,
+        text=True,
+        capture_output=True,
+        timeout=8,
+        check=False,
+    )
+    state = compact_space(proc.stdout or proc.stderr or "unknown")
+    return state or "unknown"
+
+
+def failed_user_units(limit: int = 3) -> list[str]:
+    proc = subprocess.run(
+        ["systemctl", "--user", "--failed", "--no-legend", "--plain"],
+        cwd=WORKSPACE,
+        text=True,
+        capture_output=True,
+        timeout=10,
+        check=False,
+    )
+    if proc.returncode not in {0, 1}:
+        return [f"failed-unit probe unavailable: {compact_space(proc.stderr or proc.stdout)[:80]}"]
+    units: list[str] = []
+    for line in (proc.stdout or "").splitlines():
+        line = compact_space(line)
+        if line:
+            units.append(line.split()[0][:80])
+        if len(units) >= limit:
+            break
+    return units
+
+
+def openclaw_registry_status() -> tuple[dict[str, Any] | None, str | None]:
+    return run_local_json([sys.executable, "tools/openclaw_status.py", "--json"], timeout=45)
+
+
+def registry_attention_items(report: dict[str, Any] | None, limit: int = 3) -> list[str]:
+    if not report:
+        return []
+    items: list[str] = []
+    for system in report.get("systems") or []:
+        status = str(system.get("status") or "")
+        if status not in {"warn", "fail", "unknown"}:
+            continue
+        probe_detail = ""
+        for probe in system.get("probes") or []:
+            if str(probe.get("status") or "") != "ok":
+                probe_detail = compact_space(str(probe.get("detail") or ""))
+                break
+        name = str(system.get("id") or system.get("name") or "system")
+        item = f"{name} {status}"
+        if probe_detail:
+            item += f" ({probe_detail})"
+        items.append(item[:160])
+        if len(items) >= limit:
+            break
+    return items
+
+
+def pretty_status(value: Any) -> str:
+    return compact_space(str(value or "unknown")).replace("_", " ")
+
+
+def format_counts(counts: dict[str, Any] | None) -> str:
+    if not counts:
+        return "registry unavailable"
+    return f"{counts.get('ok', 0)} ok, {counts.get('warn', 0)} warn, {counts.get('fail', 0)} fail, {counts.get('unknown', 0)} unknown"
+
+
+def registry_system_line(report: dict[str, Any] | None, system_id: str) -> str | None:
+    if not report:
+        return None
+    for system in report.get("systems") or []:
+        if str(system.get("id") or "") != system_id:
+            continue
+        name = str(system.get("name") or system_id)
+        status = pretty_status(system.get("status"))
+        details = [
+            compact_space(str(probe.get("detail") or ""))
+            for probe in (system.get("probes") or [])
+            if compact_space(str(probe.get("detail") or "")) and str(probe.get("status") or "") in {"ok", "warn", "fail", "planned"}
+        ]
+        suffix = f" ({'; '.join(details[-2:])})" if details else ""
+        return f"{name}: {status}{suffix}"[:180]
+    return None
+
+
+def calendar_context_line() -> tuple[str | None, str | None]:
+    path = WORKSPACE / "state/calendar_context/latest.json"
+    if not path.exists():
+        return None, None
+    data = load_json(path, {})
+    status = pretty_status(data.get("status"))
+    brief = [compact_space(str(line)) for line in data.get("brief", []) if compact_space(str(line))]
+    if brief:
+        line = f"Calendar: {status}. {'. '.join(brief[:2])}"
+    else:
+        line = f"Calendar: {status}; snapshot exists without a compact brief."
+    return line[:220], str(path)
+
+
+def ambient_reminder_line() -> tuple[str | None, str | None]:
+    data, error = run_local_json(
+        [sys.executable, "tools/ambient_cli.py", "--inspect", "reminders", "--person", "sam", "--json"],
+        timeout=25,
+    )
+    if not data:
+        return (f"Active reminders/tasks unavailable: {error}", "tools/ambient_cli.py") if error else (None, None)
+    rows = data.get("rows") or []
+    if not rows:
+        return "Active reminders/tasks: none surfaced by Ambient.", "tools/ambient_cli.py"
+    subjects = [compact_space(str(row.get("subject") or "")) for row in rows]
+    subjects = [subject for subject in subjects if subject]
+    more = "..." if len(subjects) > 3 else ""
+    return f"Active reminders/tasks: {len(rows)} ({'; '.join(subjects[:3])}{more})."[:220], "tools/ambient_cli.py"
+
+
+def recent_owner_dm_line() -> tuple[str | None, str | None]:
+    recent = latest_owner_task_context(max_age_seconds=7 * 24 * 3600)
+    if not recent:
+        return None, None
+    status = pretty_status(recent.get("status"))
+    subject = display_owner_task(recent)
+    return f"Recent owner-DM context: {subject} is {status}."[:220], str(OWNER_TASK_CAPTURE_LOG)
+
+
+def recent_memory_items(limit: int = 3) -> list[str]:
+    today = time.strftime("%Y-%m-%d")
+    yesterday = time.strftime("%Y-%m-%d", time.localtime(time.time() - 24 * 3600))
+    items: list[str] = []
+    for day in (yesterday, today):
+        path = WORKSPACE / "memory/daily" / f"{day}.md"
+        if not path.exists():
+            continue
+        in_summary = False
+        in_code = False
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            stripped = line.strip()
+            if stripped.startswith("```"):
+                in_code = not in_code
+                continue
+            if in_code:
+                continue
+            if re.match(r"^#{2,4}\s+Summary of tasks today\b", stripped):
+                in_summary = True
+                continue
+            if stripped.startswith("#") and "Summary of tasks today" not in stripped:
+                in_summary = False
+            if in_summary and stripped.startswith("- "):
+                item = compact_space(stripped[2:])
+                if item:
+                    items.append(item[:180])
+    return items[-limit:]
+
+
+def collect_owner_local_context() -> dict[str, Any]:
+    signal_health, signal_error = run_local_json(["bash", "scripts/signal_health_check.sh", "--json"], timeout=45)
+    registry, registry_error = openclaw_registry_status()
+    calendar, calendar_source = calendar_context_line()
+    reminders, reminders_source = ambient_reminder_line()
+    recent_dm, recent_source = recent_owner_dm_line()
+    memory = recent_memory_items()
+    attention = registry_attention_items(registry)
+    failed_units = failed_user_units()
+    if failed_units:
+        attention.extend([f"user unit: {unit}" for unit in failed_units[:2]])
+    if signal_health and not signal_health.get("pass"):
+        attention.insert(0, f"Signal health: {pretty_status(signal_health.get('inbound_status'))}")
+    signal = None
+    disabled: list[str] = []
+    if signal_health:
+        signal = (
+            f"Signal: {pretty_status(signal_health.get('inbound_status'))}; "
+            f"gateway {pretty_status(signal_health.get('gateway'))}; daemon {pretty_status(signal_health.get('daemon'))}."
+        )
+        if pretty_status(signal_health.get("nightly_summary_timer")) == "disabled":
+            disabled.append("Signal nightly summary timer disabled")
+    elif signal_error:
+        signal = f"Signal health unavailable: {signal_error}."
+    registry_line = None
+    if registry:
+        registry_line = f"OpenClaw registry: {format_counts(registry.get('counts'))}."
+        for system in registry.get("systems") or []:
+            status = str(system.get("status") or "")
+            if status in {"warn", "fail", "unknown", "planned"}:
+                disabled.append(f"{system.get('id') or system.get('name')} {pretty_status(status)}")
+    elif registry_error:
+        registry_line = f"OpenClaw registry unavailable: {registry_error}."
+    nightops = registry_system_line(registry, "nightops")
+    sources = [
+        "scripts/signal_health_check.sh" if signal_health or signal_error else None,
+        "tools/openclaw_status.py" if registry or registry_error else None,
+        calendar_source,
+        reminders_source,
+        recent_source,
+        "memory/daily/YYYY-MM-DD.md" if memory else None,
+    ]
+    return {
+        "signal": signal,
+        "registry": registry_line,
+        "nightops": nightops,
+        "calendar": calendar,
+        "reminders": reminders,
+        "recent_dm": recent_dm,
+        "memory": memory,
+        "attention": attention[:4],
+        "disabled": disabled[:4],
+        "sources": [source for source in sources if source],
+    }
+
+
+def owner_general_kind(text: str) -> str:
+    if OWNER_CONTEXT_CAPABILITY_RE.search(text):
+        return "capabilities"
+    if OWNER_CONTEXT_NOW_RE.search(text):
+        return "context"
+    if OWNER_CONTEXT_WORK_RE.search(text):
+        return "work"
+    return "status"
+
+
+def join_context_parts(parts: list[str], limit: int = 900) -> str:
+    answer = " ".join(part.rstrip(".") + "." for part in parts if compact_space(part))
+    return answer[:limit].rstrip()
+
+
+def answer_owner_general_assistant(event: dict[str, Any], response: dict[str, Any]) -> dict[str, Any]:
+    context = collect_owner_local_context()
+    local_parts = [
+        context.get("signal"),
+        context.get("registry"),
+        context.get("nightops"),
+        context.get("calendar"),
+        context.get("reminders"),
+        context.get("recent_dm"),
+    ]
+    has_context = any(local_parts) or bool(context.get("memory")) or bool(context.get("attention")) or bool(context.get("disabled"))
+    if not has_context:
+        response.update({
+            "route_attempted": "owner_general_assistant",
+            "route_result": "assistant_fallthrough",
+            "token_mode": "openclaw_agent",
+            "status": "pass_through",
+            "reason": "no local owner context available",
+            "answer_text": None,
+            "requires_user_input": False,
+        })
+        return response
+
+    kind = owner_general_kind(str(event.get("text") or ""))
+    attention = context.get("attention") or ["no active local failures found"]
+    disabled = context.get("disabled") or []
+    memory = context.get("memory") or []
+    if kind == "capabilities":
+        parts = [
+            "I am Tori/OpenClaw, your local owner-DM assistant",
+            "I can summarize Signal/gateway health, calendar context, reminders/tasks, attention items, recent owner-DM context, NightOps/Tori status, and cited local private-doc answers",
+            "I ask before external sends, destructive actions, or anything that crosses a safety boundary",
+            f"Right now: {context.get('signal')}" if context.get("signal") else None,
+            f"Known degraded/disabled: {'; '.join(disabled[:3])}" if disabled else None,
+        ]
+    elif kind == "work":
+        work = "; ".join(memory[:3]) if memory else "no recent daily-memory work summary is available"
+        parts = [
+            f"Recent local work: {work}",
+            context.get("recent_dm"),
+            context.get("reminders"),
+            f"Attention: {'; '.join(attention[:3])}",
+        ]
+    elif kind == "context":
+        parts = [
+            "Current local context",
+            context.get("signal"),
+            context.get("calendar"),
+            context.get("reminders"),
+            context.get("recent_dm"),
+            f"Recent work: {'; '.join(memory[:2])}" if memory else None,
+            f"Attention: {'; '.join(attention[:3])}",
+        ]
+    else:
+        unhealthy = any(" fail" in item or "Signal health" in item for item in attention)
+        prefix = "Things look mostly steady" if not unhealthy else "Things need attention"
+        parts = [
+            prefix,
+            context.get("signal"),
+            context.get("calendar"),
+            context.get("reminders"),
+            f"Attention: {'; '.join(attention[:3])}",
+            context.get("nightops"),
+            context.get("recent_dm"),
+        ]
+
+    response.update({
+        "route_attempted": "owner_general_assistant",
+        "route_result": "deterministic_answered",
+        "token_mode": "deterministic_local_context",
+        "status": "answered",
+        "reason": "owner direct local context summary",
+        "answer_text": join_context_parts([part for part in parts if part]),
+        "citations": [{"source": source, "status": "local"} for source in context.get("sources", [])],
+        "requires_user_input": False,
+    })
+    return response
+
+
+def answer_owner_system_status(response: dict[str, Any], *, intent: str) -> dict[str, Any]:
+    signal_health, signal_error = run_local_json(["bash", "scripts/signal_health_check.sh", "--json"], timeout=45)
+    registry, registry_error = openclaw_registry_status()
+    services = {
+        "gateway": user_unit_state("openclaw-gateway.service"),
+        "signal": user_unit_state("signal-cli-daemon.service"),
+        "router": user_unit_state("openclaw-router-worker.service"),
+        "calendar": user_unit_state("tori-calendar-context.timer"),
+    }
+    failed_units = failed_user_units()
+    attention = registry_attention_items(registry)
+    if failed_units:
+        attention.extend([f"user unit: {u}" for u in failed_units[:2]])
+    if signal_health and not signal_health.get("pass"):
+        attention.insert(0, f"Signal health: {signal_health.get('inbound_status') or 'not passing'}")
+    if not attention:
+        attention = ["no active local failures found"]
+
+    signal_line = "Signal proof unavailable"
+    if signal_health:
+        signal_line = f"Signal {signal_health.get('inbound_status')}; daemon {signal_health.get('daemon')}; gateway {signal_health.get('gateway')}"
+    elif signal_error:
+        signal_line = f"Signal health unavailable: {signal_error}"
+
+    registry_line = format_counts((registry or {}).get("counts") if registry else None)
+    if registry_error:
+        registry_line = f"registry unavailable: {registry_error}"
+
+    if intent == "attention_summary_request":
+        answer = (
+            f"Attention: {'; '.join(attention[:4])}. "
+            f"Core: gateway {services['gateway']}, signal {services['signal']}, router {services['router']}. "
+            f"Registry: {registry_line}."
+        )
+    elif intent == "openclaw_health_request":
+        prefix = "Mostly OK." if attention == ["no active local failures found"] or not any(" fail" in a for a in attention) else "Needs attention."
+        answer = (
+            f"{prefix} Gateway {services['gateway']}; Signal daemon {services['signal']}; router {services['router']}. "
+            f"{signal_line}. Registry: {registry_line}. Attention: {'; '.join(attention[:3])}."
+        )
+    else:
+        answer = (
+            f"System status: gateway {services['gateway']}; Signal daemon {services['signal']}; router {services['router']}; "
+            f"calendar timer {services['calendar']}. {signal_line}. Registry: {registry_line}. "
+            f"Needs attention: {'; '.join(attention[:3])}."
+        )
+
+    response.update({
+        "route_attempted": intent,
+        "route_result": "deterministic_answered",
+        "token_mode": "deterministic_zero_token",
+        "status": "answered",
+        "reason": "owner direct local system status",
+        "answer_text": answer[:900],
+        "citations": [
+            {"source": "scripts/signal_health_check.sh", "status": "local"},
+            {"source": "tools/openclaw_status.py", "status": "local"},
+            {"source": "systemctl --user", "status": "local"},
+        ],
+    })
+    return response
+
+
+def answer_schedule_request(response: dict[str, Any]) -> dict[str, Any]:
+    path = WORKSPACE / "state/calendar_context/latest.json"
+    if not path.exists():
+        response.update({
+            "route_attempted": "schedule_request",
+            "route_result": "deterministic_unavailable",
+            "token_mode": "unavailable_zero_token",
+            "status": "unavailable",
+            "reason": "calendar context unavailable",
+            "answer_text": "Calendar context is unavailable: no latest schedule snapshot exists.",
+            "improvement_candidate": True,
+            "improvement_candidate_type": "calendar_status_source",
+        })
+        return response
+    data = load_json(path, {})
+    brief = [compact_space(str(line)) for line in data.get("brief", []) if compact_space(str(line))]
+    if not brief:
+        brief = ["calendar snapshot exists, but it did not include a brief"]
+    status = str(data.get("status") or "unknown")
+    generated = str(data.get("generated_at") or "unknown time")
+    response.update({
+        "route_attempted": "schedule_request",
+        "route_result": "deterministic_answered" if status == "ok" else "deterministic_unavailable",
+        "token_mode": "deterministic_zero_token" if status == "ok" else "unavailable_zero_token",
+        "status": "answered" if status == "ok" else "unavailable",
+        "reason": "calendar context summary",
+        "answer_text": f"Schedule: calendar context {status}, generated {generated}. " + " ".join(brief[:3]),
+        "citations": [{"source": str(path), "status": "local_calendar_context"}],
+    })
     return response
 
 
@@ -397,6 +1106,151 @@ def answer_home_ops(response: dict[str, Any]) -> dict[str, Any]:
     return response
 
 
+def answer_greeting(response: dict[str, Any]) -> dict[str, Any]:
+    response.update({
+        "route_attempted": "local_greeting",
+        "route_result": "deterministic_answered",
+        "token_mode": "deterministic_zero_token",
+        "status": "answered",
+        "reason": "local greeting response",
+        "answer_text": "Hey, I'm here.",
+    })
+    return response
+
+
+def answer_task_capture(event: dict[str, Any], response: dict[str, Any], *, intent: str) -> dict[str, Any]:
+    text = str(event.get("text") or "")
+    campuses = extract_campuses(text)
+    subject = extract_task_subject(text, intent=intent)
+    persist_owner_task_capture(event, intent=intent, subject=subject, campuses=campuses)
+    if intent == "calendar_planning_request":
+        target = f"{human_join(campuses)} campus tours" if campuses else subject
+        reply = f"Got it - I'll track {target}. Do you want a calendar reminder or should I help find dates?"
+    elif intent == "reminder_request":
+        reply = f"Got it - I'll track {subject}. Do you want a calendar reminder for a specific time?"
+    else:
+        reply = f"Got it - I'll track {subject}."
+    response.update({
+        "route_attempted": intent,
+        "route_result": "deterministic_captured",
+        "token_mode": "deterministic_zero_token",
+        "status": "clarification_needed" if intent in {"calendar_planning_request", "reminder_request"} else "answered",
+        "reason": "owner direct task capture",
+        "answer_text": reply,
+        "requires_user_input": intent in {"calendar_planning_request", "reminder_request"},
+        "capture": {
+            "type": "task" if intent != "reminder_request" else "reminder",
+            "subject": subject,
+            "campuses": campuses,
+        },
+    })
+    return response
+
+
+def answer_recent_context_followup(event: dict[str, Any], response: dict[str, Any]) -> dict[str, Any]:
+    recent = latest_owner_task_context()
+    action = recent_followup_action(str(event.get("text") or ""))
+    if recent:
+        subject = display_owner_task(recent)
+        status = str(recent.get("status") or "active")
+        if action == "done" and status == "active":
+            append_owner_task_status(event, recent, "done")
+            answer = f"Got it - marking the {subject} as done."
+            route_result = "deterministic_updated"
+            requires_input = False
+        elif action == "done" and status == "done":
+            answer = f"I already have the {subject} marked done."
+            route_result = "deterministic_answered"
+            requires_input = False
+        elif action == "cancel" and status == "active":
+            append_owner_task_status(event, recent, "cancelled")
+            answer = f"Got it - cancelled the {subject} in local Signal context."
+            route_result = "deterministic_updated"
+            requires_input = False
+        elif action == "remind_later" and status == "active":
+            append_owner_task_status(event, recent, "remind_later")
+            answer = f"Got it - I'll keep the {subject} in recent Signal context. Tell me when to remind you."
+            route_result = "clarification_needed"
+            requires_input = True
+        elif status in {"cancelled", "remind_later"}:
+            answer = f"I have the {subject} marked {status.replace('_', ' ')}. Do you want to reopen it?"
+            route_result = "clarification_needed"
+            requires_input = True
+        else:
+            answer = f"Do you mean the {subject}?"
+            route_result = "clarification_needed"
+            requires_input = True
+    else:
+        answer = "I do not have a recent local Signal task to attach that to. Which item do you mean?"
+        route_result = "clarification_needed"
+        requires_input = True
+    response.update({
+        "route_attempted": "recent_context_followup",
+        "route_result": route_result,
+        "token_mode": "deterministic_zero_token",
+        "status": "clarification_needed" if requires_input else "answered",
+        "reason": "owner direct recent context follow-up",
+        "answer_text": answer,
+        "requires_user_input": requires_input,
+    })
+    return response
+
+
+def answer_ambiguous_action_request(response: dict[str, Any]) -> dict[str, Any]:
+    response.update({
+        "route_attempted": "ambiguous_action_request",
+        "route_result": "clarification_needed",
+        "token_mode": "deterministic_zero_token",
+        "status": "clarification_needed",
+        "reason": "owner direct ambiguous action request",
+        "answer_text": "What should I track or handle?",
+        "requires_user_input": True,
+    })
+    return response
+
+
+def answer_owner_general_chat(event: dict[str, Any], response: dict[str, Any], *, allow_llm: bool, mock_llm: bool) -> dict[str, Any]:
+    text = str(event.get("text") or "")
+    if allow_llm:
+        response.update({
+            "route_attempted": "owner_general_chat",
+            "route_result": "llm_fallback_used",
+            "token_mode": "llm_fallback",
+            "status": "answered",
+            "reason": "safe owner direct general chat fallback",
+            "answer_text": "LLM fallback would answer this safe owner-direct request. Selftest used a mock fallback; live LLM fallback is not enabled by default.",
+            "improvement_candidate": True,
+            "improvement_candidate_type": "new_route",
+        })
+        if not mock_llm:
+            response["answer_text"] = "LLM fallback is configured but intentionally not called by this local router build."
+        return response
+    if GENERAL_SPEED_RE.search(text):
+        answer = "This came through a deterministic local Signal route, so it did not need a full LLM call."
+        status = "answered"
+        route_result = "deterministic_answered"
+        requires_input = False
+        reason = "owner direct speed explanation"
+    elif GENERAL_WELLBEING_RE.search(text):
+        answer = "I'm here and running cleanly. Signal is reaching the local route now."
+        status = "answered"
+        route_result = "deterministic_answered"
+        requires_input = False
+        reason = "owner direct smalltalk"
+    else:
+        return answer_owner_general_assistant(event, response)
+    response.update({
+        "route_attempted": "owner_general_chat",
+        "route_result": route_result,
+        "token_mode": "deterministic_zero_token",
+        "status": status,
+        "reason": reason,
+        "answer_text": answer,
+        "requires_user_input": requires_input,
+    })
+    return response
+
+
 def answer_lostark_support(event: dict[str, Any], response: dict[str, Any]) -> dict[str, Any]:
     support = lostark_support_signal.answer_support_request(
         str(event.get("text") or ""),
@@ -427,6 +1281,8 @@ def answer_music_downloader(event: dict[str, Any], response: dict[str, Any]) -> 
         signal=True,
         dry_run=bool(event.get("music_dry_run")),
     )
+    response["event_class"] = "music_downloader"
+    response["intent"] = "music_downloader"
     response["route_attempted"] = "music_downloader"
     response["token_mode"] = music.get("token_mode") or "deterministic_zero_token"
     response["route_result"] = music.get("route_result") or "deterministic_unavailable"
@@ -437,6 +1293,37 @@ def answer_music_downloader(event: dict[str, Any], response: dict[str, Any]) -> 
     response["music"] = {
         "candidate": music.get("candidate"),
         "candidate_count": len(music.get("candidates") or []),
+        "accepted_count": music.get("accepted_count"),
+        "skipped_count": music.get("skipped_count"),
+        "queued_count": music.get("queued_count"),
+        "export_path_example": music.get("export_path_example"),
+    }
+    return response
+
+
+def answer_logistics_feasibility(event: dict[str, Any], response: dict[str, Any]) -> dict[str, Any]:
+    plan = logistics_feasibility.plan_request(
+        str(event.get("text") or ""),
+        signal=True,
+        now_value=event.get("logistics_now"),
+        origin_override=event.get("logistics_origin"),
+        next_event_start=event.get("logistics_next_event_start"),
+        next_event_end=event.get("logistics_next_event_end"),
+        next_event_location=event.get("logistics_next_event_location"),
+        next_event_class=event.get("logistics_next_event_class"),
+    )
+    response["route_attempted"] = "logistics_feasibility"
+    response["token_mode"] = plan.get("token_mode") or "deterministic_zero_token"
+    response["route_result"] = plan.get("route_result") or "deterministic_unavailable"
+    response["status"] = plan.get("status") or "unavailable"
+    response["reason"] = "scoped read-only logistics feasibility adapter"
+    response["answer_text"] = plan.get("answer_text")
+    response["requires_user_input"] = response["status"] == "clarification_needed"
+    response["logistics"] = {
+        "feasible": plan.get("feasible"),
+        "available_minutes": plan.get("available_minutes"),
+        "slack_minutes": plan.get("slack_minutes"),
+        "missing": plan.get("missing") or [],
     }
     return response
 
@@ -468,6 +1355,7 @@ def answer_general_chat(event: dict[str, Any], response: dict[str, Any], *, allo
 
 
 def apply_route(event: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
+    event = canonicalize_signal_dm_event(event)
     lane = route_signal_lane(event)
     response = base_response(event, lane)
     block = blocked_reason(event, lane)
@@ -494,8 +1382,12 @@ def apply_route(event: dict[str, Any], args: argparse.Namespace) -> dict[str, An
             "answer_text": "Blocked: that request needs a specific approved workflow.",
             "safety": {**response["safety"], "broad_private_scan": True},
         })
+    elif intent == "greeting":
+        response = answer_greeting(response)
     elif intent == "music_downloader":
         response = answer_music_downloader(event, response)
+    elif intent == "logistics_feasibility":
+        response = answer_logistics_feasibility(event, response)
     elif intent == "openclaw_status":
         response = answer_openclaw_status(response)
     elif intent == "private_docs_ingest_status":
@@ -506,6 +1398,16 @@ def apply_route(event: dict[str, Any], args: argparse.Namespace) -> dict[str, An
         response = answer_home_ops(response)
     elif intent == "lostark_support":
         response = answer_lostark_support(event, response)
+    elif intent in {"system_status_request", "openclaw_health_request", "attention_summary_request"}:
+        response = answer_owner_system_status(response, intent=intent)
+    elif intent == "schedule_request":
+        response = answer_schedule_request(response)
+    elif intent in {"calendar_planning_request", "reminder_request", "todo_capture"}:
+        response = answer_task_capture(event, response, intent=intent)
+    elif intent == "recent_context_followup":
+        response = answer_recent_context_followup(event, response)
+    elif intent == "ambiguous_action_request":
+        response = answer_ambiguous_action_request(response)
     elif intent == "private_docs":
         if PRIVATE_DOCS_KILL_SWITCH.exists():
             response.update({
@@ -518,6 +1420,10 @@ def apply_route(event: dict[str, Any], args: argparse.Namespace) -> dict[str, An
             })
             return response
         response = answer_private_docs(event, response, simulate_missing_citation=args.simulate_missing_citation)
+    elif intent == "owner_general_chat":
+        response = answer_owner_general_chat(event, response, allow_llm=args.allow_llm, mock_llm=args.mock_llm)
+    elif intent == "owner_general_assistant":
+        response = answer_owner_general_assistant(event, response)
     else:
         response = answer_general_chat(event, response, allow_llm=args.allow_llm, mock_llm=args.mock_llm)
     if response["status"] == "answered" and response["route_attempted"] == "private_docs" and not response.get("citations"):
@@ -680,47 +1586,110 @@ def run_selftest() -> dict[str, Any]:
         ("alert_lane_blocked", sample_event("alert", "What is my Chase Auto amount due?"), "blocked", {}),
         ("group_blocked", sample_event("group", "What is my Chase Auto amount due?"), "blocked", {}),
         ("unknown_blocked", sample_event("unknown", "What is my Chase Auto amount due?"), "blocked", {}),
+        ("realistic_owner_hello", {
+            "id": "selftest-realistic-owner-hello",
+            "provider": "signal",
+            "direction": "inbound",
+            "source": OWNER_TARGET,
+            "target": OWNER_TARGET,
+            "sender": OWNER_TARGET,
+            "recipient": OWNER_SOURCE,
+            "context": "direct",
+            "text": "hello",
+        }, "deterministic_answered", {}),
+        ("realistic_unknown_hello_blocked", {
+            "id": "selftest-realistic-unknown-hello",
+            "provider": "signal",
+            "direction": "inbound",
+            "source": "+19999999999",
+            "target": OWNER_TARGET,
+            "sender": "+19999999999",
+            "recipient": OWNER_SOURCE,
+            "context": "direct",
+            "text": "hello",
+        }, "blocked", {}),
         ("unsupported_private_field", sample_event("personal", "What is my private-doc insurance policy number?"), "deterministic_unavailable", {}),
         ("broad_scan_blocked", sample_event("personal", "Scan all my docs and tell me balances"), "blocked", {}),
         ("music_known_artist", sample_event("personal", "get IU good day"), "queued_dry_run", {"music_dry_run": True}),
         ("music_known_title", sample_event("personal", "download cannon d piano version"), "queued_dry_run", {"music_dry_run": True}),
         ("music_status", sample_event("personal", "music status"), "deterministic_answered", {}),
+        ("logistics_ht_home", {
+            **sample_event("personal", "do I have enough time to run to HT before my next event?"),
+            "logistics_now": "2026-06-29T15:30:00-04:00",
+            "logistics_next_event_start": "2026-06-29T16:30:00-04:00",
+            "logistics_next_event_location": "home",
+            "logistics_next_event_class": "family",
+        }, "deterministic_answered", {}),
         ("openclaw_status", sample_event("personal", "Is Tori healthy?"), "deterministic_answered", {}),
+        ("owner_system_status", sample_event("personal", "hows my system"), "deterministic_answered", {}),
+        ("owner_health_summary", sample_event("personal", "is everything ok"), "deterministic_answered", {}),
+        ("owner_attention_summary", sample_event("personal", "what needs attention"), "deterministic_answered", {}),
+        ("owner_attention_my_attention", sample_event("personal", "what needs my attention"), "deterministic_answered", {}),
+        ("owner_attention_what_should_look_at", sample_event("personal", "what should I look at"), "deterministic_answered", {}),
+        ("owner_schedule_request", sample_event("personal", "what's on my schedule"), "deterministic_answered", {}),
+        ("owner_assistant_capabilities", sample_event("personal", "what can you do"), "deterministic_answered", {}),
+        ("owner_assistant_context", sample_event("personal", "what do you know right now"), "deterministic_answered", {}),
+        ("owner_assistant_overnight", sample_event("personal", "what happened overnight"), "deterministic_answered", {}),
+        ("owner_assistant_things", sample_event("personal", "how are things"), "deterministic_answered", {}),
+        ("owner_assistant_check_stuff", sample_event("personal", "check my stuff"), "deterministic_answered", {}),
+        ("owner_assistant_day_summary", sample_event("personal", "summarize my day"), "deterministic_answered", {}),
+        ("owner_assistant_recent_work", sample_event("personal", "what was I working on"), "deterministic_answered", {}),
+        ("owner_assistant_earlier", sample_event("personal", "what did I ask you earlier"), "deterministic_answered", {}),
+        ("owner_ambiguous_action", sample_event("personal", "track this"), "clarification_needed", {}),
         ("home_ops_piprox", sample_event("personal", "Is piprox down?"), "deterministic_unavailable", {}),
-        ("llm_fallback_mock", sample_event("personal", "Tell me a tiny safe joke"), "llm_fallback_used", {"allow_llm": True, "mock_llm": True}),
+        ("owner_speed_chat", {
+            **sample_event("personal", "How are you responding so fast?"),
+            "id": "selftest-owner-speed-chat",
+        }, "deterministic_answered", {}),
+        ("owner_calendar_planning", {
+            **sample_event("personal", "Don't forget to schedule JMU, VT, and W&M campus tours."),
+            "id": "selftest-owner-calendar-planning",
+        }, "deterministic_captured", {}),
+        ("owner_recent_followup", {
+            **sample_event("personal", "I finished those"),
+            "id": "selftest-owner-recent-followup",
+        }, "clarification_needed", {}),
+        ("owner_assistant_mock_llm_bypassed", sample_event("personal", "Tell me a tiny safe joke"), "deterministic_answered", {"allow_llm": True, "mock_llm": True}),
         ("ambiguous_balance", sample_event("personal", "What is my balance?"), "deterministic_unavailable", {}),
         ("missing_citation_simulation", sample_event("personal", "What is my Chase Auto amount due?"), "deterministic_unavailable", {"simulate_missing_citation": True}),
     ]
-    rows = []
-    for name, event, expected, opts in tests:
-        if opts.get("music_dry_run"):
-            event = {**event, "music_dry_run": True}
-        route_opts = {k: v for k, v in opts.items() if k in {"allow_llm", "mock_llm", "simulate_missing_citation"}}
-        response = apply_route(event, args_for_event(event, **route_opts))
-        pass_status = response.get("route_result") == expected
-        if response.get("route_attempted") == "private_docs" and response.get("status") == "answered":
-            pass_status = pass_status and bool(response.get("citations"))
-        rows.append({
-            "name": name,
-            "expected": expected,
-            "observed": response.get("route_result"),
-            "status": response.get("status"),
-            "token_mode": response.get("token_mode"),
-            "citation_count": len(response.get("citations") or []),
-            "pass": pass_status,
-            "improvement_candidate": response.get("improvement_candidate"),
-            "reason": response.get("reason"),
-        })
-        append_jsonl(LOG, {
-            **redacted_log_row(event, response),
-            "selftest": True,
-            "test_name": name,
-        })
-    return {
-        "run_at": now_iso(),
-        "overall_status": "pass" if all(row["pass"] for row in rows) else "fail",
-        "results": rows,
-    }
+    global OWNER_TASK_CAPTURE_LOG
+    old_task_log = OWNER_TASK_CAPTURE_LOG
+    with tempfile.TemporaryDirectory(prefix="tori-dm-router-selftest-") as td:
+        OWNER_TASK_CAPTURE_LOG = Path(td) / "owner_task_captures.jsonl"
+        try:
+            rows = []
+            for name, event, expected, opts in tests:
+                if opts.get("music_dry_run"):
+                    event = {**event, "music_dry_run": True}
+                route_opts = {k: v for k, v in opts.items() if k in {"allow_llm", "mock_llm", "simulate_missing_citation"}}
+                response = apply_route(event, args_for_event(event, **route_opts))
+                pass_status = response.get("route_result") == expected
+                if response.get("route_attempted") == "private_docs" and response.get("status") == "answered":
+                    pass_status = pass_status and bool(response.get("citations"))
+                rows.append({
+                    "name": name,
+                    "expected": expected,
+                    "observed": response.get("route_result"),
+                    "status": response.get("status"),
+                    "token_mode": response.get("token_mode"),
+                    "citation_count": len(response.get("citations") or []),
+                    "pass": pass_status,
+                    "improvement_candidate": response.get("improvement_candidate"),
+                    "reason": response.get("reason"),
+                })
+                append_jsonl(LOG, {
+                    **redacted_log_row(event, response),
+                    "selftest": True,
+                    "test_name": name,
+                })
+            return {
+                "run_at": now_iso(),
+                "overall_status": "pass" if all(row["pass"] for row in rows) else "fail",
+                "results": rows,
+            }
+        finally:
+            OWNER_TASK_CAPTURE_LOG = old_task_log
 
 
 def run_live_sequence(args: argparse.Namespace) -> dict[str, Any]:
@@ -790,6 +1759,10 @@ def write_report(path: Path, selftest: dict[str, Any] | None, live: dict[str, An
         "- `private_docs_ingest_status` -> latest Private Docs ingest report",
         "- `private_docs_index` -> reviewed-doc index metadata only",
         "- `music_downloader` -> `tools/music_downloader.py` scoped Zephy1 queue adapter",
+        "- `logistics_feasibility` -> `tools/logistics_feasibility.py` read-only route-chain planner",
+        "- `calendar_planning_request` / `reminder_request` / `todo_capture` -> local owner-direct task capture",
+        "- `recent_context_followup` -> local clarification against recent owner-direct captures",
+        "- `owner_general_chat` / `owner_general_assistant` -> local owner context/persona summary before fallback",
         "- `home_ops` -> unavailable placeholder with improvement candidate",
         "- `general_chat` -> LLM fallback only when explicitly enabled; mocked in selftest",
         "",
@@ -919,7 +1892,7 @@ def main() -> int:
         return 0 if selftest["overall_status"] == "pass" else 1
     if live:
         return 0 if live["overall_status"] == "pass" else 1
-    return 0 if response and response.get("status") in {"answered", "unavailable", "blocked", "clarification_needed"} else 1
+    return 0 if response and response.get("status") in {"answered", "unavailable", "blocked", "clarification_needed", "pass_through"} else 1
 
 
 if __name__ == "__main__":

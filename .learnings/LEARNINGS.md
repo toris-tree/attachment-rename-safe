@@ -3,6 +3,121 @@
 Captured learnings, corrections, and discoveries. Review before major tasks.
 
 ---
+## [LRN-20260604-001] best_practice
+
+**Logged**: 2026-06-04T11:49:06Z
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+### Summary
+After finishing E*TRADE OAuth, verify quotes sequentially, not in parallel with the token exchange.
+
+### Details
+During E*TRADE reauth on 2026-06-04, the `finish` command returned `{"status":"authorized"}`, but a quote command started in parallel still came back `HTTP 401 {"Error":{"message":"oauth_problem=token_expired"}}`. A second quote run after the exchange completed succeeded and updated runtime status to `ok`. The failure was a sequencing artifact from checking the quote too early, not an actual bad verifier or broken token.
+
+### Suggested Action
+For future E*TRADE reauth flows, run `scripts/etrade_oauth.py finish <VERIFIER>` first, wait for it to complete, then run `scripts/etrade_oauth.py quote <SYMBOL>` as a separate verification step. Do not interpret a parallel quote failure as a true reauth failure.
+
+### Metadata
+- Source: error
+- Related Files: /home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/etrade_oauth.py, /home/tori/.openclaw/workspace/projects/market-signal-assistant/live/providers/etrade.py, /home/tori/.openclaw/workspace/runtime/local/market-signal-assistant/etrade/status.json
+- Tags: etrade, oauth, sequencing, verification, msa
+- Pattern-Key: verify.etrade_oauth_sequentially
+
+---
+## [LRN-20260602-001] best_practice
+
+**Logged**: 2026-06-02T17:10:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: infra
+
+### Summary
+For Zephyrus document summarization, avoid remote Windows shell wrappers around `ollama run`; use an SSH tunnel to the Ollama HTTP API, disable thinking, and chunk large files.
+
+### Details
+The original Zephyrus summary attempts failed for three distinct reasons: the remote Windows `pwsh/cmd` wrapper was brittle, `qwen3:4b` consumed tokens in reasoning mode instead of answering, and single-shot summaries of the full Traccar migration runbook could stall or crash the model runner. The reliable path was: open an SSH tunnel from WSL to Zephyrus `127.0.0.1:11434`, call `/api/generate` locally over HTTP, pass `"think": false`, prefer `qwen2.5vl:7b` over `qwen3:4b` for this workflow, and chunk large documents before a final merge pass.
+
+### Suggested Action
+Reuse `scripts/zephyrus_summarize_file.py` for future Zephyrus summaries instead of ad hoc remote shell commands. If a request hangs, first clear stale Ollama workers (`ollama ps`, then stop or kill the stuck worker) before retrying.
+
+### Metadata
+- Source: simplify-and-harden
+- Related Files: /home/tori/.openclaw/workspace/scripts/zephyrus_summarize_file.py
+- Tags: zephyrus, ollama, summarization, ssh-tunnel, windows-shell, chunking
+- Pattern-Key: harden.zephyrus_summary_pipeline
+
+---
+## [LRN-20260529-001] correction
+
+**Logged**: 2026-05-29T13:21:12-04:00
+**Priority**: high
+**Status**: pending
+**Area**: infra
+
+### Summary
+When a user says a Signal message was ignored, first prove whether the message reached the Signal agent session before treating it as a reply-decision failure.
+
+### Details
+Today the user said an earlier Signal message was ignored. Session inspection showed the Signal agent (`signal-fast52`) only had one direct-message session on 2026-05-29, and its first provable user message arrived at `2026-05-29T14:03:21.792Z`, which did receive a reply. There was no earlier Signal-direct message visible in the Signal agent session logs, and no `openclaw-gateway.service` or `signal-cli-daemon.service` journal entries around `2026-05-29 13:19 EDT`. That means the correct diagnosis is "the earlier message did not reach the agent/session path I can prove," not "the assistant consciously ignored it."
+
+### Suggested Action
+For future Signal-missed-message investigations:
+1. Check `~/.openclaw/agents/signal-fast52/sessions/*.jsonl` first.
+2. If the message is absent there, treat it as intake/routing loss until proven otherwise.
+3. Only call it an ignore/decision issue if the user message is present in the session transcript and no reply path followed.
+
+### Metadata
+- Source: conversation | user_feedback
+- Related Files: /home/tori/.openclaw/agents/signal-fast52/sessions, /home/tori/.openclaw/agents/main/sessions, .learnings/LEARNINGS.md
+- Tags: signal, routing, sessions, troubleshooting, correction
+
+---
+## [LRN-20260520-002] correction
+
+**Logged**: 2026-05-20T09:05:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: backend
+
+### Summary
+MSA needs a separate contrarian-catalyst lane so weak momentum does not automatically become either strong entry or strong exit when the real posture should be cautious hold/starter.
+
+### Details
+Sam explicitly reframed the decision model: quality growth, momentum, risk, and contrarian catalysts should not be collapsed into one score. BILL was the concrete failure case — the old logic wanted to classify it as a strong exit after previously leaning too bullish, when the better stance was "catalyst still live, but wait for confirmation before full size." The safer pattern is to compute a dedicated contrarian catalyst score, then use lane-based mapping so names with mixed quality-growth plus strong catalysts can land in `CATALYST_HOLD` or `SPECULATIVE_STARTER` instead of oscillating between entry and exit extremes.
+
+### Suggested Action
+Keep the contrarian catalyst lane separate from the quality-growth and momentum lanes, preserve hard-risk overrides for confirmed breakdowns, and use manual ticker-specific catalyst inputs when the data provider stack does not yet expose buyback/activist/guide metrics directly.
+
+### Metadata
+- Source: conversation | user_feedback
+- Related Files: projects/market-signal-assistant/live/candidate_quality.py, projects/market-signal-assistant/live/morning_brief.py, projects/market-signal-assistant/scripts/candidate_radar.py, projects/market-signal-assistant/config/contrarian_catalyst_overrides.json
+- Tags: msa, catalysts, bill, classification, correction
+
+---
+## [LRN-20260520-001] correction
+
+**Logged**: 2026-05-20T07:55:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: backend
+
+### Summary
+MSA holding exit alerts must not reuse entry-candidate failure logic as if it were a full-position sell signal.
+
+### Details
+Sam flagged that AMZN, C, and GOOGL were reported with 100%/100%/90% strong exit signals even though the underlying evidence did not justify that conviction. The root issue was twofold: candidate-quality `FAILED_BREAKOUT_AVOID` could be triggered merely by being below a rolling pivot while RS weakened, even without a real recent breakout close above that pivot; and the holdings exit score then double-counted that category plus short-term weakness, producing exaggerated sell confidence. Holding exits need a stricter contract than candidate entries: confirmed recent breakout failure, loss of deeper support, weak RS, or structural breakdown — not just "no longer a great new entry."
+
+### Suggested Action
+Keep failed-breakout detection tied to an actual recent close above a prior pivot, and keep holding exit scoring focused on structural damage (50d loss, weak RS, confirmed breakdown) instead of generic entry-quality deterioration.
+
+### Metadata
+- Source: conversation | user_feedback
+- Related Files: projects/market-signal-assistant/live/candidate_quality.py, projects/market-signal-assistant/scripts/candidate_radar.py, projects/market-signal-assistant/tests/test_candidate_quality.py, projects/market-signal-assistant/tests/test_candidate_radar.py
+- Tags: msa, exits, holdings, failed-breakout, correction
+
+---
 ## [LRN-20260512-003] best_practice
 
 **Logged**: 2026-05-12T17:05:00-04:00
@@ -101,8 +216,74 @@ Create one backup-maintenance workflow that owns archive creation/copy, verifica
 - **Notes**: Standardized the workflow in `scripts/backup_maintenance.sh`, kept wrapper entrypoints stable, and promoted the contract into the local self-improvement skill reference.
 
 ---
+## [LRN-20260617-001] correction
 
-## [LRN-20260327-001] correction
+**Logged**: 2026-06-17T09:08:23-04:00
+**Priority**: high
+**Status**: pending
+**Area**: frontend
+
+### Summary
+When adapting an existing student game bundle, do not report a copied clone as the finished solution if the user asked for a custom curriculum and UX.
+
+### Details
+On the Hasung `player2` work, the first pass leaned too literally on the `player1` clone and described the copy before the app had truly been rebuilt around Hasung's grade-level goals. The user explicitly expected `player1` to be used only for architecture and progress conventions, not as the learning experience itself. The safer pattern is: use the old bundle as scaffolding only, rebuild the content and interface before claiming completion, and make that distinction explicit in status updates.
+
+### Suggested Action
+For future student-app or clone-derived tasks, describe the cloned state as temporary scaffolding, verify the required custom content/UI is actually implemented, and only then report the work as done.
+
+### Metadata
+- Source: conversation | user_feedback
+- Related Files: /home/tori/.openclaw/workspace/projects/stem-games-hub/deploy/player2, /home/tori/.openclaw/workspace/projects/stem-games-hub/deploy/player1
+- Tags: correction, ux, cloning, status-reporting, stem-games-hub
+- Pattern-Key: clarify.clone_vs_final_delivery
+
+---
+## [LRN-20260617-002] best_practice
+
+**Logged**: 2026-06-17T10:12:29-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+### Summary
+Cloudflare Pages deploys from a non-interactive shell need a configured `CLOUDFLARE_API_TOKEN`; local artifact rebuild alone does not publish.
+
+### Details
+While updating `lostark.cepcar.top`, Wrangler was present but unauthenticated and reported that non-interactive use requires `CLOUDFLARE_API_TOKEN`. Rebuilding the local static bundle and the `/mnt/dropoff/lostark-raid-bot-site.zip` upload artifact succeeded, but the live URL still returned the HTML fallback rather than the new image because no authenticated publish path was available from this shell.
+
+### Suggested Action
+For future Cloudflare static-site updates, either keep a workspace-approved deploy token available to Wrangler or document the exact manual upload handoff so “rebuilt locally” is not mistaken for “published live.”
+
+### Metadata
+- Source: error
+- Related Files: /home/tori/.openclaw/workspace/discord-lostark-bot/lostark-raid-bot-site, /mnt/dropoff/lostark-raid-bot-site.zip
+- Tags: cloudflare, wrangler, pages, static-site, publish
+- Pattern-Key: require.auth_for_cloudflare_pages_publish
+
+---
+## [LRN-20260610-001] correction
+
+**Logged**: 2026-06-10T00:30:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: infra
+
+### Summary
+When diagnosing Promptbox/Solomon vs OpenClaw/Signal, always identify the machine first and never treat one machine's localhost as evidence about the other.
+
+### Details
+The user clarified that Zephyrus/CEP is the Promptbox/Solomon host and Tori/AsusA17 is the OpenClaw/Signal host. Promptbox health from Tori must use the LAN endpoints (`10.0.0.69:8080` and `10.0.0.69:11434`), while Zephyrus-local checks can use `127.0.0.1`. A failed `127.0.0.1` probe from Tori says nothing about Promptbox or Ollama on Zephyrus. Future diagnoses must always print the current machine/path first, state whether the command ran on Zephyrus or Tori, and limit conclusions to that machine/surface.
+
+### Suggested Action
+Before any backend or service conclusion, print `hostname` and `pwd` (or `Get-Location` on Windows), then choose the probe URL by machine: Zephyrus uses localhost for Promptbox/Ollama, Tori uses the Zephyrus LAN IP. Favor configurable backend URLs in shared scripts so Solomon/nightly can run from Tori without assuming Zephyrus-local loopback.
+
+### Metadata
+- Source: conversation | user_feedback
+- Related Files: /mnt/promptbox/ollama_client.py, /mnt/promptbox/tools/nightly_solomon_eval.ps1, /home/tori/.openclaw/workspace/.learnings/LEARNINGS.md
+- Tags: promptbox, solomon, zephyrus, tori, localhost, lan, correction
+
+---
 
 **Logged**: 2026-03-27T22:29:00.039335+00:00
 **Priority**: high
@@ -174,6 +355,29 @@ Freeze speculative changes, revert the last risky Signal agent policy change, an
 **Priority**: high
 **Status**: pending
 **Area**: backend
+
+---
+## [LRN-20260526-001] correction
+
+**Logged**: 2026-05-26T15:45:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: backend
+
+### Summary
+MSA holdings monitoring must prefer live quote overrides for tracked holdings instead of blindly trusting stale candidate snapshot closes.
+
+### Details
+Sam corrected the reported `PL` holding price: the monitor showed `Current $2.42 (-94.4%)`, but the live E*TRADE quote was about `$48.69/$48.70`. The root issue was that `live/holdings_analysis.py` used `evaluate_live_candidate(...).price.latest_close` for tracked holdings and passed that stale value into the exit-discipline layer, while the holdings value and risk context should have used the live broker quote when available. This created a visibly wrong position monitor with catastrophic loss messaging for a position that was actually modestly profitable.
+
+### Suggested Action
+For tracked holdings, fetch a batched live E*TRADE quote override and apply it consistently to `current_price`, `prev_close`, day-change fields, and the nested `row['price']` payload before downstream exit classification and formatting.
+
+### Metadata
+- Source: conversation | user_feedback
+- Related Files: projects/market-signal-assistant/live/holdings_analysis.py, projects/market-signal-assistant/live/providers/etrade.py
+- Tags: msa, holdings, pricing, etrade, correction, stale-data
+
 
 ### Summary
 When fixing the Lost Ark bot, verify the actual runtime entrypoint and deployment path before assuming edits to one duplicate file are live.
@@ -592,3 +796,407 @@ For live automation incidents, after confirming the root cause, apply a small sa
 - Tags: correction, automation, incident-response, msa
 
 ---
+## [LRN-20260521-004] correction
+
+**Logged**: 2026-05-21T13:35:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: backend
+
+### Summary
+Signal portfolio command UX should favor flexible lot-style parsing and cumulative weighted-average updates, not narrow exact phrases or overwrite-only semantics.
+
+### Details
+The initial Signal holdings command support worked only for a few exact phrasings and treated some share/cost updates like direct field overwrites. Sam clarified the actual need: natural variants like `update pl 100shares @40.10`, `bought 50 pl @38.10`, and `purchased 30pl for 38.80 each` should all be accepted as additional purchase lots that roll into cumulative shares and weighted average cost.
+
+### Suggested Action
+When building message-driven command parsers for portfolio state, normalize spacing, accept compact quantity+ticker phrases, distinguish explicit absolute-set commands from lot-entry commands, and compute weighted-average cost when a new priced lot is added to an existing position.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js
+- Tags: correction, signal, parser, holdings, weighted-average
+
+---
+## [LRN-20260521-005] correction
+
+**Logged**: 2026-05-21T14:45:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: backend
+
+### Summary
+Signal holdings updates need separate parsing for batch inventory snapshots, not just one-ticker commands or additive lot phrases.
+
+### Details
+A real Signal message used inventory-style multiline updates like `AMZN - 2 shares @203.88` under `updates on holdings:`. The existing router did not recognize that format, so it fell through to the generic `holdings` monitor path and replied with a monitoring summary instead of applying the updates. The parser needed a dedicated batch path with higher priority than the monitor fallback.
+
+### Suggested Action
+When a message contains a multiline holdings block, parse each line as an absolute holdings snapshot update, apply `shares` and `avg_cost` directly per ticker, and only use additive weighted-average logic for explicit lot-entry phrases like `bought 50 PL @38.10`.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/plugins/market-thoughts-router/index.js
+- Tags: correction, signal, holdings, parser, batch-update
+
+---
+## [LRN-20260525-002] correction
+
+**Logged**: 2026-05-26T00:08:00Z
+**Priority**: high
+**Status**: pending
+**Area**: docs
+
+### Summary
+After sending a visible webchat reply with `message`, do not restate it in the assistant transcript at all.
+
+### Details
+Sam pointed out that I was still producing an extra assistant block after the visible webchat reply, including short status lines like "Sent a concise one-message summary in chat." Even a short internal wrap-up is the wrong interaction shape here because it reads like a second reply.
+
+### Suggested Action
+For direct webchat turns where a visible reply is sent with `message`, keep any non-visible completion text empty or effectively absent instead of adding a summary/status sentence.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/AGENTS.md
+- Tags: correction, webchat, response-format, message-tool
+
+---
+## [LRN-20260525-001] correction
+
+**Logged**: 2026-05-26T00:06:20Z
+**Priority**: high
+**Status**: pending
+**Area**: docs
+
+### Summary
+In OpenClaw webchat, do not duplicate a visible `message` reply with a second private `final` block that restates the same thing.
+
+### Details
+Sam asked why I was replying in two separate blocks. The cause was mixing delivery paths: I posted a visible reply with the `message` tool, then also used the normal `final` response channel to summarize that I had sent it. In this environment, `final` is private and should not be used as a second user-facing response when the real answer was already sent visibly.
+
+### Suggested Action
+For direct webchat replies that should be visible, send the substantive answer with `message(action=send)` and keep the private `final` response either empty of duplicate content or limited to internal completion notes.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/AGENTS.md
+- Tags: correction, webchat, message-tool, response-format
+
+---
+## [LRN-20260521-007] correction
+
+**Logged**: 2026-05-21T18:54:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: docs
+
+### Summary
+When a user asks whether something was added to a framework or saved file, answer directly and precisely instead of giving a vague "Done." that can sound like the wrong content was appended.
+
+### Details
+Sam reacted strongly after I replied too vaguely about a framework append. Even when the file edit was actually correct, the response wording created confusion about whether I had appended the wrong content. For file-memory actions, I should name exactly what was added and what was not.
+
+### Suggested Action
+For future file-save/appends, reply with the target file plus a one-line description of the exact content added, especially when the conversation recently covered multiple candidate texts.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/projects/market-signal-assistant/docs/BEST_PRACTICE_STOCK_DECISION_FRAMEWORK.md
+- Tags: correction, clarity, file-edits, responses
+
+---
+## [LRN-20260521-006] correction
+
+**Logged**: 2026-05-21T15:35:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: backend
+
+### Summary
+Tax-aware concentration rules should not default to trimming taxable short-term winners when the thesis is intact and risk is not excessive.
+
+### Details
+I kept drifting toward a trim-first framing even after Sam clarified the real decision rule: in taxable accounts with short-term gains, the default should usually be to wait for long-term treatment unless concentration risk or thesis/risk conditions are excessive.
+
+### Suggested Action
+When proposing portfolio action rules, treat taxable short-term gains as a distinct defer/monitor bucket, not an automatic trim candidate. Only escalate to trim or staged reduction when concentration is extreme, volatility/event risk is excessive, or the thesis is weakening/broken.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/projects/market-signal-assistant/live/holdings_analysis.py
+- Tags: correction, tax-aware, portfolio, holdings, trim
+
+---
+## [LRN-20260519-003] best_practice
+
+**Logged**: 2026-05-19T21:29:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: infra
+
+### Summary
+Approval-based receipt workflows should not depend on ephemeral inbound media surviving until commit time.
+
+### Details
+Reviewing `receipt_ingest_worker.mjs` showed `processCommitJob()` re-opens the original `mediaPath` when a user later approves a pending receipt. In the current workspace, all sampled historical receipt jobs under `pending`, `commit_failed`, and `commit_done` point at media files that no longer exist under `/home/tori/.openclaw/media/inbound/`. That means stale pending receipts become uncommittable and historical artifacts cannot be replayed for validation once inbound media is cleaned up.
+
+### Suggested Action
+When creating a pending receipt job, copy the source image into a durable workflow-owned path or persist the parsed OCR/receipt payload needed for commit so approval does not depend on the original inbound media file still existing.
+
+### Metadata
+- Source: simplify-and-harden
+- Related Files: /home/tori/.openclaw/workspace/scripts/receipt_ingest_worker.mjs
+- Tags: receipts, media-retention, approvals, reliability
+- Pattern-Key: harden.ephemeral_media_dependency
+
+---
+## [LRN-20260526-001] best_practice
+
+**Logged**: 2026-05-26T17:55:00-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: backend
+
+### Summary
+For historical-case scoring, strengthen source-independence analysis as an observe-only report layer before using it to directly change scores.
+
+### Details
+`mil-engine` originally had only a coarse case-level echo-cluster gate, which was too blunt to tell whether specific durability, hard-evidence, or green-signal claims were under-supported. A better pattern is to cluster evidence by case, stage, signal type, and normalized claim, then report primary/trade/news/derivative mix, missing primary support, and same-source-type concentration without immediately reweighting the model. That makes provenance weaknesses visible and gives a safer path for later score downgrades.
+
+### Suggested Action
+When improving provenance or source-independence logic in similar systems, first add cluster-level findings and recommended adjustments in reports, then only promote the safest rules into scoring after reviewing the flagged cases.
+
+### Metadata
+- Source: simplify-and-harden
+- Related Files: /home/tori/.openclaw/workspace/projects/mil-engine/source_independence.py, /home/tori/.openclaw/workspace/projects/mil-engine/report.py, /home/tori/.openclaw/workspace/projects/mil-engine/cli.py
+- Tags: provenance, source-independence, scoring, reporting, historical-cases
+- Pattern-Key: harden.source_independence_reporting
+
+---
+## [LRN-20260615-001] correction
+
+**Logged**: 2026-06-15T08:40:00-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+### Summary
+Do not conflate Sam's manual Zephy2 admin account with the dedicated automation account used by local SSH aliases and CLS witness policy.
+
+### Details
+During Zephy2 CLS witness troubleshooting, I incorrectly pivoted to the `scehp` admin account after seeing the user's interactive shell prompt. The local SSH alias `zephy2` and CLS witness target are intentionally configured to use the separate `tori` automation account. The real fault was that the witness forced-command install existed under `scehp`, while the active policy and alias targeted `tori`, where `~/cls-witness-append` and the `cls_witness` authorized_keys entry were missing.
+
+### Suggested Action
+When a host has both admin and automation accounts, verify the exact user from local SSH config and policy before diagnosing remote setup drift.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.ssh/config, /home/tori/.openclaw/workspace/registry/substrate/policy.v1.json
+- Tags: ssh, witness, account-mapping, zephy2
+
+---
+## [LRN-20260620-001] correction
+
+**Logged**: 2026-06-20T11:55:00-04:00
+**Priority**: high
+**Status**: pending
+**Area**: tests
+
+### Summary
+For authored math banks, never let a deterministic QA script hardcode the same expected value as the content it is supposed to verify.
+
+### Details
+The geometry bank bug around rectangular-prism surface area (`9×8×6` keyed as `300 in²` instead of `348 in²`) slipped through because the prior `qa-csol-difficult-geometry.js` encoded the same wrong answer as its expected value. That made the checker validate a shared bad assumption rather than recompute the math independently. The stricter solver pass also exposed two more authored geometry mistakes (`cg-par-2` and the `20×17×15` surface-area item), which confirms that structural QA alone is not enough for formula-driven question banks.
+
+### Suggested Action
+For deterministic math QA, fail closed unless each supported prompt family is recomputed by an independent solver or parser. Do not rely on mirrored constants, copied answer keys, or answer-in-choices checks as the primary correctness gate.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/projects/stem-games-hub/tools/geometry-bank-qa-helpers.js, /home/tori/.openclaw/workspace/projects/stem-games-hub/tools/qa-c-geometry-prep.js, /home/tori/.openclaw/workspace/projects/stem-games-hub/tools/qa-csol-difficult-geometry.js
+- Tags: qa, math, question-banks, independent-solvers, regression-prevention
+- Pattern-Key: harden.independent_math_qa
+
+---
+## [LRN-20260629-001] correction
+
+**Logged**: 2026-06-29T20:55:00-04:00
+**Priority**: high
+**Status**: resolved
+**Area**: backend
+
+### Summary
+Canonicalize real inbound Signal DM event shapes before applying source/target lane policy.
+
+### Details
+The Signal lane model treats `source` as the local Tori Signal account and `target` as the human conversation target. Real hook/plugin events may use `source`, `from`, or `senderId` for the human sender instead. Without canonicalization, an owner DM like `hello` can become `source=Sam,target=Sam`, fall into `review`, and get blocked by `lane_guard`.
+
+### Suggested Action
+For Signal routers, normalize inbound direct-message events into a canonical local-account source plus remote-person target before lane classification. Keep unknown remote senders in `review` even if the local account is recognizable.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/tools/signal_lane_router.py, /home/tori/.openclaw/workspace/tools/tori_dm_router.py, /home/tori/.openclaw/workspace/plugins/tori-dm-claim-router/index.js
+- Tags: signal, routing, lane-classification, event-normalization
+
+### Resolution
+- **Resolved**: 2026-06-29T20:55:00-04:00
+- **Notes**: Added inbound Signal canonicalization, local greeting route, and regression checks for realistic owner and unknown sender greetings.
+
+---
+## [LRN-20260629-002] correction
+
+**Logged**: 2026-06-29T22:13:00-04:00
+**Priority**: high
+**Status**: resolved
+**Area**: backend
+
+### Summary
+Pre-Ambient hook intent gates must match the canonical Python router for terminal Signal intents.
+
+### Details
+The local `tori_dm_router.py` correctly classified `can you download this week's top kpop hits?` as `music_downloader`, but the real Signal hook used a narrower JavaScript `looksMusicText()` gate before Ambient. The claim plugin did claim the message, but the unified hook returned `AMBIENT_HANDLED`, producing recall text instead of the music downloader clarification.
+
+### Suggested Action
+For any terminal pre-Ambient route, keep the live hook's lightweight detector in sync with the canonical router enough to catch the same user-facing phrasing. Regression tests should assert both the detector and the claim-plugin response for clarification/unavailable terminal routes.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/hooks/tori-dm-unified-router/index.js, /home/tori/.openclaw/workspace/plugins/tori-dm-claim-router/index.test.js
+- Tags: signal, routing, ambient, music-downloader, hook-ordering
+- See Also: LRN-20260629-001
+
+### Resolution
+- **Resolved**: 2026-06-29T22:13:00-04:00
+- **Notes**: Expanded the real hook music detector and added regression coverage proving broad music clarification is sendable and terminal before Ambient.
+
+---
+## [LRN-20260630-001] best_practice
+
+**Logged**: 2026-06-30T00:12:00-04:00
+**Priority**: high
+**Status**: resolved
+**Area**: backend
+
+### Summary
+Do not call `openclaw message send` from inside a live `before_dispatch` claim hook for the same gateway path.
+
+### Details
+The Signal music claim plugin correctly recognized `download this week's top kpop hits`, but its internal unified-hook reply callback recursively invoked `openclaw message send` while the gateway was still handling `before_dispatch`. That send timed out, the plugin returned `CLAIM_ERROR`, and the original message fell through to the generic LLM path, which produced the copyrighted-track refusal.
+
+### Suggested Action
+For terminal pre-dispatch claims, capture the reply text and return `{ handled: true, text }` to the dispatcher. Let the gateway's normal final-reply delivery send it. If a terminal route fails, fail closed with a route-specific unavailable message instead of returning undefined and allowing LLM fallback.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/plugins/tori-dm-claim-router/index.js, /home/tori/.openclaw/workspace/hooks/tori-dm-unified-router/index.js, /home/tori/.openclaw/workspace/plugins/tori-dm-claim-router/index.test.js
+- Tags: signal, routing, hook-ordering, before-dispatch, music-downloader
+- See Also: LRN-20260629-001, LRN-20260629-002
+
+### Resolution
+- **Resolved**: 2026-06-30T00:12:00-04:00
+- **Notes**: Claim plugin now captures replies without recursive sending, terminal music errors do not fall through to LLM, and exact live-phrase regression passes without dry-send.
+
+---
+## [LRN-20260630-002] correction
+
+**Logged**: 2026-06-30T02:28:00-04:00
+**Priority**: high
+**Status**: resolved
+**Area**: backend
+
+### Summary
+`before_dispatch` claim hooks must perform or prove delivery; `{ handled: true, text }` can silently swallow replies.
+
+### Details
+Live Signal `hello` messages reached `tori-dm-claim-router` and produced `has_reply: true`, but Sam received no reply because the claim plugin only returned `{ handled: true, text }`. The gateway treated `handled` as terminal and did not deliver that `text` field. The correct pattern for live terminal claim plugins in this workspace is: compute deterministic reply, send it through a non-recursive delivery path, log `DIRECT_REPLY_SENT` or `DIRECT_REPLY_FAILED`, then return handled to block fallback.
+
+### Suggested Action
+For Signal `before_dispatch` claim plugins, avoid recursive `openclaw message send`, but also do not rely on arbitrary return text for delivery. Use Signal JSON-RPC directly or a documented gateway delivery contract, and make health checks require a non-dry delivered-reply marker.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/plugins/tori-dm-claim-router/index.js, /home/tori/.openclaw/workspace/scripts/signal_health_check.sh, /home/tori/.openclaw/workspace/scripts/service_watchdog.py
+- Tags: signal, routing, before-dispatch, healthcheck, delivery-proof
+- See Also: LRN-20260630-001
+
+### Resolution
+- **Resolved**: 2026-06-30T02:28:00-04:00
+- **Notes**: `tori-dm-claim-router` now sends claimed replies through Signal JSON-RPC directly, logs delivery proof, and health remains false until a live non-dry `DIRECT_REPLY_SENT` appears after stack start.
+
+---
+
+## [LRN-20260630-003] correction
+
+**Logged**: 2026-06-30T09:18:00-04:00
+**Priority**: high
+**Status**: active
+**Area**: backend
+
+### Summary
+Signal DM fixes need a live/live-shaped acceptance harness that proves user-visible delivery, route claims, pending workflow behavior, and export truthfulness.
+
+### Details
+Repeated fixes passed internal router tests while Sam still saw wrong live Signal behavior, including stale Ambient memory winning over immediate owner-DM context. The correct acceptance bar is the same thing Sam sees: inbound proof after restart, route-class logs, a real or dry delivery marker, terminal pending workflows before Ambient, and no export claim unless nonzero files exist at the promised Dropoff path.
+
+### Suggested Action
+For future Signal stack changes, run `scripts/tori_dm_live_acceptance.sh --json` after restart and report `awaiting_live_signal_inbound_smoke` instead of green status when no fresh phone-originated inbound proof exists.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/scripts/tori_dm_live_acceptance.py, /home/tori/.openclaw/workspace/scripts/signal_health_check.sh, /home/tori/.openclaw/workspace/hooks/tori-dm-unified-router/index.js, /home/tori/.openclaw/workspace/tools/tori_dm_router.py, /home/tori/.openclaw/workspace/tools/music_downloader.py
+- Tags: signal, routing, acceptance, healthcheck, music-downloader, ambient, recent-context
+- See Also: LRN-20260630-002
+
+---
+
+## [LRN-20260630-004] correction
+
+**Logged**: 2026-06-30T09:42:00-04:00
+**Priority**: high
+**Status**: active
+**Area**: backend
+
+### Summary
+Owner direct Signal fallback must be last resort; normal assistant status, schedule, and attention questions need deterministic routes before task/reminder clarification.
+
+### Details
+After the music incident repairs, `hows my system` reached `owner_general_chat` and returned a task/reminder clarification. That made the assistant feel broken even though transport worked. Owner DMs like system health, schedule, and attention summaries are core assistant intents, not generic chat or task capture.
+
+### Suggested Action
+When adding owner-DM routing, test common natural phrases through the live hook path and require route classes such as `system_status_request`, `openclaw_health_request`, `attention_summary_request`, or `schedule_request` before accepting fallback behavior.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/tools/tori_dm_router.py, /home/tori/.openclaw/workspace/hooks/tori-dm-unified-router/index.js, /home/tori/.openclaw/workspace/plugins/tori-dm-claim-router/index.test.js
+- Tags: signal, routing, owner-dm, status, schedule, fallback
+- See Also: LRN-20260630-003
+
+---
+
+## [LRN-20260630-005] best_practice
+
+**Logged**: 2026-06-30T15:35:00-04:00
+**Priority**: high
+**Status**: resolved
+**Area**: tests
+
+### Summary
+Dry Signal hook tests must not mutate live reply-rate state.
+
+### Details
+The Tori DM claim-router tests run with dry delivery markers, but the unified hook was still recording those dry replies into `runtime/local/tori-dm-router/hook_state.json`. A later focused test run filled the per-minute reply limiter with synthetic messages, causing deterministic paths to return handled/no-reply in tests and creating a short live-risk window after gateway restart.
+
+### Suggested Action
+When testing live Signal hooks, isolate hook state with `TORI_DM_HOOK_STATE` and skip rate-counter mutation when `TORI_DM_CLAIM_DRY_SEND=1`. If dry tests already polluted live state, clear only the generated rate-limit counters before phone acceptance.
+
+### Metadata
+- Source: error
+- Related Files: /home/tori/.openclaw/workspace/hooks/tori-dm-unified-router/index.js, /home/tori/.openclaw/workspace/plugins/tori-dm-claim-router/index.test.js, /home/tori/.openclaw/workspace/runtime/local/tori-dm-router/hook_state.json
+- Tags: signal, tests, rate-limit, dry-send, owner-dm
+- See Also: LRN-20260630-002, LRN-20260630-003
+
+### Resolution
+- **Resolved**: 2026-06-30T15:35:00-04:00
+- **Notes**: Dry-send runs now skip `recordReply`, the Node test suite uses an isolated `TORI_DM_HOOK_STATE`, and polluted generated live counters were reset.

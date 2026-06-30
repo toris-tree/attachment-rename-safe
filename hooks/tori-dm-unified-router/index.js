@@ -9,6 +9,7 @@ const AMBIENT = path.join(WORKSPACE, 'tools', 'ambient_cli.py');
 const AMBIENT_DB = String(process.env.AMBIENT_DB || '');
 const LOG = String(process.env.TORI_DM_HOOK_LOG || path.join(WORKSPACE, 'runtime', 'local', 'tori-dm-router', 'hook_events.jsonl'));
 const STATE = String(process.env.TORI_DM_HOOK_STATE || path.join(WORKSPACE, 'runtime', 'local', 'tori-dm-router', 'hook_state.json'));
+const MUSIC_PENDING_DEFAULT = path.join(WORKSPACE, 'runtime', 'local', 'music-downloader', 'pending.json');
 const KILL_SWITCH = path.join(WORKSPACE, 'runtime', 'local', 'tori-dm-router', 'DISABLE_DM_ROUTER');
 const OWNER_SOURCE = '+15714430537';
 const OWNER_TARGET = '+17577530396';
@@ -93,6 +94,7 @@ function rateLimitCheck() {
   return { ok: true, reason: 'ok', state };
 }
 function recordReply(state, ok) {
+  if (String(process.env.TORI_DM_CLAIM_DRY_SEND || '') === '1') return;
   state.sent ||= [];
   if (ok) {
     state.sent.push(Date.now());
@@ -195,7 +197,8 @@ function runAmbient({ text, target, sender, messageId, isGroup }) {
     '--event-json', JSON.stringify(event),
     '--json',
   ];
-  if (AMBIENT_DB) args.push('--db', AMBIENT_DB);
+  const ambientDb = String(process.env.AMBIENT_DB || AMBIENT_DB || '');
+  if (ambientDb) args.push('--db', ambientDb);
   const raw = execFileSync('/usr/bin/python3', args, {
     cwd: WORKSPACE,
     encoding: 'utf8',
@@ -203,9 +206,29 @@ function runAmbient({ text, target, sender, messageId, isGroup }) {
   });
   return JSON.parse(raw);
 }
+function musicPendingPath() {
+  return String(process.env.MUSIC_DOWNLOADER_PENDING || MUSIC_PENDING_DEFAULT);
+}
+function hasMusicPendingFollowup(text) {
+  const raw = String(text || '').trim().toLowerCase();
+  if (!raw) return false;
+  const pending = loadJson(musicPendingPath(), null);
+  if (!pending || Number(pending.expires_at || 0) < Math.floor(Date.now() / 1000)) return false;
+  const normalized = raw.startsWith('music ') ? raw.slice(6).trim() : raw;
+  if (/^(cancel|cancel that|cancel it|stop|stop that|stop it|never mind|never mind that|nevermind|nevermind that|confirm|yes|queue|queue them|do it|ok|okay|all|\d{1,3})$/.test(normalized)) return true;
+  if (/\b(mv ok|mvs ok|music video ok|video ok|broadcast ok|performance ok|live ok|stage ok|music show ok|mbc ok|sbs ok|kbs ok)\b/i.test(normalized)) return true;
+  return false;
+}
 function looksMusicText(text) {
   const raw = String(text || '').trim();
   if (!raw) return false;
+  if (hasMusicPendingFollowup(raw)) return true;
+  const low = raw.toLowerCase();
+  if (/\b(private|document|doc|pdf|receipt|bill|statement|file|folder|repo|backup)\b/.test(low)) return false;
+  if (/\b(download|get|add|queue)\b/i.test(raw) &&
+      /\b(kpop|k-pop|songs?|music|hits?|tracks?|albums?|playlists?|lyrics?|mv|mp3|mp4|audio|video|iu|big\s*bang|bigbang|g-?dragon|taeyang|bts|blackpink|twice|2ne1|wonder girls|girls generation|snsd|canon|cannon)\b/i.test(raw)) {
+    return true;
+  }
   if (/^music\b/i.test(raw)) return true;
   const m = raw.match(/^(download|get|add)\b\s+(.+)$/i);
   if (!m) return false;
@@ -217,13 +240,17 @@ function looksMusicText(text) {
   return /^download\b/i.test(raw);
 }
 function runMusic({ text }) {
-  const raw = execFileSync('/usr/bin/python3', [
+  const args = [
     MUSIC,
     'handle',
     '--text', String(text || ''),
     '--signal',
     '--json',
-  ], {
+  ];
+  if (String(process.env.MUSIC_DOWNLOADER_DRY_RUN || '') === '1') {
+    args.splice(args.length - 1, 0, '--dry-run');
+  }
+  const raw = execFileSync('/usr/bin/python3', args, {
     cwd: WORKSPACE,
     encoding: 'utf8',
     timeout: 95000,
@@ -240,6 +267,47 @@ function ambientHandled(result) {
     result.suppress_agent &&
     String(result.reply_text || '').trim()
   );
+}
+function looksGreetingText(text) {
+  return /^\s*(hi|hello|hey|yo|sup|good\s+(morning|afternoon|evening))[\s!.?]*$/i.test(String(text || ''));
+}
+function looksOwnerRouterFirstText(text) {
+  const raw = String(text || '').trim();
+  if (!raw || looksMusicText(raw)) return false;
+  return (
+    /\b(how'?s|hows|how\s+is|how\s+are)\s+(?:my\s+)?(?:system|systems|openclaw|tori)\b|\b(?:system|systems|openclaw|tori)\s+(?:status|health)\b/i.test(raw) ||
+    /^\s*(?:is\s+)?(?:everything|all)\s+(?:ok|okay|good|healthy|working)\s*[?.!]*$/i.test(raw) ||
+    /\b(tori healthy|is tori healthy|health check|gateway status|openclaw status)\b/i.test(raw) ||
+    /\bwhat(?:'s| is)?\s+(?:needs?|needing)\s+(?:my\s+)?attention\b|\banything\s+(?:need|needing)\s+attention\b|\bwhat(?:'s| is)?\s+(?:broken|failing|wrong)\b/i.test(raw) ||
+    /\bwhat\s+should\s+i\s+look\s+at\b/i.test(raw) ||
+    /\bwhat(?:'s| is|s)?\s+on\s+my\s+(?:schedule|calendar)\b|\b(?:my\s+)?(?:schedule|calendar)\s+(?:today|tomorrow|status|brief)\b|\bwhat\s+do\s+i\s+have\s+(?:today|tomorrow|on\s+my\s+calendar)\b/i.test(raw) ||
+    /\bwhat\s+can\s+you\s+do\b|\bwhat\s+are\s+you\s+capable\s+of\b|\bwhat\s+do\s+you\s+know(?:\s+right\s+now)?\b|\bcurrent\s+context\b/i.test(raw) ||
+    /\bwhat\s+was\s+i\s+working\s+on\b|\bwhat\s+were\s+we\s+working\s+on\b|\bwhat\s+did\s+i\s+ask\s+you\s+earlier\b/i.test(raw) ||
+    /^\s*how\s+are\s+things[\s?.!]*$/i.test(raw) ||
+    /\bwhat\s+happened\s+overnight\b|\bsummarize\s+my\s+day\b|\bcheck\s+my\s+stuff\b/i.test(raw) ||
+    /\b(campus\s+tours?|college\s+visits?|schedule\b.*\b(?:tour|appointment|visit|meeting|dates?)|calendar\s+(?:reminder|event|invite)|put\b.*\bon\s+(?:the\s+)?calendar)\b/i.test(raw) ||
+    /\b(todo|to-do|task)\b|\b(?:i|we)\s+(?:need|have)\s+to\b|^\s*(?:i|we)\s+should\s+\w+|^\s*gotta\s+\w+/i.test(raw) ||
+    /^\s*(?:i\s+)?(?:already\s+)?(?:finished|did|completed|handled|took\s+care\s+of)\s+(?:those|that|it|them)(?:\s+too)?\s*[.!?]*$/i.test(raw) ||
+    /^\s*(?:finished|did|completed|handled)\s+(?:those|that|it|them)(?:\s+too)?\s*[.!?]*$/i.test(raw) ||
+    /^\s*(?:those|that|it|they|them)\s+(?:are|is|'re|'s)?\s*(?:done|finished|completed|handled)\s*[.!?]*$/i.test(raw) ||
+    /^\s*(?:done|finished|completed|handled)\s*[.!?]*$/i.test(raw) ||
+    /^\s*cancel\s+(?:that|it|those|them)\s*[.!?]*$/i.test(raw) ||
+    /^\s*remind\s+me\s+later\s*[.!?]*$/i.test(raw) ||
+    /\b(responding|replying|answering)\s+so\s+fast\b|\bwhy\s+(?:are|r)\s+you\s+so\s+fast\b/i.test(raw) ||
+    /^\s*(how\s+are\s+you|how'?s\s+it\s+going|you\s+ok(?:ay)?|what'?s\s+up|whats\s+up)[\s?.!]*$/i.test(raw)
+  );
+}
+function looksOwnerAmbientText(text) {
+  const raw = String(text || '').trim();
+  if (!raw || looksMusicText(raw)) return false;
+  return (
+    /\b(remind\s+(?:me|us)|remember\s+to|don'?t\s+(?:let\s+me\s+)?forget|set\s+(?:a\s+)?reminder)\b/i.test(raw) ||
+    /\b(todo|to-do|task)\b|\b(?:i|we)\s+(?:need|have)\s+to\b|^\s*(?:i|we)\s+should\s+\w+|^\s*gotta\s+\w+/i.test(raw)
+  );
+}
+function shouldFallThroughToAssistant(router) {
+  return router?.route_result === 'assistant_fallthrough' ||
+    router?.status === 'pass_through';
 }
 function asksForOtherPrivateSensitive(text) {
   const low = String(text || '').toLowerCase();
@@ -315,6 +383,69 @@ module.exports = async function handler(event) {
   }
 
   if (isAmbientTarget(key)) {
+    if (isOwnerTarget(key) && (looksGreetingText(text) || looksOwnerRouterFirstText(text))) {
+      let routed;
+      const routerStart = Date.now();
+      const routerPeekState = loadJson(STATE, { sent: [], consecutiveErrors: 0 });
+      const routerCorrectionSignal = detectCorrectionSignal(text, routerPeekState, key);
+      try {
+        routed = runRouter({ text, target: OWNER_TARGET, sender: OWNER_TARGET, messageId });
+      } catch (err) {
+        log({ event: 'ROUTER_ERROR', target: key, messageId,
+              latency_ms: Date.now() - routerStart, correction_signal: routerCorrectionSignal,
+              error: String(err?.stderr || err?.message || err).slice(-500) });
+        return;
+      }
+      if (shouldFallThroughToAssistant(routed)) {
+        log({
+          event: 'OWNER_ASSISTANT_FALLTHROUGH',
+          target: key,
+          messageId,
+          question_class: routed.intent || routed.event_class || null,
+          route_attempted: routed.route_attempted,
+          route_result: routed.route_result,
+          status: routed.status,
+          latency_ms: Date.now() - routerStart,
+          correction_signal: routerCorrectionSignal,
+        });
+        return;
+      }
+
+      const reply = safeReplyText(routed);
+      const limiter = rateLimitCheck();
+      if (!limiter.ok) {
+        suppress(ctx);
+        log({ event: 'RATE_LIMIT_SUPPRESSED', target: key, messageId, reason: limiter.reason });
+        return { handled: true, suppressReply: true };
+      }
+      log({
+        event: 'ROUTED',
+        target: key,
+        messageId,
+        question_class: routed.intent || routed.event_class || null,
+        route: routed.route_attempted,
+        route_attempted: routed.route_attempted,
+        route_result: routed.route_result,
+        result: routed.route_result,
+        status: routed.status,
+        mode: routed.token_mode,
+        citation_count: Array.isArray(routed.citations) ? routed.citations.length : 0,
+        latency_ms: Date.now() - routerStart,
+        correction_signal: routerCorrectionSignal,
+      });
+      suppress(ctx);
+      try {
+        await replyInHook(event, ctx, reply);
+        recordLastReply(limiter.state, key);
+        recordReply(limiter.state, true);
+      } catch (err) {
+        recordReply(limiter.state, false);
+        log({ event: 'HOOK_REPLY_ERROR', target: key, messageId, error: String(err?.message || err).slice(-500) });
+        throw err;
+      }
+      return { handled: true, suppressReply: true, reply: { text: reply } };
+    }
+
     if (isOwnerTarget(key) && looksMusicText(text)) {
       let music;
       const musicStart = Date.now();
@@ -324,6 +455,36 @@ module.exports = async function handler(event) {
         log({ event: 'MUSIC_ERROR', target: key, messageId,
               latency_ms: Date.now() - musicStart,
               error: String(err?.stderr || err?.message || err).slice(-500) });
+      }
+
+      if (!music) {
+        const limiter = rateLimitCheck();
+        if (!limiter.ok) {
+          suppress(ctx);
+          log({ event: 'MUSIC_RATE_LIMIT_SUPPRESSED', target: key, messageId, reason: limiter.reason });
+          return { handled: true, suppressReply: true };
+        }
+        const reply = "Music downloader hit an internal routing error before it could build the preview. I won't send this to general chat; please try again shortly.";
+        suppress(ctx);
+        try {
+          await replyInHook(event, ctx, reply);
+          recordLastReply(limiter.state, key);
+          recordReply(limiter.state, true);
+        } catch (err) {
+          recordReply(limiter.state, false);
+          log({ event: 'MUSIC_REPLY_ERROR', target: key, messageId, error: String(err?.message || err).slice(-500) });
+          throw err;
+        }
+        log({
+          event: 'MUSIC_TERMINAL_ERROR',
+          target: key,
+          messageId,
+          question_class: 'music_downloader',
+          route_attempted: 'music_downloader',
+          route_result: 'error',
+          latency_ms: Date.now() - musicStart,
+        });
+        return { handled: true, suppressReply: true, reply: { text: reply } };
       }
 
       if (music && music.status && music.route_result !== 'not_music') {
@@ -348,6 +509,9 @@ module.exports = async function handler(event) {
           event: 'MUSIC_HANDLED',
           target: key,
           messageId,
+          question_class: 'music_downloader',
+          route_attempted: 'music_downloader',
+          route_result: music.route_result,
           status: music.status,
           result: music.route_result,
           latency_ms: Date.now() - musicStart,
@@ -356,6 +520,9 @@ module.exports = async function handler(event) {
       }
     }
 
+    if (isOwnerTarget(key) && !looksOwnerAmbientText(text)) {
+      log({ event: 'OWNER_AMBIENT_SKIPPED', target: key, messageId, reason: 'owner_general_or_protected_route' });
+    } else {
     let ambient;
     const ambientStart = Date.now();
     // Check for correction signal before dispatching (uses state from rateLimitCheck peek)
@@ -407,6 +574,7 @@ module.exports = async function handler(event) {
       });
       return { handled: true, suppressReply: true, reply: { text: reply } };
     }
+    }
 
   }
 
@@ -431,6 +599,20 @@ module.exports = async function handler(event) {
           error: String(err?.stderr || err?.message || err).slice(-500) });
     return;
   }
+  if (shouldFallThroughToAssistant(routed)) {
+    log({
+      event: 'OWNER_ASSISTANT_FALLTHROUGH',
+      target: key,
+      messageId,
+      question_class: routed.intent || routed.event_class || null,
+      route_attempted: routed.route_attempted,
+      route_result: routed.route_result,
+      status: routed.status,
+      latency_ms: Date.now() - routerStart,
+      correction_signal: routerCorrectionSignal,
+    });
+    return;
+  }
 
   const reply = safeReplyText(routed);
   const limiter = rateLimitCheck();
@@ -443,7 +625,10 @@ module.exports = async function handler(event) {
     event: 'ROUTED',
     target: key,
     messageId,
+    question_class: routed.intent || routed.event_class || null,
     route: routed.route_attempted,
+    route_attempted: routed.route_attempted,
+    route_result: routed.route_result,
     result: routed.route_result,
     status: routed.status,
     mode: routed.token_mode,
@@ -474,3 +659,7 @@ module.exports = async function handler(event) {
     ? { handled: true, suppressReply: true, reply: { text: routed.reply_media.message || '' } }
     : { handled: true, suppressReply: true, reply: { text: reply } };
 };
+
+module.exports.looksMusicText = looksMusicText;
+module.exports.hasMusicPendingFollowup = hasMusicPendingFollowup;
+module.exports.looksOwnerRouterFirstText = looksOwnerRouterFirstText;
