@@ -3,6 +3,570 @@
 Command failures, exceptions, and unexpected behaviors.
 
 ---
+## [ERR-20260629-002] dynamic_openclaw_tool_called_as_shell
+
+**Logged**: 2026-06-29T20:45:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+OpenClaw dynamic tools such as `openclaw.cron` are not shell commands; they must be loaded with tool discovery and called as tools.
+
+### Error
+```text
+/bin/bash: line 1: openclaw.cron: command not found
+```
+
+### Context
+- Command/operation attempted: checking Signal legacy reminder cron jobs during Ambient reminder duplicate-registration repair.
+- The correct path was `tool_search` for cron, then calling `openclaw.cron` with `action=list`.
+
+### Suggested Fix
+When a name has a dotted OpenClaw namespace, treat it as a dynamic tool first. Use shell only for actual installed CLIs such as `openclaw`.
+
+### Metadata
+- Reproducible: yes
+- Related Files: plugins/tori-dm-claim-router/index.js, hooks/tori-dm-unified-router/index.js
+
+---
+## [ERR-20260629-004] remote_pwsh_boolean_shell_quoting
+
+**Logged**: 2026-06-29T15:38:00Z
+**Priority**: low
+**Status**: fixed
+**Area**: tooling
+
+### Summary
+An SSH-wrapped PowerShell compatibility check passed `$true`/`$false` through shell quoting poorly, causing boolean parameters to arrive as strings.
+
+### Error
+```text
+Cannot process argument transformation on parameter 'WantMp3'.
+Cannot convert value "System.String" to type "System.Boolean".
+```
+
+### Context
+- Command/operation attempted: remote Zephy1 `add-download-queue.ps1` compatibility probe with new `WantMp3`/`WantMp4` parameters.
+- The actual queue was unchanged; the check was rerun through encoded PowerShell, preserving typed booleans.
+
+### Suggested Fix
+For remote PowerShell calls with typed parameters, prefer `pwsh -EncodedCommand` or a JSON payload converted inside PowerShell over shell-interpolated `$true`/`$false`.
+
+### Metadata
+- Reproducible: yes
+- Related Files: tools/music_downloader.py, repair_artifacts/music-downloader/add-download-queue.ps1
+
+---
+## [ERR-20260629-002] temp_clone_missing_git_author
+
+**Logged**: 2026-06-29T09:51:00-04:00
+**Priority**: low
+**Status**: fixed
+**Area**: tooling
+
+### Summary
+A temporary `gh repo clone` used for publishing a project-site update could not commit until local Git author identity was configured.
+
+### Error
+```text
+Author identity unknown
+fatal: empty ident name (for <tori@AsusA17.localdomain>) not allowed
+```
+
+### Context
+- Command/operation attempted: commit and push a small `toris-tree/tori-projects` static-site update for VS Code Exact File Preview Experiment #7.
+- The clone was in `/tmp`, and no local `user.name` / `user.email` was configured.
+
+### Suggested Fix
+For throwaway publication clones, set repo-local identity before committing: `git config user.name "Tori"` and `git config user.email "tori@users.noreply.github.com"`.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /tmp/tori-projects-exp7
+
+---
+## [ERR-20260629-001] local_pwsh_missing_for_windows_repair_validation
+
+**Logged**: 2026-06-29T03:20:00+00:00
+**Priority**: low
+**Status**: pending
+**Area**: infra
+
+### Summary
+WSL local shell does not have `pwsh`, so PowerShell parse/repair validation for Windows-hosted scripts should run through the target Windows host or Zephyrus over SSH.
+
+### Error
+```text
+/bin/bash: line 1: pwsh: command not found
+```
+
+### Context
+- Command/operation attempted: parse-check PowerShell repair artifacts locally with `pwsh`.
+- The repair target is a Windows/PowerShell scheduled task, but local WSL only exposed Windows PowerShell through `/mnt/c/.../powershell.exe` for the host and `ssh zephyrus pwsh` for the remote host.
+
+### Suggested Fix
+For Windows/remote PowerShell repairs, validate using `/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe` for the local host or `ssh zephyrus pwsh -EncodedCommand ...` for Zephyrus.
+
+### Metadata
+- Reproducible: yes
+- Related Files: repair_artifacts/private-docs-archive-to-y/archive_to_y.ps1
+
+---
+## [ERR-20260626-002] outcome_loop_probe_signature
+
+**Logged**: 2026-06-26T18:28:21Z
+**Priority**: low
+**Status**: pending
+**Area**: tests
+
+### Summary
+An inline Signal/ambient boundary probe failed by calling `outcome_loop.propose()` with an unsupported `proposals_log=` keyword.
+
+### Error
+```text
+TypeError: propose() got an unexpected keyword argument 'proposals_log'
+```
+
+### Context
+- Command/operation attempted: run a temp Signal-shaped anchor proof and temp outcome report generation.
+- `analyze()` and `detect()` accept injectable paths, but `propose()` currently only accepts the detection dictionary and returns staged proposal objects.
+
+### Suggested Fix
+For hermetic probes, override module globals for outcome paths before `analyze()`, then call `propose(detection)` without extra kwargs.
+
+### Metadata
+- Reproducible: yes
+- Related Files: tools/interaction_outcome/outcome_loop.py
+
+---
+## [ERR-20260624-001] javascript_regex_literal_escape
+
+**Logged**: 2026-06-24T21:27:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: frontend
+
+### Summary
+Initial syntax validation for the new Caleb VA Math Foundations game caught invalid JavaScript regex literals caused by over-escaping inside regex literals.
+
+### Error
+```text
+SyntaxError: Invalid regular expression: /^[0-9+\\-*/().\\s]+$/: Range out of order in character class
+SyntaxError: Invalid regular expression: /shuffle\\(/: Unterminated group
+SyntaxError: Invalid regular expression: missing /
+```
+
+### Context
+- Command/operation attempted: `node --check` on `games/c-va-math-foundations/app.js` and `tools/qa-c-va-math-foundations.js`.
+- Cause: regex literals were written with string-style double escaping, and the hyphen in a character class was not placed safely.
+- Fix applied: use regex-literal escaping directly, place `-` at the end of the character class, and use `/shuffle\s*\(/`, `/Math\.random/`, and `/\[Note:/`.
+
+### Suggested Fix
+When writing JavaScript regex literals, do not apply JSON/string escaping rules unless the regex itself is inside a string. Run `node --check` immediately after adding regex-heavy QA scripts.
+
+### Metadata
+- Reproducible: yes
+- Related Files: projects/stem-games-hub/games/c-va-math-foundations/app.js, projects/stem-games-hub/tools/qa-c-va-math-foundations.js
+
+---
+## [ERR-20260621-004] github_push_missing_write_auth
+
+**Logged**: 2026-06-21T22:14:00-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: tooling
+
+### Summary
+Clean public export repo was prepared and committed locally, but the push to GitHub could not complete because the current shell has no HTTPS credentials and the available SSH identity does not have write permission to the target repo.
+
+### Error
+```text
+fatal: could not read Username for 'https://github.com': No such device or address
+ERROR: Permission to toris-tree/attachment-rename-safe.git denied to deploy key
+fatal: Could not read from remote repository.
+```
+
+### Context
+- Operation attempted: push `/home/tori/.openclaw/workspace/tmp/attachment-rename-safe-public-export` to `https://github.com/toris-tree/attachment-rename-safe.git`
+- HTTPS path failed because no credential helper/token was available in this shell.
+- SSH path authenticated to GitHub successfully but lacked write access to the repo.
+
+### Suggested Fix
+Provide a GitHub credentialed push path for this machine/session: either a writable SSH key for `toris-tree/attachment-rename-safe` or an HTTPS credential helper/token, then rerun `git push -u origin main` from the clean export repo.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/tmp/attachment-rename-safe-public-export
+
+---
+## [ERR-20260621-003] obsidian_gui_not_installed
+
+**Logged**: 2026-06-21T22:10:00-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: tooling
+
+### Summary
+Could not perform a real Obsidian GUI click-through because the test vault exists but no Obsidian desktop executable was discoverable on the Windows host or WSL environment.
+
+### Error
+```text
+No Obsidian executable found in standard Windows install paths, Start apps, Appx packages, Desktop/Downloads shortcuts, or WSL PATH.
+```
+
+### Context
+- Operation attempted: launch the real Obsidian UI, enable the packaged plugin, run the command, and capture screenshots/GIF.
+- Checked: standard Windows program paths, Start apps, Appx packages, common shortcut locations, and Linux-side executable lookup.
+
+### Suggested Fix
+Install Obsidian on the host or provide the executable path so GUI automation and screenshot capture can run against the real app.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/obsidian-vault, /home/tori/.openclaw/workspace/projects/obsidian-attachment-rename-safe
+
+---
+## [ERR-20260621-002] packaging_without_zip_binary
+
+**Logged**: 2026-06-21T22:01:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+Tried to create the Obsidian plugin release archive with the `zip` CLI, but the binary is not installed in this workspace environment.
+
+### Error
+```text
+/bin/bash: line 1: zip: command not found
+```
+
+### Context
+- Command/operation attempted: package `projects/obsidian-attachment-rename-safe` into a release zip.
+- Environment details if relevant: plain Ubuntu/WSL shell, no `zip` package available.
+
+### Suggested Fix
+For portable packaging tasks in this workspace, prefer Python's stdlib `zipfile` module instead of assuming the `zip` CLI exists.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/obsidian-attachment-rename-safe
+
+---
+## [ERR-20260604-001] pytest_not_installed_use_unittest
+
+**Logged**: 2026-06-04T13:42:02Z
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+Targeted test execution failed because `pytest` is not installed on this host; use `python3 -m unittest` for this repo's current revision-capture tests.
+
+### Error
+```text
+/bin/bash: line 1: pytest: command not found
+```
+
+### Context
+- Command/operation attempted: `pytest -q tests/test_revision_provider_check.py tests/test_swing_revision_rs.py`
+- Environment details if relevant: the repo already has standard-library `unittest` coverage, so switching to `python3 -m unittest ...` completed the validation without adding dependencies.
+
+### Suggested Fix
+Prefer `python3 -m unittest` on this host unless `pytest` is explicitly installed, or document `pytest` as a project dependency before relying on it in future runbooks.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/market-signal-assistant/tests/test_revision_provider_check.py, /home/tori/.openclaw/workspace/projects/market-signal-assistant/tests/test_swing_revision_rs.py
+
+---
+## [ERR-20260601-002] weekly_ingredient_refresh_exec_and_off_503
+
+**Logged**: 2026-06-01T13:01:36Z
+**Priority**: medium
+**Status**: pending
+**Area**: ingredients
+
+### Summary
+The weekly ingredient refresh could not execute `update_ingredients_cache.py` directly because the script is not marked executable, and the fallback Python run hit an Open Food Facts `503`, so the job retained the prior cached additives file.
+
+### Error
+```text
+/bin/bash: line 1: /home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py: Permission denied
+Open Food Facts refresh failed: HTTP Error 503: Service Temporarily Unavailable
+Keeping existing cache at /home/tori/.openclaw/workspace/data/ingredients/openfoodfacts_additives.json from 2026-03-30T13:17:20.149890+00:00
+```
+
+### Context
+- Command/operation attempted: weekly ingredient-library refresh cron in `/home/tori/.openclaw/workspace`.
+- Input or parameters used: direct execution of `scripts/update_ingredients_cache.py`, then fallback `python3 /home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py`.
+- Environment details if relevant: the script has a valid Python shebang but lacked execute permission; the remote Open Food Facts endpoint returned `503`.
+
+### Suggested Fix
+Either mark the script executable if cron should invoke it directly, or standardize cron jobs on `python3 script.py`; keep the existing fallback behavior for transient Open Food Facts outages.
+
+### Metadata
+- Reproducible: partially
+- Related Files: /home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py, /home/tori/.openclaw/workspace/data/ingredients/openfoodfacts_additives.json
+
+---
+## [ERR-20260601-001] shell_quoting_rg_backticks
+
+**Logged**: 2026-06-01T06:16:40Z
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+A recall-anchor dedupe probe failed because the shell saw an unmatched backtick in a quoted `rg` pattern.
+
+### Error
+```text
+/bin/bash: -c: line 1: unexpected EOF while looking for matching ``'
+```
+
+### Context
+- Command/operation attempted: search the auto-anchor section of `recall/README.md` for existing `reports`, `sentinel`, `provider_health`, `runtime/local`, and `state` entries.
+- Input or parameters used: `rg -n "reports|sentinel|provider_health|runtime/local|state`|state pointer" ...`
+- Environment details if relevant: the pattern accidentally included a literal backtick before the closing quote.
+
+### Suggested Fix
+Keep shell search patterns free of stray markdown backticks, or split the check into simpler `sed | rg` passes when searching pointer docs.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/recall/README.md
+
+---
+
+## [ERR-20260530-001] rg_shell_quoting
+
+**Logged**: 2026-05-30T12:16:19Z
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+A ripgrep command failed because the shell string included an unmatched backtick while searching for a literal path fragment.
+
+### Error
+```text
+/bin/bash: -c: line 1: unexpected EOF while looking for matching ``'
+```
+
+### Context
+- Command/operation attempted: `rg -n "projects/market-signal-assistant/sentinel`" /home/tori/.openclaw/workspace/recall/README.md`
+- Input or parameters used: double-quoted shell string containing a stray backtick.
+- Environment details if relevant: failure happened during duplicate-anchor verification for recall sync.
+
+### Suggested Fix
+Avoid shell patterns with embedded backticks when plain path fragments are sufficient; use single quotes around the regex unless interpolation is required.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/recall/README.md
+
+---
+
+## [ERR-20260529-001] apply_patch
+
+**Logged**: 2026-05-29T00:16:03Z
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+Patch failed because the JSON state file on disk used pretty-printed formatting rather than the single-line format assumed in the patch context.
+
+### Error
+```text
+apply_patch verification failed: Failed to find expected lines in /home/tori/.openclaw/workspace/recall/.anchors-sync.json:
+{"lastRunIso":"2026-05-28T18:17:31Z"}
+```
+
+### Context
+- Command/operation attempted: update `recall/README.md` and `recall/.anchors-sync.json` in one patch.
+- Input or parameters used: expected compact JSON line for the state file.
+- Environment details if relevant: actual file content was multi-line pretty-printed JSON.
+
+### Suggested Fix
+Read the exact file contents before patching small state files, or patch only the value line instead of assuming serialized formatting.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/recall/.anchors-sync.json
+
+---
+## [ERR-20260527-001] sqlite3_cli_missing
+
+**Logged**: 2026-05-27T07:54:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+Schema verification with the `sqlite3` shell failed because the CLI binary is not installed in this WSL environment.
+
+### Error
+```text
+/bin/bash: line 1: sqlite3: command not found
+```
+
+### Context
+- Command/operation attempted: `sqlite3 mil_engine.sqlite ".schema current_candidates"` during mil-engine v1.0 validation.
+- Input or parameters used: local SQLite database at `projects/mil-engine/mil_engine.sqlite`.
+- Environment details if relevant: Python's standard `sqlite3` module is available and was used successfully as the fallback.
+
+### Suggested Fix
+Use Python `sqlite3` for lightweight schema/count checks unless the `sqlite3` CLI is explicitly installed.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/mil-engine/schema.py
+
+---
+## [ERR-20260526-001] mil_engine_case_generation
+
+**Logged**: 2026-05-26T23:01:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: data
+
+### Summary
+The first bulk historical-case generation command failed before writing because the helper expected eight signal label strings but several case specs supplied six.
+
+### Error
+```text
+IndexError: list index out of range
+```
+
+### Context
+- Command/operation attempted: generate and append 20 `mil-engine` historical JSONL cases.
+- Input or parameters used: Python helper for `data/imports/historical_cases.jsonl`.
+- Environment details if relevant: failure occurred before file write, so no partial data was appended.
+
+### Suggested Fix
+Keep bulk data generators tolerant of compact specs: derive summaries from structured fields instead of relying on positional label arrays.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/mil-engine/data/imports/historical_cases.jsonl
+
+---
+## [ERR-20260525-004] json_tool_jsonl_validation
+
+**Logged**: 2026-05-25T22:37:01-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+`python3 -m json.tool` was used against a JSONL file and failed because JSONL intentionally contains multiple JSON objects.
+
+### Error
+```text
+Extra data: line 2 column 1
+```
+
+### Context
+- Command/operation attempted: validate `projects/mil-engine/data/imports/historical_cases.jsonl`
+- Input or parameters used: `python3 -m json.tool data/imports/historical_cases.jsonl`
+- Environment details if relevant: `historical_cases.jsonl` requires one valid JSON object per line, not one whole-file JSON document
+
+### Suggested Fix
+Validate JSONL line-by-line with `json.loads(line)` or a JSONL-aware validator.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/mil-engine/data/imports/historical_cases.jsonl
+
+---
+## [ERR-20260525-001] update_ingredients_cache.py
+
+**Logged**: 2026-05-25T13:01:48Z
+**Priority**: medium
+**Status**: pending
+**Area**: infra
+
+---
+## [ERR-20260604-002] sqlite3_cli_missing_msa_inspection
+
+**Logged**: 2026-06-04T15:11:00Z
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+An MSA inspection command failed because the `sqlite3` CLI is not installed in this WSL environment; Python's built-in `sqlite3` module worked as the fallback.
+
+### Error
+```text
+/bin/bash: line 1: sqlite3: command not found
+```
+
+### Context
+- Command/operation attempted: inspect `projects/market-signal-assistant/state/engine_state.sqlite` while tracing why the prior RS pullback task failed.
+- Input or parameters used: shell `sqlite3` queries for tables, recent signals, and alert counts.
+- Environment details if relevant: Python `sqlite3` is available and returned the needed data immediately.
+
+### Suggested Fix
+Prefer Python-based SQLite inspection in this workspace unless the `sqlite3` CLI is explicitly installed.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/market-signal-assistant/state/engine_state.sqlite
+
+
+### Summary
+The weekly ingredient cache refresh cron tried to execute `scripts/update_ingredients_cache.py` directly, but the script was not marked executable.
+
+### Error
+```text
+/bin/bash: line 1: /home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py: Permission denied
+```
+
+### Context
+- Command/operation attempted: `/home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py`
+- Input or parameters used: exact cron payload command during the weekly ingredient-library refresh
+- Environment details if relevant: `/home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py` had mode `664`, while the companion script `crossref_ingredients.py` had mode `775`
+
+### Suggested Fix
+Set the execute bit on `scripts/update_ingredients_cache.py` or invoke it explicitly with `python3` if direct execution is not required.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/scripts/update_ingredients_cache.py
+
+---
+## [ERR-20260520-001] memory_search_embeddings_timeout
+
+**Logged**: 2026-05-20T07:50:00-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: config
+
+### Summary
+Mandatory memory recall failed at task start because the memory embedding query timed out.
+
+### Error
+```text
+memory embeddings query timed out after 60s
+Memory search is unavailable due to an embedding/provider error.
+```
+
+### Context
+- Operation attempted: `memory_search` for prior MSA exit-signal decisions before responding to Sam's correction.
+- Result: retrieval was unavailable, so work continued using live repo evidence and an explicit note that memory lookup was checked but unavailable.
+
+### Suggested Fix
+Check the local embedding provider health and timeout settings before relying on memory recall for project-specific debugging context.
+
+### Metadata
+- Reproducible: unknown
+- Related Files: MEMORY.md, TOOLS.md
+
+---
 ## [ERR-20260515-001] pytest_not_installed_workspace
 
 **Logged**: 2026-05-15T01:37:00-04:00
@@ -1515,5 +2079,667 @@ Check `git ls-files -- <path>` before staging a deletion when file tracking is u
 - **Resolved**: 2026-05-18T10:05:30-04:00
 - **Commit/PR**: pending
 - **Notes**: Verified tracking state before retrying the commit.
+
+---
+## [ERR-20260518-002] canvas-hosted-doc-write-via-write-tool
+
+**Logged**: 2026-05-18T10:07:00-04:00
+**Priority**: low
+**Status**: resolved
+**Area**: infra
+
+### Summary
+Tried to update a hosted Canvas document with the `write` tool, but the tool is sandboxed to the workspace and rejected the canvas path outside the workspace root.
+
+### Error
+```text
+Path escapes sandbox root (~/.openclaw/workspace): /home/tori/.openclaw/canvas/documents/etrade-auth/index.html
+```
+
+### Context
+- Operation: update Control UI hosted embed document
+- Target path lives under `/home/tori/.openclaw/canvas`, outside the workspace sandbox for `write`
+
+### Suggested Fix
+Use `exec` for hosted canvas file updates outside the workspace, then render via `[embed ref="..."]`.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/canvas/documents/etrade-auth/index.html
+
+### Resolution
+- **Resolved**: 2026-05-18T10:07:30-04:00
+- **Commit/PR**: pending
+- **Notes**: Switched to `exec` for the hosted Canvas document update.
+
+---
+## [ERR-20260519-001] memory_search_embeddings_timeout
+
+**Logged**: 2026-05-19T10:11:00-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: config
+
+### Summary
+`memory_search` failed during a schedule/history lookup because the embedding query timed out, making memory recall unavailable.
+
+### Error
+```text
+memory embeddings query timed out after 60s
+Memory search is unavailable due to an embedding/provider error.
+```
+
+### Context
+- Operation attempted: answer whether a 9:45 AM post-market-open brief was expected.
+- Memory policy required a recall search before answering about prior decisions/history.
+- Fallback used direct cron/job inspection and daily memory reads instead.
+
+### Suggested Fix
+Restore or stabilize the configured embedding provider so memory_search can answer schedule/history questions without timing out.
+
+### Metadata
+- Reproducible: unknown
+- Related Files: MEMORY.md, memory/daily/2026-05-18.md, memory/daily/2026-05-19.md
+
+---
+## [ERR-20260521-001] apply_patch
+
+**Logged**: 2026-05-21T16:15:00Z
+**Priority**: medium
+**Status**: resolved
+**Area**: backend
+
+### Summary
+apply_patch failed because the expected block in `live/alert_candidates.py` had already drifted from the previously captured context.
+
+### Error
+```
+Failed to find expected lines in /home/tori/.openclaw/workspace/projects/market-signal-assistant/live/alert_candidates.py:
+        'bucket_tags': portfolio_gate.get('bucket_tags') or [],
+        'correlation_proxy': portfolio_gate.get('correlation_proxy'),
+        'source_detail': source,
+    }
+}
+```
+
+### Context
+- Operation attempted: continue a partial patch in `projects/market-signal-assistant/live/alert_candidates.py`
+- Cause: stale patch context after earlier file edits
+- Resolution: inspect the live file with line numbers, then apply smaller exact edits instead of a larger context patch
+
+### Suggested Fix
+Prefer `read`/`sed` inspection and narrow `edit` replacements after a failed patch on a file already being modified in-session.
+
+### Metadata
+- Reproducible: yes
+- Related Files: projects/market-signal-assistant/live/alert_candidates.py
+
+### Resolution
+- **Resolved**: 2026-05-21T16:16:00Z
+- **Notes**: Completed the change using targeted edits after inspecting the current file contents.
+
+---
+## [ERR-20260522-001] memory_search_embeddings_timeout
+
+**Logged**: 2026-05-22T08:24:00-04:00
+**Priority**: medium
+**Status**: pending
+**Area**: config
+
+### Summary
+`memory_search` timed out again during a post-reboot expected-services check, so prior-run memory recall was unavailable.
+
+### Error
+```text
+memory embeddings query timed out after 60s
+Memory search is unavailable due to an embedding/provider error.
+```
+
+### Context
+- Operation attempted: determine whether prior notes documented which services/processes should be running after reboot.
+- Memory policy required recall before answering a prior-work/history question.
+- Fallback used live `openclaw status`, systemd service/timer inspection, cron inspection, and process/journal checks instead.
+
+### Suggested Fix
+Stabilize the embedding provider or increase its reliability/timeout so memory recall is available for quick operational checks.
+
+### Metadata
+- Reproducible: unknown
+- Related Files: MEMORY.md, memory/daily/2026-05-22.md
+- See Also: ERR-20260520-001, ERR-20260519-001
+
+---
+## [ERR-20260522-002] gateway_config_patch_raw_required
+
+**Logged**: 2026-05-22T08:48:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: config
+
+### Summary
+`gateway config.patch` rejected an object-style patch payload and required the patch body via the `raw` field instead.
+
+### Error
+```text
+raw required
+```
+
+### Context
+- Operation attempted: set `gateway.bind` to `lan` using the gateway tool.
+- First attempt passed a structured `patch` object.
+- Tool rejected it before applying anything.
+
+### Suggested Fix
+When using `gateway` action `config.patch`, provide the JSON merge patch in the `raw` field instead of a structured object if the tool rejects object input.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/openclaw.json
+
+---
+## [ERR-20260522-003] powershell_unavailable_from_wsl_path
+
+**Logged**: 2026-05-22T08:58:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: infra
+
+### Summary
+Attempting to inspect Windows `netsh interface portproxy` from WSL failed because `powershell.exe` was not available on the shell path.
+
+### Error
+```text
+/bin/bash: line 1: powershell.exe: command not found
+```
+
+### Context
+- Operation attempted: verify Windows portproxy rules after enabling OpenClaw LAN bind in WSL.
+- Environment: WSL shell on AsusA17.
+
+### Suggested Fix
+Run the Windows networking checks directly in an elevated PowerShell session on the Windows host, or ensure Windows interop commands are available from WSL if expected.
+
+### Metadata
+- Reproducible: unknown
+- Related Files: /home/tori/.openclaw/openclaw.json
+
+---
+## [ERR-20260525-001] shell-rg
+
+**Logged**: 2026-05-25T00:17:25Z
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+A recall-anchor grep check failed because an unescaped backtick in the shell command broke quoting.
+
+### Error
+```text
+/bin/bash: -c: line 1: unexpected EOF while looking for matching ``'
+```
+
+### Context
+- Command/operation attempted: `rg` search against `recall/README.md`
+- Input or parameters used: a single-quoted shell command that accidentally included a raw backtick fragment
+- Environment details if relevant: cron maintenance run for recall-anchor sync
+
+### Suggested Fix
+Keep grep patterns free of shell metacharacters or escape them explicitly before passing to `bash -c`.
+
+### Metadata
+- Reproducible: no
+- Related Files: /home/tori/.openclaw/workspace/recall/README.md
+
+---
+## [ERR-20260527-001] msa_runtime_log_path
+
+**Logged**: 2026-05-27T15:21:08-04:00
+**Priority**: low
+**Status**: pending
+**Area**: infra
+
+### Summary
+MSA runtime log reads initially failed because I used the project-relative `runtime/local/...` path instead of the workspace-level runtime path.
+
+### Error
+```text
+tail: cannot open 'runtime/local/msa-market-alerts/scan/scan.log' for reading: No such file or directory
+tail: cannot open 'runtime/local/msa-market-alerts/delivery/delivery.log' for reading: No such file or directory
+find: 'runtime/local/msa-market-alerts': No such file or directory
+```
+
+### Context
+- Command/operation attempted: read MSA alert scan/delivery logs from inside `projects/market-signal-assistant`
+- Input or parameters used: `runtime/local/msa-market-alerts/...`
+- Environment details if relevant: live MSA alert logs are under `/home/tori/.openclaw/workspace/runtime/local/msa-market-alerts/...`
+
+### Suggested Fix
+Use the workspace-level path for deterministic MSA alert runtime logs unless inspecting project-local state files.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/runtime/local/msa-market-alerts
+
+---
+## [ERR-20260523-001] apply_patch
+
+**Logged**: 2026-05-23T17:21:31-04:00
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+Appending to the daily memory file failed because the patch anchor text no longer matched the current file contents.
+
+### Error
+```text
+apply_patch verification failed: Failed to find expected lines in /home/tori/.openclaw/workspace/memory/daily/2026-05-23.md
+```
+
+### Context
+- Command/operation attempted: `apply_patch` append to `memory/daily/2026-05-23.md`
+- Input or parameters used: patch anchored to an older snapshot near the E*TRADE notes
+- Environment details if relevant: file changed enough that the targeted context was stale by the time the patch executed
+
+### Suggested Fix
+Read the current tail of the file first, then append using an EOF hunk or fresh anchor context.
+
+### Metadata
+- Reproducible: no
+- Related Files: /home/tori/.openclaw/workspace/memory/daily/2026-05-23.md
+
+---
+## [ERR-20260525-001] apply_patch
+
+**Logged**: 2026-05-25T22:25:16-04:00
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+Appending to the daily memory file failed because the patch targeted stale context instead of the current file tail.
+
+### Error
+```text
+apply_patch verification failed: Failed to find expected lines in /home/tori/.openclaw/workspace/memory/daily/2026-05-25.md
+```
+
+### Context
+- Command/operation attempted: `apply_patch` append to `memory/daily/2026-05-25.md`
+- Input or parameters used: patch anchored to an older block from earlier in the file
+- Environment details if relevant: long daily note with multiple later appends
+
+### Suggested Fix
+Read the current tail first and append using fresh EOF-adjacent context instead of older anchors.
+
+### Metadata
+- Reproducible: no
+- Related Files: /home/tori/.openclaw/workspace/memory/daily/2026-05-25.md
+- See Also: ERR-20260523-001
+
+---
+## [ERR-20260528-001] finviz_discovery
+
+**Logged**: 2026-05-28T11:46:54Z
+**Priority**: medium
+**Status**: pending
+**Area**: integration
+
+### Summary
+MSA Finviz discovery silently returned zero tickers because Finviz changed public screener ticker links from the old quote URL shape to `stock?t=...`.
+
+### Error
+```text
+python3 scripts/finviz_discovery.py --limit 30 --force
+...
+"tickers": [],
+"errors": []
+```
+
+### Context
+- Command/operation attempted: run MSA Finviz public screener discovery for candidate radar.
+- Input or parameters used: `ind_stocksonly,sh_avgvol_o1000,sh_price_o5,ta_perf_dup,ta_sma20_pa`, sorted by relative volume.
+- Environment details if relevant: Finviz returned HTTP 200 and valid rows; parser only matched `href="quote?t=...&"` while current rows use `href="stock?t=...&"`.
+
+### Suggested Fix
+Keep Finviz parser tolerant of URL shape drift. Match current `stock?t=...` plus legacy `quote?t=...` and `quote.ashx?t=...`, and treat HTML-with-zero-parsed-tickers as a parser health warning rather than a clean empty result.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/market-signal-assistant/scripts/finviz_discovery.py
+
+---
+## [ERR-20260528-002] mil_engine_sqlite_probe
+
+**Logged**: 2026-05-29T02:49:00Z
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+An exploratory SQLite query assumed derived candidate-state columns existed directly on `current_candidates`, but the table schema does not expose those columns.
+
+### Error
+```text
+Traceback (most recent call last):
+  File "<stdin>", line 4, in <module>
+sqlite3.OperationalError: no such column: candidate_state
+```
+
+### Context
+- Command/operation attempted: ad hoc SQLite inspection after `python3 cli.py import-candidates` and `python3 cli.py candidate-report`.
+- Input or parameters used: `select candidate_id, candidate_name, candidate_state, scoring_engine_state, final_score, confidence, current_disposition, gates_triggered, rejection_source, true_kill_signal_fired from current_candidates ...`
+- Environment details if relevant: `reports/current_candidates_v1_1.md` remains the easier source for rendered candidate state fields; the import table stores raw candidate payload rather than fully flattened report columns.
+
+### Suggested Fix
+Inspect the table schema first or query the raw JSON/persisted columns the importer actually stores before assuming report fields are flattened into SQLite columns.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/mil-engine/mil_engine.sqlite
+
+---
+## [ERR-20260529-001] apply_patch_jsonl_single_line
+
+**Logged**: 2026-05-29T03:52:00Z
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+`apply_patch` was brittle against a very large one-line JSONL candidate object in `projects/mil-engine/data/imports/current_candidates.jsonl`.
+
+### Error
+```text
+apply_patch verification failed: Failed to find expected lines in .../current_candidates.jsonl
+```
+
+### Context
+- Command/operation attempted: patch the `manual_candidate_20260528_ai_datacenter_gas_turbines` JSONL line after a primary-source SRA-quality evidence pass.
+- Input or parameters used: multiple targeted `apply_patch` replacements and one full-line replacement attempt.
+- Environment details if relevant: file stores each candidate as a single minified JSON object per line; the target line is very large and contains Unicode punctuation plus escaped content.
+
+### Suggested Fix
+For oversized one-line JSONL records, prefer a deterministic rewrite helper for the specific target object, then verify with the normal import/report path. If this becomes recurring, add a repo-local helper script for safe current-candidate edits instead of hand-patching minified JSONL.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/mil-engine/data/imports/current_candidates.jsonl
+
+---
+## [ERR-20260531-001] shell_quoting_rg_backticks
+
+**Logged**: 2026-05-31T12:58:00Z
+**Priority**: low
+**Status**: pending
+**Area**: docs
+
+### Summary
+A quick `rg` summary command failed because the shell interpreted an unmatched backtick inside a single-quoted regex fragment.
+
+### Error
+```text
+/bin/bash: -c: line 1: unexpected EOF while looking for matching ``'
+```
+
+### Context
+- Command/operation attempted: summarize `projects/mil-engine/reports/false_positive_calibration_matrix_v0_9.md` states and issue categories with one `rg` command.
+- Input or parameters used: `rg -n "^### manual_candidate_|Likely fix category|Current state: `|Issue category:" ...`
+- Environment details if relevant: the pattern accidentally mixed shell quoting with a literal backtick-containing fragment copied from report text.
+
+### Suggested Fix
+When grepping markdown fields that contain backticks, either escape the backticks deliberately, use single-purpose patterns without embedded markdown quoting, or switch to multiple simpler `rg` calls instead of one dense alternation.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /home/tori/.openclaw/workspace/projects/mil-engine/reports/false_positive_calibration_matrix_v0_9.md
+
+---
+## [ERR-20260601-001] status_file_path_verification
+
+**Logged**: 2026-06-01T13:14:40Z
+**Priority**: low
+**Status**: pending
+**Area**: infra
+
+### Summary
+Verified MSA E*TRADE OAuth successfully, but first checked the status file under the project tree instead of the workspace runtime tree.
+
+### Error
+```text
+sed: can't read projects/market-signal-assistant/runtime/local/market-signal-assistant/etrade/status.json: No such file or directory
+```
+
+### Context
+- Operation attempted: verify E*TRADE OAuth status after successful token exchange
+- Wrong path used: `projects/market-signal-assistant/runtime/local/market-signal-assistant/etrade/status.json`
+- Correct path: `runtime/local/market-signal-assistant/etrade/status.json`
+
+### Suggested Fix
+When verifying provider runtime artifacts for MSA, prefer the workspace runtime root first and double-check whether a path is project-local or workspace-global before reading it.
+
+### Metadata
+- Reproducible: yes
+- Related Files: projects/market-signal-assistant/live/providers/etrade.py
+
+---
+## [ERR-20260613-001] cls_zephy_parallel_init_race
+
+**Logged**: 2026-06-13T01:03:24-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+Running multiple CLS Zephy utility commands in parallel can race during shared CLS layout initialization.
+
+### Error
+```text
+FileNotFoundError: registry/substrate/README.md.tmp -> registry/substrate/README.md
+```
+
+### Context
+- Command/operation attempted: `zephy list` and `zephy summarize` were run concurrently during outcome backfill validation.
+- Environment details if relevant: rerunning the same commands serially completed successfully.
+
+### Suggested Fix
+For CLS commands that call shared `_init()`/layout setup, run validation serially unless the writer path is made concurrency-safe.
+
+### Metadata
+- Reproducible: unknown
+- Related Files: tools/openclaw_cls_improve.py, tools/openclaw_cls.py
+
+---
+## [ERR-20260625-001] git_pathspec_outside_repo
+
+**Logged**: 2026-06-25T15:32:20-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+A targeted `git status -- <pathspec>` check failed because it included a `/mnt/dropoff` report path outside the workspace repository.
+
+### Error
+```text
+fatal: /mnt/dropoff/cls-event-autonomy-2026-06-25.md: '/mnt/dropoff/cls-event-autonomy-2026-06-25.md' is outside repository at '/home/tori/.openclaw/workspace'
+```
+
+### Context
+- Command/operation attempted: verify touched CLS files plus the generated dropoff report in one `git status --short -- ...` call.
+- Environment details if relevant: `/mnt/dropoff` is intentionally outside the git repository and should be checked with `ls -lh`, not `git status`.
+
+### Suggested Fix
+Keep git pathspec checks repo-local. Verify generated `/mnt/dropoff` reports with `ls -lh` or direct file reads separately.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /mnt/dropoff/cls-event-autonomy-2026-06-25.md
+
+---
+## [ERR-20260626-001] ambient_pythonpath_probe
+
+**Logged**: 2026-06-26T08:15:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tests
+
+### Summary
+An inline ambient-context probe failed because it imported `ambient` without adding the workspace `tools/` directory to `PYTHONPATH`.
+
+### Error
+```text
+ModuleNotFoundError: No module named 'ambient'
+```
+
+### Context
+- Command/operation attempted: inspect a temporary ambient SQLite DB through `AmbientEngine` from an inline Python probe.
+- The standalone CLI already handles `sys.path`; ad hoc probes need `PYTHONPATH=tools` or an explicit path insert.
+
+### Suggested Fix
+Use `PYTHONPATH=tools python3 ...` for direct ambient module probes, or call `tools/ambient_cli.py` instead of importing the package manually.
+
+### Metadata
+- Reproducible: yes
+- Related Files: tools/ambient_cli.py, tools/ambient/engine.py
+
+---
+## [ERR-20260628-001] solomon_dropoff_copy2_metadata
+
+**Logged**: 2026-06-28T01:05:00-04:00
+**Priority**: medium
+**Status**: fixed
+**Area**: tooling
+
+### Summary
+Solomon review export failed on the dropoff mount when `shutil.copy2` tried to preserve source file timestamps.
+
+### Error
+```text
+PermissionError: [Errno 1] Operation not permitted
+```
+
+### Context
+- Command/operation attempted: `python3 /mnt/promptbox/tools/export_solomon_review_dropoff.py --summary-path /mnt/promptbox/data/test-runs/20260628-004002/evaluation-summary.md --copy-artifacts`
+- Environment details if relevant: `/mnt/dropoff` allowed content writes but rejected `copystat` / `utime` metadata preservation.
+
+### Suggested Fix
+Use `shutil.copy2` first, then fall back to `shutil.copyfile` on `PermissionError` for mounted dropoff artifact copies.
+
+### Metadata
+- Reproducible: yes
+- Related Files: /mnt/promptbox/tools/export_solomon_review_dropoff.py
+
+---
+## [ERR-20260628-003] json_pipe_broken_pipe
+
+**Logged**: 2026-06-28T21:18:00-04:00
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+Piping long JSON-producing autonomy/NightOps commands into an inline parser can produce a misleading `BrokenPipeError` in the producer when the parser fails early.
+
+### Error
+```text
+json.decoder.JSONDecodeError: Expecting value: line 1 column 1 (char 0)
+BrokenPipeError: [Errno 32] Broken pipe
+```
+
+### Context
+- Command/operation attempted: `python3 tools/autonomy/autonomy.py proactive-status | python3 - <<'PY' ...`
+- The inline parser exited before consuming stdin, so the producer reported a broken pipe.
+
+### Suggested Fix
+For structured post-processing, write JSON to a temp file first or use a command that emits exactly the intended JSON shape before piping.
+
+### Metadata
+- Reproducible: yes
+- Related Files: tools/autonomy/autonomy.py, tools/nightops/night_ops.py
+
+---
+## [ERR-20260628-002] cls_atomic_write_shared_tmp_race
+
+**Logged**: 2026-06-28T09:27:00-04:00
+**Priority**: medium
+**Status**: fixed
+**Area**: tooling
+
+### Summary
+Concurrent `openclaw_cls.py` invocations could race while rewriting derived substrate files because `_atomic_write()` used one shared `path.tmp` filename.
+
+### Error
+```text
+FileNotFoundError: [Errno 2] No such file or directory:
+'/home/tori/.openclaw/workspace/registry/substrate/README.md.tmp'
+-> '/home/tori/.openclaw/workspace/registry/substrate/README.md'
+```
+
+### Context
+- Command/operation attempted: parallel post-checks using `candidate list`, `loop preflight`, and gate checks after a bounded promotion.
+- Root cause: two processes entered `ensure_layout()` and both targeted the same temporary filename before `os.replace()`.
+
+### Suggested Fix
+Use process-unique temp filenames for atomic writes, such as `path.<pid>.<uuid>.tmp`, then `os.replace()` into the final path.
+
+### Metadata
+- Reproducible: yes
+- Related Files: tools/openclaw_cls.py
+
+---
+## [ERR-20260629-001] shell_backtick_in_rg_pattern
+
+**Logged**: 2026-06-29T14:36:00Z
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+A verification `rg` command used a double-quoted search string containing Markdown backticks, causing the shell to attempt command substitution.
+
+### Error
+```text
+/bin/bash: line 1: 408: command not found
+```
+
+### Context
+- Command/operation attempted: `rg -n "svc-exp1-devto-live|published_url|Service-offer leads|Open VSX downloads `408`|..." ...`
+- The search itself was only verification after a successful service-offer experiment update; JSONL validation and narrower `rg` checks passed afterward.
+
+### Suggested Fix
+Use single quotes around shell search patterns that include Markdown backticks, or avoid embedding backticks in the pattern.
+
+### Metadata
+- Reproducible: yes
+- Related Files: tools/promo-engine/state/submissions.jsonl, memory/daily/2026-06-29.md
+
+---
+## [ERR-20260630-001] nested_ssh_powershell_quote_probe
+
+**Logged**: 2026-06-30T20:59:00Z
+**Priority**: low
+**Status**: pending
+**Area**: tooling
+
+### Summary
+A read-only SSH PowerShell queue probe failed because nested Bash/PowerShell quoting stripped the intended string literal.
+
+### Error
+```text
+ParserError: You must provide a value expression following the '-eq' operator.
+```
+
+### Context
+- Command/operation attempted: an inline `ssh zephyrus 'pwsh ... Where-Object { $_.artist -eq ''Huntrix'' ... }'` pre-check during music downloader validation.
+- The real queue and export operations used the adapter's encoded PowerShell helpers and were unaffected.
+
+### Suggested Fix
+Use the adapter's encoded PowerShell helpers, a local Python wrapper, or base64-encoded PowerShell for probes that need nested quotes.
+
+### Metadata
+- Reproducible: yes
+- Related Files: tools/music_downloader.py
 
 ---

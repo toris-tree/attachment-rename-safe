@@ -2,5 +2,8 @@
   "enabled": true,
   "allow_signal": true,
   "allow_run": true,
-  "ssh_host": "zephyrus"
+  "ssh_host": "zephyrus",
+  "default_broad_limit": 30,
+  "broad_search_limit": 50,
+  "dropoff_music_dir": "/mnt/dropoff/music"
 }

@@ -215,7 +215,7 @@ function hasMusicPendingFollowup(text) {
   const pending = loadJson(musicPendingPath(), null);
   if (!pending || Number(pending.expires_at || 0) < Math.floor(Date.now() / 1000)) return false;
   const normalized = raw.startsWith('music ') ? raw.slice(6).trim() : raw;
-  if (/^(cancel|cancel that|cancel it|stop|stop that|stop it|never mind|never mind that|nevermind|nevermind that|confirm|yes|queue|queue them|do it|ok|okay|all|\d{1,3})$/.test(normalized)) return true;
+  if (/^(cancel|cancel that|cancel it|stop|stop that|stop it|never mind|never mind that|nevermind|nevermind that|confirm|yes|queue|queue them|do it|ok|okay|all|(?:pick\s*)?\d{1,3})$/.test(normalized)) return true;
   if (/\b(mv ok|mvs ok|music video ok|video ok|broadcast ok|performance ok|live ok|stage ok|music show ok|mbc ok|sbs ok|kbs ok)\b/i.test(normalized)) return true;
   return false;
 }
@@ -276,6 +276,8 @@ function looksOwnerRouterFirstText(text) {
   if (!raw || looksMusicText(raw)) return false;
   return (
     /\b(how'?s|hows|how\s+is|how\s+are)\s+(?:my\s+)?(?:system|systems|openclaw|tori)\b|\b(?:system|systems|openclaw|tori)\s+(?:status|health)\b/i.test(raw) ||
+    /^\s*(?:system\s+)?status\s*[?.!]*$/i.test(raw) ||
+    /^\s*system\s+check\s*[?.!]*$/i.test(raw) ||
     /^\s*(?:is\s+)?(?:everything|all)\s+(?:ok|okay|good|healthy|working)\s*[?.!]*$/i.test(raw) ||
     /\b(tori healthy|is tori healthy|health check|gateway status|openclaw status)\b/i.test(raw) ||
     /\bwhat(?:'s| is)?\s+(?:needs?|needing)\s+(?:my\s+)?attention\b|\banything\s+(?:need|needing)\s+attention\b|\bwhat(?:'s| is)?\s+(?:broken|failing|wrong)\b/i.test(raw) ||

@@ -82,7 +82,9 @@ INGEST_STATUS_RE = re.compile(
 )
 SYSTEM_STATUS_RE = re.compile(
     r"\b(how'?s|hows|how\s+is|how\s+are)\s+(?:my\s+)?(?:system|systems|openclaw|tori)\b|"
-    r"\b(?:system|systems|openclaw|tori)\s+(?:status|health)\b",
+    r"\b(?:system|systems|openclaw|tori)\s+(?:status|health|check)\b|"
+    r"^\s*(?:system\s+)?status\s*[?.!]*$|"
+    r"^\s*system\s+check\s*[?.!]*$",
     re.IGNORECASE,
 )
 OPENCLAW_HEALTH_RE = re.compile(
@@ -322,6 +324,12 @@ def blocked_reason(event: dict[str, Any], lane: dict[str, Any]) -> str | None:
         music_downloader.looks_like_music_request(str(event.get("text") or ""))
         and not (event.get("context") == "group" or event.get("groupId") or event.get("group_id"))
         and (lane.get("lane") == "personal_tori_dm" or owner_direct_tuple)
+    ):
+        return None
+    if (
+        owner_direct_tuple
+        and not (event.get("context") == "group" or event.get("groupId") or event.get("group_id"))
+        and (SYSTEM_STATUS_RE.search(str(event.get("text") or "")) or OPENCLAW_HEALTH_RE.search(str(event.get("text") or "")))
     ):
         return None
     if lane.get("lane") != "personal_tori_dm":
@@ -1622,6 +1630,10 @@ def run_selftest() -> dict[str, Any]:
         }, "deterministic_answered", {}),
         ("openclaw_status", sample_event("personal", "Is Tori healthy?"), "deterministic_answered", {}),
         ("owner_system_status", sample_event("personal", "hows my system"), "deterministic_answered", {}),
+        ("owner_system_status_question", sample_event("personal", "System status?"), "deterministic_answered", {}),
+        ("owner_status_question", sample_event("personal", "status?"), "deterministic_answered", {}),
+        ("owner_status_plain", sample_event("personal", "status"), "deterministic_answered", {}),
+        ("owner_system_check", sample_event("personal", "system check"), "deterministic_answered", {}),
         ("owner_health_summary", sample_event("personal", "is everything ok"), "deterministic_answered", {}),
         ("owner_attention_summary", sample_event("personal", "what needs attention"), "deterministic_answered", {}),
         ("owner_attention_my_attention", sample_event("personal", "what needs my attention"), "deterministic_answered", {}),

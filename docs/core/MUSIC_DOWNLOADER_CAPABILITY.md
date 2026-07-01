@@ -9,6 +9,7 @@ Let Sam ask Tori over Signal to add music requests to the existing Zephy1 music 
 user_facing_intents_or_commands:
 - `music add <free text>`
 - natural language add intents such as `download <song>`, `get <artist/title>`, `add <artist/title>`
+- broad/playlist preview intents such as `download this week's top kpop hits`, `download top 10 kpop hits`, and `download playlist <url>`
 - `music status`
 - `music run`
 - `music pick <number>`
@@ -21,6 +22,7 @@ allowed_reads:
 - Zephy1 `Z:\music\manifests\download_queue.csv`
 - Zephy1 `Z:\music\logs\yt-dlp-mp4-archive.txt`
 - Zephy1 `Z:\music\logs\yt-dlp-mp3-archive.txt`
+- read-only `yt-dlp` search/playlist metadata for previewing individual music candidates
 - local `runtime/local/music-downloader/pending.json`
 - local `runtime/local/music-downloader/audit.jsonl`
 - local `config/music_downloader.json`
@@ -28,7 +30,9 @@ allowed_reads:
 allowed_writes:
 - append/update Zephy1 `Z:\music\manifests\download_queue.csv` only through `Z:\music\tools\add-download-queue.ps1`
 - local pending confirmation state under `runtime/local/music-downloader/pending.json`
+- local last-queued batch state under `runtime/local/music-downloader/last_batch.json`
 - local audit log under `runtime/local/music-downloader/audit.jsonl`
+- copy completed downloaded files to `/mnt/dropoff/music/`
 - local config only when intentionally changing kill-switch defaults
 
 allowed_execution_wrappers:
@@ -36,6 +40,7 @@ allowed_execution_wrappers:
 - Zephy1 `Z:\music\tools\safe-run-download-queue.ps1`
 - read-only Zephy1 PowerShell snippets limited to queue/log/status inspection
 - read-only `yt-dlp` metadata/search probes for resolving ambiguous requests
+- SSH stdout byte-stream copy from completed Zephy1 queue paths to `/mnt/dropoff/music/`
 
 forbidden_actions:
 - arbitrary shell or arbitrary PowerShell from Signal
@@ -44,7 +49,12 @@ forbidden_actions:
 - broad filesystem search outside `Z:\music`
 - printing cookies, tokens, secrets, or broad private paths
 - adding unconfirmed ambiguous requests
+- silently queueing broad/top-hit or playlist requests without a preview
+- prioritizing official MVs over clean released audio by default
+- queueing Shorts, snippets, previews, reactions, fan edits, long mixes, nonstop videos, hour-long compilations, or single-video top-hit mixes by default
+- using `scp`/`sftp` against Windows `Z:` paths for export
 - autonomous retries that mutate state after failure
+- deleting, moving, or corrupting Zephy's source copy during Dropoff export
 
 hosts_or_services_touched:
 - Zephy1 via SSH alias `zephyrus`
@@ -62,9 +72,21 @@ No autonomous schedule by default. A future scheduler may call read/status only 
 confirmation_rules:
 - High-confidence artist/title, known-title, or direct-link requests may enqueue.
 - Ambiguous candidate sets must be stored durably and require `music pick <number>`.
+- Broad/top-hit and playlist requests must first produce a preview with accepted/skipped candidates and reasons.
+- Default broad cap is 30 tracks. Sam may reply `10`, `30`, `all`, `confirm`, `cancel`, `MV ok`, or `broadcast ok`.
+- Clean released audio, topic tracks, album/single tracks, and official lyric/audio uploads rank above official MVs.
+- Official MV sources require explicit `MV ok` or similar approval. Broadcast/live/performance/dance variants require explicit `broadcast ok`, `performance ok`, or `live ok`.
 - Too-vague requests must ask for artist/title/link/lyrics fragment.
 - `music run` is allowed only through `safe-run-download-queue.ps1` and only when `allow_run` is enabled.
 - Destructive, filesystem cleanup, credential, or non-music requests are refused.
+
+dropoff_export:
+- After `music run` completes successfully, completed files from the last queued batch are copied to `/mnt/dropoff/music/<safe-folder>/`.
+- Export attribution must use persisted batch/queue row IDs, not only mutable `last_batch.json` artist/title guesses.
+- Broad K-pop requests use a dated folder such as `/mnt/dropoff/music/kpop-hits-YYYY-MM-DD/`.
+- Direct song requests use a safe artist/title folder such as `/mnt/dropoff/music/iu-good-day/`.
+- Export is copy/sync only, not a destructive move. Each copied file must exist locally and have nonzero size before reporting success.
+- If export fails, keep Zephy's source copy intact and report a clear unavailable/failure reason without shell or PowerShell internals.
 
 audit_log:
 Append one redacted JSONL row per add, pick, cancel, run, status, recent, failures, partials, refusal, and clarification at `runtime/local/music-downloader/audit.jsonl`.
@@ -90,4 +112,3 @@ Do not log raw Signal bodies for requests; log hashes, resolved artist/title, ac
 
 manual_workflow_preserved:
 Yes. Existing manual edits to `download_queue.csv`, manual `add-download-queue.ps1`, and manual safe runner usage remain valid.
-

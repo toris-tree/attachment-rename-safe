@@ -153,6 +153,10 @@ test("Signal owner status and schedule questions use assistant routes", async ()
   const handler = captureBeforeDispatchHandler();
   const cases = [
     ["unit-owner-system-1", "hows my system", /System status:|Gateway|Signal daemon/i, /owner|system|status/i],
+    ["unit-owner-system-2", "System status?", /System status:|Gateway|Signal daemon/i, /owner|system|status/i],
+    ["unit-owner-system-3", "status?", /System status:|Gateway|Signal daemon/i, /owner|system|status/i],
+    ["unit-owner-system-4", "status", /System status:|Gateway|Signal daemon/i, /owner|system|status/i],
+    ["unit-owner-system-5", "system check", /System status:|Gateway|Signal daemon/i, /owner|system|status/i],
     ["unit-owner-health-1", "is everything ok", /Gateway|Signal daemon|Attention:/i, /ok|attention|needs/i],
     ["unit-owner-attention-1", "what needs attention", /Attention:|Registry:/i, /attention/i],
     ["unit-owner-attention-2", "what needs my attention", /Attention:|Registry:/i, /attention/i],
@@ -425,11 +429,66 @@ test("Signal music preview numeric follow-up is claimed before Ambient", () => {
       skipped: [],
     }));
     assert.equal(unifiedHook.hasMusicPendingFollowup("10"), true);
+    assert.equal(unifiedHook.hasMusicPendingFollowup("music pick 10"), true);
     assert.equal(unifiedHook.looksMusicText("10"), true);
     assert.equal(unifiedHook.looksMusicText("all"), true);
     assert.equal(unifiedHook.looksMusicText("MV ok"), true);
   } finally {
     delete process.env.MUSIC_DOWNLOADER_PENDING;
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("Signal music choice numeric follow-up selects pending candidate", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "tori-dm-claim-music-choice-"));
+  const pendingPath = join(dir, "pending.json");
+  const auditPath = join(dir, "audit.jsonl");
+  process.env.MUSIC_DOWNLOADER_PENDING = pendingPath;
+  process.env.MUSIC_DOWNLOADER_AUDIT = auditPath;
+  process.env.MUSIC_DOWNLOADER_DRY_RUN = "1";
+  try {
+    writeFileSync(pendingPath, JSON.stringify({
+      type: "choices",
+      expires_at: Math.floor(Date.now() / 1000) + 300,
+      candidates: [{
+        artist: "ILLIT",
+        title: "It's Me",
+        request: "ILLIT It's Me",
+        want_mp3: true,
+        want_mp4: false,
+        mp3_query: "https://www.youtube.com/watch?v=example",
+        mp4_query: "",
+        confidence: 1,
+        source: "ytsearch",
+      }],
+    }));
+
+    const handler = captureBeforeDispatchHandler();
+    const result = await handler({
+      channel: "signal",
+      accountId: "default",
+      conversationId: "+17577530396",
+      senderId: "+17577530396",
+      messageId: "unit-music-choice-1",
+      content: "1",
+      isGroup: false,
+    }, {
+      channelId: "signal",
+      accountId: "default",
+      conversationId: "+17577530396",
+      senderId: "+17577530396",
+      messageId: "unit-music-choice-1",
+    });
+
+    assert.equal(result.handled, true);
+    assert.match(result.text, /Would queue: ILLIT - It's Me/i);
+    assert.match(result.text, /Not downloaded\/exported yet/i);
+    assert.doesNotMatch(result.text, /internal routing error|deterministic-first safe mode|turn it into a reminder/i);
+    assertDryDelivery("unit-music-choice-1");
+  } finally {
+    delete process.env.MUSIC_DOWNLOADER_PENDING;
+    delete process.env.MUSIC_DOWNLOADER_AUDIT;
+    delete process.env.MUSIC_DOWNLOADER_DRY_RUN;
     rmSync(dir, { recursive: true, force: true });
   }
 });
