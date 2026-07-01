@@ -1,5 +1,6 @@
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 import json
 
@@ -110,11 +111,15 @@ class MusicDownloaderTests(unittest.TestCase):
         self.old_audit = music.AUDIT
         self.old_last_batch = music.LAST_BATCH
         self.old_active_run_target = music.ACTIVE_RUN_TARGET
+        self.old_last_terminal_result = music.LAST_TERMINAL_RESULT
+        self.old_last_failed_reply = music.LAST_FAILED_REPLY
         self.old_batch_dir = music.BATCH_DIR
         music.PENDING = self.base / "pending.json"
         music.AUDIT = self.base / "audit.jsonl"
         music.LAST_BATCH = self.base / "last_batch.json"
         music.ACTIVE_RUN_TARGET = self.base / "active_run_target.json"
+        music.LAST_TERMINAL_RESULT = self.base / "last_terminal_result.json"
+        music.LAST_FAILED_REPLY = self.base / "last_failed_reply.json"
         music.BATCH_DIR = self.base / "batches"
         self.client = FakeMusicClient()
 
@@ -123,6 +128,8 @@ class MusicDownloaderTests(unittest.TestCase):
         music.AUDIT = self.old_audit
         music.LAST_BATCH = self.old_last_batch
         music.ACTIVE_RUN_TARGET = self.old_active_run_target
+        music.LAST_TERMINAL_RESULT = self.old_last_terminal_result
+        music.LAST_FAILED_REPLY = self.old_last_failed_reply
         music.BATCH_DIR = self.old_batch_dir
         self.tmp.cleanup()
 
@@ -206,6 +213,15 @@ class MusicDownloaderTests(unittest.TestCase):
         result = music.handle_text("music status", signal=True, client=self.client)
         self.assertEqual(result["route_result"], "deterministic_answered")
         self.assertIn("229 rows", result["answer_text"])
+
+    def test_run_ssh_pwsh_uses_tolerant_decoding(self):
+        completed = music.subprocess.CompletedProcess(args=[], returncode=0, stdout="ok", stderr="")
+        with mock.patch.object(music.subprocess, "run", return_value=completed) as run:
+            result = music.run_ssh_pwsh("Write-Output ok", ssh_host="zephyrus")
+        self.assertEqual(result.stdout, "ok")
+        kwargs = run.call_args.kwargs
+        self.assertEqual(kwargs["encoding"], "utf-8")
+        self.assertEqual(kwargs["errors"], "replace")
 
     def test_broad_kpop_hits_request_returns_clarification(self):
         result = music.handle_text(
@@ -415,14 +431,47 @@ class MusicDownloaderTests(unittest.TestCase):
                 }]
 
         result = music.handle_text("music run", signal=True, client=PendingClient())
-        self.assertEqual(result["route_result"], "safe_runner_started")
+        self.assertEqual(result["route_result"], "no_completed_files")
         self.assertIn("no completed rows", result["answer_text"].lower())
         self.assertIn("queue_id=fake-1", result["answer_text"])
         self.assertNotIn("exported 1", result["answer_text"].lower())
+        last = json.loads(music.LAST_TERMINAL_RESULT.read_text(encoding="utf-8"))
+        self.assertEqual(last["terminal_status"], "no_completed_files")
         batch = music.load_active_batch()
         states = [t["state"] for t in batch["transitions"]]
         self.assertIn("runner_started", states)
         self.assertIn("runner_done", states)
+
+    def test_music_run_unicode_decode_error_persists_terminal_result(self):
+        candidate = music.MusicCandidate(
+            artist="HYBE LABELS and ILLIT",
+            title="ILLIT () 'It's Me' Official MV (Performance ver.)",
+            request="download illit performance",
+            mp3_query="https://youtu.be/illit-performance",
+        )
+        music.save_last_batch([candidate], text="download illit performance", slug="illit-performance", queue_rows=[{"queue_id": "illit-2", "artist": candidate.artist, "title": candidate.title}])
+
+        class DecodeErrorClient(FakeMusicClient):
+            def run_safe(self):
+                raise UnicodeDecodeError("utf-8", b"\xed\xa0\x80", 0, 1, "invalid continuation byte")
+
+        result = music.handle_text("music run", signal=True, client=DecodeErrorClient())
+        self.assertEqual(result["route_result"], "runner_decode_warning")
+        self.assertIn("did not rerun", result["answer_text"])
+        last = json.loads(music.LAST_TERMINAL_RESULT.read_text(encoding="utf-8"))
+        self.assertEqual(last["terminal_status"], "runner_decode_warning")
+        batch = music.load_active_batch()
+        states = [t["state"] for t in batch["transitions"]]
+        self.assertIn("runner_decode_warning", states)
+        self.assertIn("runner_failed", states)
+
+    def test_music_last_returns_terminal_result(self):
+        terminal = music.response("answered", "no_completed_files", "Music safe runner completed, but nothing was exported yet.", terminal_status="no_completed_files")
+        music.persist_terminal_result(terminal, text="music run", terminal_status="no_completed_files")
+        result = music.handle_text("music last", signal=True, client=self.client)
+        self.assertEqual(result["route_result"], "deterministic_answered")
+        self.assertIn("Last music result", result["answer_text"])
+        self.assertIn("no_completed_files", result["answer_text"])
 
     def test_music_run_refuses_stale_exported_last_batch_without_active_target(self):
         old_batch = {

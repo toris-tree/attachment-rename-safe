@@ -12,6 +12,7 @@ user_facing_intents_or_commands:
 - broad/playlist preview intents such as `download this week's top kpop hits`, `download top 10 kpop hits`, and `download playlist <url>`
 - `music status`
 - `music run`
+- `music last`
 - `music pick <number>`
 - `music cancel`
 - `music recent`
@@ -32,6 +33,8 @@ allowed_writes:
 - local pending confirmation state under `runtime/local/music-downloader/pending.json`
 - local last-queued batch state under `runtime/local/music-downloader/last_batch.json`
 - local active run target state under `runtime/local/music-downloader/active_run_target.json`
+- local terminal run result under `runtime/local/music-downloader/last_terminal_result.json`
+- last failed Signal delivery copy under `runtime/local/music-downloader/last_failed_reply.json`
 - local audit log under `runtime/local/music-downloader/audit.jsonl`
 - copy completed downloaded files to `/mnt/dropoff/music/`
 - local config only when intentionally changing kill-switch defaults
@@ -87,6 +90,9 @@ dropoff_export:
 - If a selected track is already in the queue, resolve and persist the matching queue row ID as the active run target before telling Sam to run it.
 - If a completed file is already present in Dropoff with the same size, report `already_exported` with filename, byte size, and queue ID instead of claiming a new export.
 - If no active run target exists and the historical last batch is already exported, `music run` must say so explicitly and must not run or claim fresh export work from that stale batch.
+- `music run` must tolerate undecodable SSH/safe-runner output, record a terminal result, and never rerun just because reply delivery failed.
+- If Signal delivery fails after a terminal music result is built, the reply text is persisted to `last_failed_reply.json`.
+- `music last` returns the last terminal music result without touching the queue or runner.
 - Broad K-pop requests use a dated folder such as `/mnt/dropoff/music/kpop-hits-YYYY-MM-DD/`.
 - Direct song requests use a safe artist/title folder such as `/mnt/dropoff/music/iu-good-day/`.
 - Export is copy/sync only, not a destructive move. Each copied file must exist locally and have nonzero size before reporting success.

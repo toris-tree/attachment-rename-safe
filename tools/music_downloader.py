@@ -36,6 +36,8 @@ AUDIT = Path(os.environ.get("MUSIC_DOWNLOADER_AUDIT", str(STATE_DIR / "audit.jso
 LAST_BATCH = Path(os.environ.get("MUSIC_DOWNLOADER_LAST_BATCH", str(STATE_DIR / "last_batch.json")))
 BATCH_DIR = Path(os.environ.get("MUSIC_DOWNLOADER_BATCH_DIR", str(STATE_DIR / "batches")))
 ACTIVE_RUN_TARGET = Path(os.environ.get("MUSIC_DOWNLOADER_ACTIVE_RUN_TARGET", str(STATE_DIR / "active_run_target.json")))
+LAST_TERMINAL_RESULT = Path(os.environ.get("MUSIC_DOWNLOADER_LAST_TERMINAL_RESULT", str(STATE_DIR / "last_terminal_result.json")))
+LAST_FAILED_REPLY = Path(os.environ.get("MUSIC_DOWNLOADER_LAST_FAILED_REPLY", str(STATE_DIR / "last_failed_reply.json")))
 DISABLE = STATE_DIR / "DISABLE"
 DISABLE_SIGNAL = STATE_DIR / "DISABLE_SIGNAL"
 DISABLE_RUN = STATE_DIR / "DISABLE_RUN"
@@ -91,7 +93,7 @@ KPOP_CONTEXT_RE = re.compile(
 )
 
 MUSIC_COMMAND_RE = re.compile(
-    r"^\s*(music\s+)?(?P<cmd>add|download|get|status|run|pick|cancel|recent|failures|partials)\b",
+    r"^\s*(music\s+)?(?P<cmd>add|download|get|status|run|pick|cancel|recent|failures|partials|last)\b",
     re.IGNORECASE,
 )
 
@@ -201,6 +203,52 @@ def audit(action: str, *, text: str = "", result: str = "", details: dict[str, A
     append_jsonl(AUDIT, row)
 
 
+def sanitize_diagnostic(value: Any, *, limit: int = 1200) -> str:
+    text = str(value or "").replace("\x00", "")
+    text = re.sub(r"\s+", " ", text).strip()
+    return text[-limit:]
+
+
+def persist_terminal_result(result: dict[str, Any], *, text: str = "", terminal_status: str = "") -> dict[str, Any]:
+    payload = {
+        "timestamp": now_iso(),
+        "terminal_status": terminal_status or str(result.get("terminal_status") or result.get("route_result") or ""),
+        "route_result": result.get("route_result"),
+        "status": result.get("status"),
+        "answer_text": result.get("answer_text"),
+        "request_sha256": sha256_text(text) if text else "",
+        "batch_id": result.get("batch_id") or (result.get("export") or {}).get("batch_id"),
+        "queue_ids": result.get("queue_ids") or [
+            str(r.get("queue_id"))
+            for r in ((result.get("export") or {}).get("rows") or [])
+            if r.get("queue_id")
+        ],
+        "export": result.get("export"),
+    }
+    write_json(LAST_TERMINAL_RESULT, payload)
+    return result
+
+
+def format_last_terminal_result(payload: dict[str, Any] | None) -> str:
+    if not isinstance(payload, dict):
+        return "No terminal music result is recorded yet."
+    answer = sanitize_diagnostic(payload.get("answer_text"), limit=1500)
+    status = sanitize_diagnostic(payload.get("terminal_status") or payload.get("route_result"), limit=120)
+    at = sanitize_diagnostic(payload.get("timestamp"), limit=80)
+    return f"Last music result ({status}, {at}): {answer or 'no reply text recorded'}"
+
+
+def format_last_status_suffix() -> str:
+    payload = load_json(LAST_TERMINAL_RESULT, None)
+    if not isinstance(payload, dict):
+        return ""
+    status = sanitize_diagnostic(payload.get("terminal_status") or payload.get("route_result"), limit=80)
+    answer = sanitize_diagnostic(payload.get("answer_text"), limit=220)
+    if not status and not answer:
+        return ""
+    return f"\nLast result: {status}. {answer}"
+
+
 def ps_quote(value: str) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
@@ -226,6 +274,8 @@ def run_ssh_pwsh(script: str, *, timeout: int = 45, ssh_host: str | None = None)
         ["ssh", host, "pwsh", "-NoLogo", "-NoProfile", "-EncodedCommand", encode_pwsh(script)],
         cwd=WORKSPACE,
         text=True,
+        encoding="utf-8",
+        errors="replace",
         capture_output=True,
         timeout=timeout,
         check=False,
@@ -391,7 +441,16 @@ $out | ConvertTo-Json -Depth 6
     def run_safe(self) -> dict[str, Any]:
         script = rf"& {ps_quote(REMOTE_SAFE_RUN)}"
         proc = run_ssh_pwsh(script, timeout=900, ssh_host=self.ssh_host)
-        return {"returncode": proc.returncode, "stdout": (proc.stdout or "").strip()[-1000:], "stderr": (proc.stderr or "").strip()[-1000:]}
+        stdout = proc.stdout or ""
+        stderr = proc.stderr or ""
+        return {
+            "returncode": proc.returncode,
+            "stdout": sanitize_diagnostic(stdout, limit=1000),
+            "stderr": sanitize_diagnostic(stderr, limit=1000),
+            "stdout_tail": sanitize_diagnostic(stdout, limit=4000),
+            "stderr_tail": sanitize_diagnostic(stderr, limit=4000),
+            "decode_warning": "\ufffd" in stdout or "\ufffd" in stderr,
+        }
 
     def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
         query = clean_text(query)
@@ -550,7 +609,7 @@ def strip_music_prefix(text: str) -> tuple[str, str]:
         m = re.match(r"^(add|download|get)\b\s*(.*)$", rest, re.IGNORECASE)
         if m:
             return "add", m.group(2).strip()
-        m = re.match(r"^(status|run|cancel|recent|failures|partials)\b\s*(.*)$", rest, re.IGNORECASE)
+        m = re.match(r"^(status|run|cancel|recent|failures|partials|last)\b\s*(.*)$", rest, re.IGNORECASE)
         if m:
             return m.group(1).lower(), m.group(2).strip()
         m = re.match(r"^pick\s+(\d+)\b", rest, re.IGNORECASE)
@@ -1668,7 +1727,11 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
         if cmd == "status":
             data = client.status()
             audit("status", text=text, result="ok")
-            return response("answered", "deterministic_answered", format_status(data), status_data=data)
+            return response("answered", "deterministic_answered", format_status(data) + format_last_status_suffix(), status_data=data)
+        if cmd == "last":
+            payload = load_json(LAST_TERMINAL_RESULT, None)
+            audit("last", text=text, result="ok" if isinstance(payload, dict) else "missing")
+            return response("answered", "deterministic_answered", format_last_terminal_result(payload), last_terminal_result=payload)
         if cmd in {"recent", "failures", "partials"}:
             rows = client.rows(cmd)
             audit(cmd, text=text, result="ok", details={"count": len(rows)})
@@ -1726,38 +1789,67 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
                 )
             if isinstance(batch, dict):
                 record_transition(batch, "runner_started")
-            result = client.run_safe()
+            try:
+                result = client.run_safe()
+            except UnicodeDecodeError as exc:
+                current = load_active_batch() or batch
+                if isinstance(current, dict):
+                    record_transition(current, "runner_decode_warning", error=sanitize_diagnostic(str(exc), limit=300))
+                    record_transition(load_active_batch() or current, "runner_failed", returncode=None)
+                audit("run", text=text, result="runner_decode_warning", details={"error": sanitize_diagnostic(str(exc), limit=300)})
+                terminal = response(
+                    "unavailable",
+                    "runner_decode_warning",
+                    "Music safe runner produced undecodable output, but I caught it and did not rerun. No export was claimed; say `music last` for this terminal result.",
+                    terminal_status="runner_decode_warning",
+                )
+                return persist_terminal_result(terminal, text=text, terminal_status="runner_decode_warning")
             ok = int(result.get("returncode", 1)) == 0
-            audit("run", text=text, result="ok" if ok else "failed", details={"returncode": result.get("returncode")})
+            decode_warning = bool(result.get("decode_warning"))
+            audit("run", text=text, result="decode_warning" if decode_warning else "ok" if ok else "failed", details={
+                "returncode": result.get("returncode"),
+                "decode_warning": decode_warning,
+                "stdout_tail": sanitize_diagnostic(result.get("stdout_tail"), limit=500),
+                "stderr_tail": sanitize_diagnostic(result.get("stderr_tail"), limit=500),
+            })
             if isinstance(batch, dict):
-                record_transition(load_active_batch() or batch, "runner_done" if ok else "runner_failed", returncode=result.get("returncode"))
+                current = load_active_batch() or batch
+                if decode_warning:
+                    current = record_transition(current, "runner_decode_warning", returncode=result.get("returncode"))
+                record_transition(current, "runner_done" if ok else "runner_failed", returncode=result.get("returncode"))
             if ok:
                 export = export_completed_batch(client)
                 if export.get("status") in {"ok", "partial"}:
                     exported = export.get("exported") or []
                     fail_note = " Some exports failed, but Zephy’s copy is intact." if export.get("failed") else ""
-                    return response(
+                    terminal = response(
                         "answered",
                         "safe_runner_completed_exported",
                         f"Music safe runner completed. Exported {len(exported)} new file(s) to {export.get('export_dir')}: {format_export_items(exported)}.{fail_note}",
                         export=export,
+                        terminal_status="exported_new",
                     )
+                    return persist_terminal_result(terminal, text=text, terminal_status="exported_new")
                 if export.get("status") in {"already_exported", "already_exported_partial"}:
                     already = export.get("already_exported") or []
                     fail_note = " Some exports failed, but Zephy’s copy is intact." if export.get("failed") else ""
-                    return response(
+                    terminal = response(
                         "answered",
                         "safe_runner_completed_already_exported",
                         f"Music safe runner completed. The completed file(s) were already present in Dropoff with matching size: {format_export_items(already)}.{fail_note}",
                         export=export,
+                        terminal_status="already_exported",
                     )
+                    return persist_terminal_result(terminal, text=text, terminal_status="already_exported")
                 if export.get("status") == "failed":
-                    return response(
+                    terminal = response(
                         "unavailable",
                         "export_failed",
                         "Music safe runner completed, but export to Dropoff failed: copy failed or exported file was zero bytes. Zephy's copy is still intact.",
                         export=export,
+                        terminal_status="runner_done",
                     )
+                    return persist_terminal_result(terminal, text=text, terminal_status="runner_done")
                 reason = {
                     "no_batch": "no last queued batch is recorded",
                     "no_active_target": "no fresh active queued batch is recorded",
@@ -1768,15 +1860,19 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
                 row_note = ""
                 if export.get("status") == "no_completed" and export.get("rows"):
                     row_note = " Row status: " + format_queue_row_statuses(export.get("rows") or [])
-                return response(
+                terminal = response(
                     "answered",
-                    "safe_runner_started",
+                    "no_completed_files",
                     f"Music safe runner completed, but nothing was exported yet: {reason}.{row_note}",
                     export=export,
+                    terminal_status="no_completed_files",
                 )
+                return persist_terminal_result(terminal, text=text, terminal_status="no_completed_files")
             if int(result.get("returncode", 1)) == 2:
-                return response("unavailable", "already_running", "Music queue is already running.")
-            return response("unavailable", "deterministic_unavailable", "Music safe runner failed or was unavailable.")
+                terminal = response("unavailable", "already_running", "Music queue is already running.", terminal_status="runner_failed")
+                return persist_terminal_result(terminal, text=text, terminal_status="runner_failed")
+            terminal = response("unavailable", "deterministic_unavailable", "Music safe runner failed or was unavailable.", terminal_status="runner_failed")
+            return persist_terminal_result(terminal, text=text, terminal_status="runner_failed")
 
         if cmd == "add" and is_playlist_request(text):
             preview, reason = build_playlist_preview(text, client)
@@ -1882,7 +1978,7 @@ def run_selftest() -> dict[str, Any]:
         ("music add some title", "clarification_needed"),
         ("music status", "deterministic_answered"),
         ("music recent", "deterministic_answered"),
-        ("music run", "safe_runner_started"),
+        ("music run", "no_completed_files"),
     ]
     rows = []
     global PENDING, AUDIT, LAST_BATCH, ACTIVE_RUN_TARGET, BATCH_DIR
@@ -1911,7 +2007,7 @@ def build_parser() -> argparse.ArgumentParser:
     h.add_argument("--signal", action="store_true")
     h.add_argument("--dry-run", action="store_true")
     h.add_argument("--json", action="store_true")
-    for name in ("status", "recent", "failures", "partials", "run"):
+    for name in ("status", "recent", "failures", "partials", "run", "last"):
         p = sub.add_parser(name)
         p.add_argument("--dry-run", action="store_true")
         p.add_argument("--json", action="store_true")
