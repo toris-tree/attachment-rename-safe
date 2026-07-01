@@ -14,6 +14,7 @@ import tori_dm_router  # noqa: E402
 class FakeMusicClient(music.ZephyMusicClient):
     def __init__(self):
         self.ssh_host = "zephyrus"
+        self.run_calls = 0
 
     def metadata(self, url: str) -> dict:
         if "mix" in url:
@@ -86,6 +87,7 @@ class FakeMusicClient(music.ZephyMusicClient):
         return [{"artist": "IU", "title": "Good Day", "mp4_status": "done", "mp3_status": "done", "error": ""}]
 
     def run_safe(self) -> dict:
+        self.run_calls += 1
         return {"returncode": 0, "stdout": "OK", "stderr": ""}
 
     def rows_by_queue_ids(self, queue_ids: list[str]) -> list[dict]:
@@ -96,6 +98,9 @@ class FakeMusicClient(music.ZephyMusicClient):
         dest.write_bytes(b"audio")
         return {"returncode": 0, "stderr": ""}
 
+    def remote_file_size(self, remote_path: str) -> int:
+        return 5
+
 
 class MusicDownloaderTests(unittest.TestCase):
     def setUp(self):
@@ -104,10 +109,12 @@ class MusicDownloaderTests(unittest.TestCase):
         self.old_pending = music.PENDING
         self.old_audit = music.AUDIT
         self.old_last_batch = music.LAST_BATCH
+        self.old_active_run_target = music.ACTIVE_RUN_TARGET
         self.old_batch_dir = music.BATCH_DIR
         music.PENDING = self.base / "pending.json"
         music.AUDIT = self.base / "audit.jsonl"
         music.LAST_BATCH = self.base / "last_batch.json"
+        music.ACTIVE_RUN_TARGET = self.base / "active_run_target.json"
         music.BATCH_DIR = self.base / "batches"
         self.client = FakeMusicClient()
 
@@ -115,6 +122,7 @@ class MusicDownloaderTests(unittest.TestCase):
         music.PENDING = self.old_pending
         music.AUDIT = self.old_audit
         music.LAST_BATCH = self.old_last_batch
+        music.ACTIVE_RUN_TARGET = self.old_active_run_target
         music.BATCH_DIR = self.old_batch_dir
         self.tmp.cleanup()
 
@@ -150,6 +158,41 @@ class MusicDownloaderTests(unittest.TestCase):
         result = music.handle_text("music pick 1", signal=True, client=self.client)
         self.assertEqual(result["route_result"], "queued")
         self.assertFalse(music.PENDING.exists())
+
+    def test_skip_existing_selection_sets_active_run_target(self):
+        class ExistingClient(FakeMusicClient):
+            def enqueue(self, c: music.MusicCandidate, *, priority: int = 50) -> dict:
+                return {"returncode": 0, "stdout": f"SKIP existing: {c.artist} - {c.title}", "stderr": ""}
+
+            def latest_rows(self, candidates, *, request=""):
+                return [{
+                    "queue_id": "illit-1",
+                    "created_at": "2026-06-30T16:54:00",
+                    "request": "older request",
+                    "artist": candidates[0].artist,
+                    "title": "ILLIT (???) `It's Me' Official MV",
+                    "want_mp4": "false",
+                    "want_mp3": "true",
+                    "mp4_status": "skipped",
+                    "mp3_status": "pending",
+                    "mp4_path": "",
+                    "mp3_path": "",
+                    "mp3_query": candidates[0].mp3_query,
+                    "error": "",
+                }] if request == "" else []
+
+        candidate = music.MusicCandidate(
+            artist="ILLIT",
+            title="Its Me",
+            request="download illit it's me",
+            mp3_query="ILLIT Its Me",
+        )
+        result = music.enqueue_candidate(candidate, text="music pick 1", client=ExistingClient())
+        self.assertEqual(result["route_result"], "already_in_queue")
+        self.assertEqual(result["queue_ids"], ["illit-1"])
+        batch = music.load_active_batch()
+        self.assertEqual(batch["queue_ids"], ["illit-1"])
+        self.assertIn("Not downloaded/exported yet", result["answer_text"])
 
     def test_bare_number_selects_pending_choice(self):
         music.handle_text("music add some title", signal=True, client=self.client)
@@ -265,11 +308,50 @@ class MusicDownloaderTests(unittest.TestCase):
         self.assertEqual(result["status"], "ok")
         self.assertTrue(result["exported"][0]["path"].endswith("IU - Good Day.mp3"))
         self.assertTrue(Path(result["exported"][0]["path"]).exists())
-        batch = music.load_active_batch()
+        batch = music.load_historical_last_batch()
         states = [t["state"] for t in batch["transitions"]]
         self.assertIn("file_found", states)
         self.assertIn("export_copied", states)
         self.assertIn("export_verified", states)
+
+    def test_already_exported_same_size_is_not_reported_as_new(self):
+        candidate = music.MusicCandidate(
+            artist="ILLIT",
+            title="Its Me",
+            request="download illit it's me",
+            mp3_query="https://youtu.be/illit",
+        )
+        music.save_last_batch([candidate], text="download illit it's me", slug="illit-its-me", queue_rows=[{"queue_id": "illit-1", "artist": "ILLIT", "title": "Its Me"}])
+
+        class ExportClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [{
+                    "queue_id": queue_ids[0],
+                    "artist": "ILLIT",
+                    "title": "Its Me",
+                    "mp3_status": "done",
+                    "mp3_path": r"Z:\music\source-downloads\korean\mp3\ILLIT - Its Me.mp3",
+                    "mp4_status": "skipped",
+                    "mp4_path": "",
+                }]
+
+        old_load_config = music.load_config
+        export_root = self.base / "dropoff-music"
+        existing = export_root / "illit-its-me" / "ILLIT - Its Me.mp3"
+        existing.parent.mkdir(parents=True, exist_ok=True)
+        existing.write_bytes(b"audio")
+
+        try:
+            music.load_config = lambda: {**old_load_config(), "dropoff_music_dir": str(export_root)}
+            result = music.export_completed_batch(ExportClient())
+        finally:
+            music.load_config = old_load_config
+
+        self.assertEqual(result["status"], "already_exported")
+        self.assertEqual(result["exported"], [])
+        self.assertEqual(result["already_exported"][0]["queue_id"], "illit-1")
+        self.assertEqual(result["already_exported"][0]["bytes"], 5)
+        self.assertEqual(result["already_exported"][0]["export_status"], "already_exported")
 
     def test_export_rejects_zero_byte_files(self):
         candidate = music.MusicCandidate(
@@ -319,14 +401,58 @@ class MusicDownloaderTests(unittest.TestCase):
             mp3_query="https://youtu.be/iu",
         )
         music.save_last_batch([candidate], text="download IU Good Day", slug="iu-good-day", queue_rows=[{"queue_id": "fake-1", "artist": "IU", "title": "Good Day"}])
-        result = music.handle_text("music run", signal=True, client=self.client)
+
+        class PendingClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [{
+                    "queue_id": queue_ids[0],
+                    "artist": "IU",
+                    "title": "Good Day",
+                    "mp3_status": "pending",
+                    "mp3_path": "",
+                    "mp4_status": "skipped",
+                    "mp4_path": "",
+                }]
+
+        result = music.handle_text("music run", signal=True, client=PendingClient())
         self.assertEqual(result["route_result"], "safe_runner_started")
         self.assertIn("no completed rows", result["answer_text"].lower())
+        self.assertIn("queue_id=fake-1", result["answer_text"])
         self.assertNotIn("exported 1", result["answer_text"].lower())
         batch = music.load_active_batch()
         states = [t["state"] for t in batch["transitions"]]
         self.assertIn("runner_started", states)
         self.assertIn("runner_done", states)
+
+    def test_music_run_refuses_stale_exported_last_batch_without_active_target(self):
+        old_batch = {
+            "batch_id": "old-huntrix",
+            "created_at": "2026-06-30T16:00:00Z",
+            "updated_at": "2026-06-30T16:01:00Z",
+            "state": "exported",
+            "queue_ids": ["huntrix-1"],
+            "export": {
+                "status": "ok",
+                "export_dir": "/mnt/dropoff/music/kpop-hits-2026-06-30",
+                "exported": [{
+                    "filename": "Huntrix - Takedown KPop Demon Hunters.mp3",
+                    "path": "/mnt/dropoff/music/kpop-hits-2026-06-30/Huntrix - Takedown KPop Demon Hunters.mp3",
+                    "bytes": 123,
+                    "queue_id": "huntrix-1",
+                    "export_status": "new",
+                }],
+                "failed": [],
+            },
+        }
+        music.BATCH_DIR.mkdir(parents=True, exist_ok=True)
+        music.write_json(music.batch_path("old-huntrix"), old_batch)
+        music.write_json(music.LAST_BATCH, {"active_batch_id": "old-huntrix", **old_batch})
+
+        result = music.handle_text("music run", signal=True, client=self.client)
+        self.assertEqual(result["route_result"], "old_batch_already_exported")
+        self.assertEqual(self.client.run_calls, 0)
+        self.assertIn("historical last batch is already exported", result["answer_text"])
+        self.assertNotIn("Exported 1 file", result["answer_text"])
 
     def test_router_music_dry_run(self):
         event = tori_dm_router.sample_event("personal", "add BigBang Lies")

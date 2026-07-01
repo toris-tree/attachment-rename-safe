@@ -35,6 +35,7 @@ PENDING = Path(os.environ.get("MUSIC_DOWNLOADER_PENDING", str(STATE_DIR / "pendi
 AUDIT = Path(os.environ.get("MUSIC_DOWNLOADER_AUDIT", str(STATE_DIR / "audit.jsonl")))
 LAST_BATCH = Path(os.environ.get("MUSIC_DOWNLOADER_LAST_BATCH", str(STATE_DIR / "last_batch.json")))
 BATCH_DIR = Path(os.environ.get("MUSIC_DOWNLOADER_BATCH_DIR", str(STATE_DIR / "batches")))
+ACTIVE_RUN_TARGET = Path(os.environ.get("MUSIC_DOWNLOADER_ACTIVE_RUN_TARGET", str(STATE_DIR / "active_run_target.json")))
 DISABLE = STATE_DIR / "DISABLE"
 DISABLE_SIGNAL = STATE_DIR / "DISABLE_SIGNAL"
 DISABLE_RUN = STATE_DIR / "DISABLE_RUN"
@@ -204,6 +205,17 @@ def ps_quote(value: str) -> str:
     return "'" + str(value).replace("'", "''") + "'"
 
 
+def ps_json_expr(value: Any) -> str:
+    raw = json.dumps(value, ensure_ascii=False)
+    encoded = base64.b64encode(raw.encode("utf-8")).decode("ascii")
+    return f"([Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}')) | ConvertFrom-Json)"
+
+
+def ps_text_expr(value: str) -> str:
+    encoded = base64.b64encode(str(value).encode("utf-8")).decode("ascii")
+    return f"[Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('{encoded}'))"
+
+
 def encode_pwsh(script: str) -> str:
     return base64.b64encode(script.encode("utf-16le")).decode("ascii")
 
@@ -338,20 +350,25 @@ $p = {ps_quote(json.dumps(payload))} | ConvertFrom-Json
         return {"returncode": proc.returncode, "stdout": (proc.stdout or "").strip(), "stderr": (proc.stderr or "").strip()}
 
     def latest_rows(self, candidates: list[MusicCandidate], *, request: str = "") -> list[dict[str, Any]]:
-        pairs = [{"artist": c.artist, "title": c.title} for c in candidates]
+        pairs = [{"artist": c.artist, "title": c.title, "mp3_query": c.mp3_query, "mp4_query": c.mp4_query, "url": c.url} for c in candidates]
         if not pairs:
             return []
         request_filter = clean_text(request)
         script = rf"""
 $Queue = {ps_quote(REMOTE_QUEUE)}
 if (-not (Test-Path $Queue)) {{ @() | ConvertTo-Json -Depth 6; exit }}
-$pairs = {ps_quote(json.dumps(pairs))} | ConvertFrom-Json
-$request = {ps_quote(request_filter)}
+$pairs = {ps_json_expr(pairs)}
+$request = {ps_text_expr(request_filter)}
 $rows = @(Import-Csv $Queue)
 $out = @()
 foreach ($p in $pairs) {{
   $matches = @($rows | Where-Object {{
-    $_.artist -eq $p.artist -and $_.title -eq $p.title -and
+    (
+      ($_.artist -eq $p.artist -and $_.title -eq $p.title) -or
+      (($p.mp3_query -ne '') -and ($_.mp3_query -eq $p.mp3_query)) -or
+      (($p.mp4_query -ne '') -and ($_.mp4_query -eq $p.mp4_query)) -or
+      (($p.url -ne '') -and (($_.mp3_query -eq $p.url) -or ($_.mp4_query -eq $p.url)))
+    ) -and
     (($request -eq '') -or ($_.request -eq $request))
   }} | Sort-Object created_at -Descending | Select-Object -First 1)
   foreach ($m in $matches) {{
@@ -359,7 +376,8 @@ foreach ($p in $pairs) {{
       queue_id=$m.queue_id; created_at=$m.created_at; request=$m.request;
       artist=$m.artist; title=$m.title; want_mp4=$m.want_mp4; want_mp3=$m.want_mp3;
       mp4_status=$m.mp4_status; mp3_status=$m.mp3_status;
-      mp4_path=$m.mp4_path; mp3_path=$m.mp3_path; error=$m.error
+      mp4_path=$m.mp4_path; mp3_path=$m.mp3_path;
+      mp4_query=$m.mp4_query; mp3_query=$m.mp3_query; error=$m.error
     }}
   }}
 }}
@@ -462,6 +480,20 @@ $out | ConvertTo-Json -Depth 6
         if isinstance(data, dict):
             return [data]
         return data if isinstance(data, list) else []
+
+    def remote_file_size(self, remote_path: str) -> int:
+        script = rf"""
+$Path = {ps_quote(remote_path)}
+if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {{ Write-Output "-1"; exit }}
+Write-Output ([System.IO.FileInfo]$Path).Length
+"""
+        proc = run_ssh_pwsh(script, timeout=30, ssh_host=self.ssh_host)
+        if proc.returncode != 0:
+            return -1
+        try:
+            return int(str(proc.stdout or "").strip())
+        except ValueError:
+            return -1
 
     def copy_remote_file(self, remote_path: str, dest: Path) -> dict[str, Any]:
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -1220,7 +1252,26 @@ def batch_path(batch_id: str) -> Path:
     return BATCH_DIR / f"{safe_slug(batch_id, 'batch')}.json"
 
 
-def save_last_batch(candidates: list[MusicCandidate], *, text: str, slug: str, queue_rows: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def set_active_run_target(batch: dict[str, Any]) -> None:
+    write_json(ACTIVE_RUN_TARGET, {
+        "active_batch_id": batch.get("batch_id"),
+        "updated_at": now_iso(),
+        "queue_ids": batch.get("queue_ids") or [],
+        "request_sha256": batch.get("request_sha256") or "",
+    })
+
+
+def clear_active_run_target(batch: dict[str, Any] | None = None) -> None:
+    try:
+        ACTIVE_RUN_TARGET.unlink()
+    except FileNotFoundError:
+        pass
+    if isinstance(batch, dict):
+        batch["active_run_target_cleared_at"] = now_iso()
+        persist_batch(batch, update_last_pointer=False)
+
+
+def save_last_batch(candidates: list[MusicCandidate], *, text: str, slug: str, queue_rows: list[dict[str, Any]] | None = None, activate_run_target: bool = True) -> dict[str, Any]:
     queue_rows = queue_rows or []
     queue_ids = [str(r.get("queue_id") or "") for r in queue_rows if r.get("queue_id")]
     batch = {
@@ -1238,10 +1289,24 @@ def save_last_batch(candidates: list[MusicCandidate], *, text: str, slug: str, q
     BATCH_DIR.mkdir(parents=True, exist_ok=True)
     write_json(batch_path(batch["batch_id"]), batch)
     write_json(LAST_BATCH, {"active_batch_id": batch["batch_id"], **batch})
+    if activate_run_target:
+        set_active_run_target(batch)
     return batch
 
 
 def load_active_batch() -> dict[str, Any] | None:
+    pointer = load_json(ACTIVE_RUN_TARGET, None)
+    if not isinstance(pointer, dict):
+        return None
+    batch_id = str(pointer.get("active_batch_id") or pointer.get("batch_id") or "")
+    if batch_id:
+        batch = load_json(batch_path(batch_id), None)
+        if isinstance(batch, dict):
+            return batch
+    return pointer
+
+
+def load_historical_last_batch() -> dict[str, Any] | None:
     pointer = load_json(LAST_BATCH, None)
     if not isinstance(pointer, dict):
         return None
@@ -1253,13 +1318,14 @@ def load_active_batch() -> dict[str, Any] | None:
     return pointer
 
 
-def persist_batch(batch: dict[str, Any]) -> dict[str, Any]:
+def persist_batch(batch: dict[str, Any], *, update_last_pointer: bool = True) -> dict[str, Any]:
     batch["updated_at"] = now_iso()
     batch_id = str(batch.get("batch_id") or new_batch_id(str(batch.get("request_sha256") or "music")))
     batch["batch_id"] = batch_id
     BATCH_DIR.mkdir(parents=True, exist_ok=True)
     write_json(batch_path(batch_id), batch)
-    write_json(LAST_BATCH, {"active_batch_id": batch_id, **batch})
+    if update_last_pointer:
+        write_json(LAST_BATCH, {"active_batch_id": batch_id, **batch})
     return batch
 
 
@@ -1272,25 +1338,66 @@ def record_transition(batch: dict[str, Any], state: str, **details: Any) -> dict
 
 def collect_queue_rows(client: ZephyMusicClient, candidates: list[MusicCandidate], *, text: str) -> list[dict[str, Any]]:
     rows = client.latest_rows(candidates, request=clean_text(text))
-    by_track = {
-        (str(r.get("artist") or "").lower(), str(r.get("title") or "").lower()): r
-        for r in rows
-        if r.get("queue_id")
-    }
-    return [
-        by_track[(c.artist.lower(), c.title.lower())]
-        for c in candidates
-        if (c.artist.lower(), c.title.lower()) in by_track
-    ]
+    return [r for r in rows if r.get("queue_id")]
+
+
+def collect_queue_rows_with_fallback(client: ZephyMusicClient, candidates: list[MusicCandidate], *, text: str) -> list[dict[str, Any]]:
+    rows = collect_queue_rows(client, candidates, text=text)
+    if len(rows) >= len(candidates):
+        return rows
+    any_request_rows = collect_queue_rows(client, candidates, text="")
+    by_id = {str(r.get("queue_id")): r for r in rows if r.get("queue_id")}
+    for row in any_request_rows:
+        if row.get("queue_id"):
+            by_id.setdefault(str(row.get("queue_id")), row)
+    return list(by_id.values())
+
+
+def format_export_items(items: list[dict[str, Any]]) -> str:
+    parts: list[str] = []
+    for item in items:
+        filename = str(item.get("filename") or item.get("file") or "")
+        if not filename and item.get("path"):
+            path_text = str(item.get("path") or "")
+            filename = PureWindowsPath(path_text).name if "\\" in path_text else Path(path_text).name
+        filename = filename or "?"
+        size = item.get("bytes")
+        queue_id = str(item.get("queue_id") or "?")
+        status = str(item.get("export_status") or "already_exported")
+        size_text = f"{size} bytes" if isinstance(size, int) else "unknown bytes"
+        parts.append(f"{filename} ({size_text}, queue_id={queue_id}, {status})")
+    return "; ".join(parts)
+
+
+def format_queue_row_statuses(rows: list[dict[str, Any]]) -> str:
+    parts: list[str] = []
+    for row in rows:
+        queue_id = str(row.get("queue_id") or "?")
+        artist = clean_text(str(row.get("artist") or ""))
+        title = clean_text(str(row.get("title") or ""))
+        mp3_status = str(row.get("mp3_status") or "?")
+        mp4_status = str(row.get("mp4_status") or "?")
+        parts.append(f"{artist} - {title} (queue_id={queue_id}, mp3={mp3_status}, mp4={mp4_status})")
+    return "; ".join(parts)
 
 
 def export_completed_batch(client: ZephyMusicClient | None = None) -> dict[str, Any]:
     batch = load_active_batch()
     if not isinstance(batch, dict):
-        return {"status": "no_batch", "exported": [], "failed": []}
+        historical = load_historical_last_batch()
+        if isinstance(historical, dict) and (historical.get("export") or {}).get("exported"):
+            return {
+                "status": "old_batch_already_exported",
+                "batch_id": historical.get("batch_id"),
+                "exported": [],
+                "already_exported": historical.get("export", {}).get("exported") or [],
+                "failed": [],
+                "message": "No fresh active music run target is set; last_batch points to an old already-exported batch.",
+            }
+        return {"status": "no_active_target", "exported": [], "already_exported": [], "failed": []}
     queue_ids = [str(q) for q in batch.get("queue_ids", []) if str(q)]
     if not queue_ids:
-        return {"status": "no_queue_ids", "exported": [], "failed": [], "batch_id": batch.get("batch_id")}
+        return {"status": "no_queue_ids", "exported": [], "already_exported": [], "failed": [], "batch_id": batch.get("batch_id")}
     client = client or ZephyMusicClient()
     rows = client.rows_by_queue_ids(queue_ids)
     record_transition(batch, "file_found", row_count=len(rows))
@@ -1298,6 +1405,7 @@ def export_completed_batch(client: ZephyMusicClient | None = None) -> dict[str, 
     base = Path(load_config()["dropoff_music_dir"]) / slug
     base.mkdir(parents=True, exist_ok=True)
     exported: list[dict[str, Any]] = []
+    already_exported: list[dict[str, Any]] = []
     failed: list[dict[str, Any]] = []
     for row in rows:
         for kind in ("mp3", "mp4"):
@@ -1308,18 +1416,52 @@ def export_completed_batch(client: ZephyMusicClient | None = None) -> dict[str, 
                 continue
             name = PureWindowsPath(remote_path).name
             dest = base / name
+            remote_size = client.remote_file_size(remote_path)
+            if remote_size > 0 and dest.exists() and dest.stat().st_size == remote_size:
+                item = {
+                    "kind": kind,
+                    "filename": name,
+                    "path": str(dest),
+                    "bytes": dest.stat().st_size,
+                    "queue_id": row.get("queue_id"),
+                    "export_status": "already_exported",
+                }
+                already_exported.append(item)
+                record_transition(batch, "already_exported", **item)
+                continue
             proc = client.copy_remote_file(remote_path, dest)
             if int(proc.get("returncode", 1)) == 0:
                 record_transition(batch, "export_copied", kind=kind, file=name)
             if int(proc.get("returncode", 1)) == 0 and dest.exists() and dest.stat().st_size > 0:
-                item = {"kind": kind, "path": str(dest), "bytes": dest.stat().st_size, "queue_id": row.get("queue_id")}
+                item = {
+                    "kind": kind,
+                    "filename": name,
+                    "path": str(dest),
+                    "bytes": dest.stat().st_size,
+                    "queue_id": row.get("queue_id"),
+                    "export_status": "new",
+                }
                 exported.append(item)
                 record_transition(batch, "export_verified", **item)
             else:
                 failed.append({"kind": kind, "file": name, "queue_id": row.get("queue_id"), "reason": clean_text(str(proc.get("stderr") or "copy failed")[-200:])})
-    status = "ok" if exported and not failed else "partial" if exported else "failed" if failed else "no_completed"
-    persist_batch({**batch, "export": {"status": status, "export_dir": str(base), "exported": exported, "failed": failed}})
-    return {"status": status, "batch_id": batch.get("batch_id"), "export_dir": str(base), "exported": exported, "failed": failed}
+    if exported and not failed:
+        status = "ok"
+    elif exported:
+        status = "partial"
+    elif already_exported and not failed:
+        status = "already_exported"
+    elif already_exported:
+        status = "already_exported_partial"
+    elif failed:
+        status = "failed"
+    else:
+        status = "no_completed"
+    export_state = {"status": status, "export_dir": str(base), "exported": exported, "already_exported": already_exported, "failed": failed, "rows": rows}
+    updated = persist_batch({**batch, "export": export_state})
+    if status in {"ok", "already_exported"}:
+        clear_active_run_target(updated)
+    return {"status": status, "batch_id": batch.get("batch_id"), "export_dir": str(base), "exported": exported, "already_exported": already_exported, "failed": failed, "rows": rows}
 
 
 def enqueue_candidate(c: MusicCandidate, *, text: str, client: ZephyMusicClient | None = None, dry_run: bool = False) -> dict[str, Any]:
@@ -1336,13 +1478,24 @@ def enqueue_candidate(c: MusicCandidate, *, text: str, client: ZephyMusicClient 
     if ok:
         stdout = str(result.get("stdout") or "")
         if "SKIP existing" in stdout:
+            queue_rows = collect_queue_rows_with_fallback(client, [c], text=c.request or text)
+            if not queue_rows:
+                return response(
+                    "unavailable",
+                    "queue_verification_failed",
+                    f"That track already exists in the music queue, but I could not resolve its queue row: {c.artist} - {c.title}. I will not mark it as runnable/exportable.",
+                    candidate=c.compact(),
+                )
+            batch = save_last_batch([c], text=text, slug=export_slug_for_request(text, [c]), queue_rows=queue_rows)
             return response(
                 "answered",
                 "already_in_queue",
-                f"That track already exists in the music queue: {c.artist} - {c.title}. Nothing new was queued or exported.",
+                f"That track already exists in the music queue: {c.artist} - {c.title}. Selected existing queue_id={batch['queue_ids'][0]} for the next `music run`. Not downloaded/exported yet.",
                 candidate=c.compact(),
+                batch_id=batch["batch_id"],
+                queue_ids=batch["queue_ids"],
             )
-        queue_rows = collect_queue_rows(client, [c], text=c.request or text)
+        queue_rows = collect_queue_rows_with_fallback(client, [c], text=c.request or text)
         if not queue_rows:
             return response(
                 "unavailable",
@@ -1377,6 +1530,7 @@ def enqueue_many(candidates: list[MusicCandidate], *, text: str, slug: str, clie
     ok: list[MusicCandidate] = []
     failed: list[str] = []
     skipped: list[str] = []
+    skipped_candidates: list[MusicCandidate] = []
     for c in selected:
         result = client.enqueue(c)
         stdout = str(result.get("stdout") or "")
@@ -1384,23 +1538,37 @@ def enqueue_many(candidates: list[MusicCandidate], *, text: str, slug: str, clie
             ok.append(c)
         elif int(result.get("returncode", 1)) == 0:
             skipped.append(f"{c.artist} - {c.title}")
+            skipped_candidates.append(c)
         else:
             failed.append(f"{c.artist} - {c.title}")
     audit("enqueue_many", text=text, result="ok" if ok and not failed else "partial" if ok else "failed", details={"ok": len(ok), "failed": len(failed), "skipped_existing": len(skipped)})
-    if ok:
-        queue_rows = collect_queue_rows(client, ok, text=ok[0].request if ok else text)
+    active_candidates = ok + skipped_candidates
+    if active_candidates:
+        queue_rows = collect_queue_rows_with_fallback(client, active_candidates, text=active_candidates[0].request if active_candidates else text)
         if not queue_rows:
             return response(
                 "unavailable",
                 "queue_verification_failed",
-                "Music rows may have been written, but I could not verify their queue IDs. I will not claim them as a runnable/exportable batch.",
+                "Music rows may exist, but I could not verify their queue IDs. I will not claim them as a runnable/exportable batch.",
                 queued_count=len(ok),
                 failed=failed,
                 skipped_existing=skipped,
             )
-        batch = save_last_batch(ok, text=text, slug=slug, queue_rows=queue_rows)
+        batch = save_last_batch(active_candidates, text=text, slug=slug, queue_rows=queue_rows)
         fail_note = f" {len(failed)} failed to queue safely." if failed else ""
         skip_note = f" {len(skipped)} already existed and were not re-queued." if skipped else ""
+        if not ok and skipped_candidates:
+            return response(
+                "answered",
+                "already_in_queue",
+                f"{len(skipped_candidates)} selected track(s) already exist in the music queue. Selected their queue row(s) for the next `music run`. Not downloaded/exported yet.{fail_note}",
+                queued_count=0,
+                failed=failed,
+                skipped_existing=skipped,
+                batch_id=batch["batch_id"],
+                queue_ids=batch["queue_ids"],
+                export_path_example=f"/mnt/dropoff/music/{slug}/",
+            )
         return response(
             "answered",
             "queued",
@@ -1533,6 +1701,29 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
                 audit("run_dry_run", text=text, result="dry_run")
                 return response("answered", "run_dry_run", "Would run the music queue through safe-run-download-queue.ps1.")
             batch = load_active_batch()
+            if not isinstance(batch, dict):
+                historical = load_historical_last_batch()
+                export = (historical.get("export") if isinstance(historical, dict) else {}) or {}
+                if export.get("exported") or export.get("already_exported"):
+                    items = (export.get("exported") or []) + (export.get("already_exported") or [])
+                    return response(
+                        "answered",
+                        "old_batch_already_exported",
+                        "No fresh music run target is recorded. The historical last batch is already exported; I will not run or claim a new export from it. "
+                        + format_export_items(items),
+                        export={
+                            "status": "old_batch_already_exported",
+                            "batch_id": historical.get("batch_id") if isinstance(historical, dict) else None,
+                            "exported": [],
+                            "already_exported": items,
+                            "failed": [],
+                        },
+                    )
+                return response(
+                    "clarification_needed",
+                    "no_active_music_target",
+                    "No active queued music selection is recorded. Pick or queue a track first; I will not run against stale music history.",
+                )
             if isinstance(batch, dict):
                 record_transition(batch, "runner_started")
             result = client.run_safe()
@@ -1548,7 +1739,16 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
                     return response(
                         "answered",
                         "safe_runner_completed_exported",
-                        f"Music safe runner completed. Exported {len(exported)} file(s) to {export.get('export_dir')}.{fail_note}",
+                        f"Music safe runner completed. Exported {len(exported)} new file(s) to {export.get('export_dir')}: {format_export_items(exported)}.{fail_note}",
+                        export=export,
+                    )
+                if export.get("status") in {"already_exported", "already_exported_partial"}:
+                    already = export.get("already_exported") or []
+                    fail_note = " Some exports failed, but Zephy’s copy is intact." if export.get("failed") else ""
+                    return response(
+                        "answered",
+                        "safe_runner_completed_already_exported",
+                        f"Music safe runner completed. The completed file(s) were already present in Dropoff with matching size: {format_export_items(already)}.{fail_note}",
                         export=export,
                     )
                 if export.get("status") == "failed":
@@ -1560,13 +1760,18 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
                     )
                 reason = {
                     "no_batch": "no last queued batch is recorded",
+                    "no_active_target": "no fresh active queued batch is recorded",
                     "no_queue_ids": "no queue row IDs are recorded for the active batch",
                     "no_completed": "no completed rows for the last queued batch",
+                    "old_batch_already_exported": "the historical last batch is already exported and no fresh active target is recorded",
                 }.get(str(export.get("status") or ""), "export path missing or attribution unknown")
+                row_note = ""
+                if export.get("status") == "no_completed" and export.get("rows"):
+                    row_note = " Row status: " + format_queue_row_statuses(export.get("rows") or [])
                 return response(
                     "answered",
                     "safe_runner_started",
-                    f"Music safe runner completed, but nothing was exported yet: {reason}.",
+                    f"Music safe runner completed, but nothing was exported yet: {reason}.{row_note}",
                     export=export,
                 )
             if int(result.get("returncode", 1)) == 2:
@@ -1680,20 +1885,21 @@ def run_selftest() -> dict[str, Any]:
         ("music run", "safe_runner_started"),
     ]
     rows = []
-    global PENDING, AUDIT, LAST_BATCH, BATCH_DIR
-    old_pending, old_audit, old_last_batch, old_batch_dir = PENDING, AUDIT, LAST_BATCH, BATCH_DIR
+    global PENDING, AUDIT, LAST_BATCH, ACTIVE_RUN_TARGET, BATCH_DIR
+    old_pending, old_audit, old_last_batch, old_active_run_target, old_batch_dir = PENDING, AUDIT, LAST_BATCH, ACTIVE_RUN_TARGET, BATCH_DIR
     with tempfile.TemporaryDirectory() as td:
         base = Path(td)
         PENDING = base / "pending.json"
         AUDIT = base / "audit.jsonl"
         LAST_BATCH = base / "last_batch.json"
+        ACTIVE_RUN_TARGET = base / "active_run_target.json"
         BATCH_DIR = base / "batches"
         try:
             for text, expected in tests:
                 result = handle_text(text, signal=True, client=fc, dry_run=False)
                 rows.append({"text": text, "expected": expected, "observed": result.get("route_result"), "pass": result.get("route_result") == expected})
         finally:
-            PENDING, AUDIT, LAST_BATCH, BATCH_DIR = old_pending, old_audit, old_last_batch, old_batch_dir
+            PENDING, AUDIT, LAST_BATCH, ACTIVE_RUN_TARGET, BATCH_DIR = old_pending, old_audit, old_last_batch, old_active_run_target, old_batch_dir
     return {"overall_status": "pass" if all(r["pass"] for r in rows) else "fail", "results": rows}
 
 

@@ -31,6 +31,7 @@ allowed_writes:
 - append/update Zephy1 `Z:\music\manifests\download_queue.csv` only through `Z:\music\tools\add-download-queue.ps1`
 - local pending confirmation state under `runtime/local/music-downloader/pending.json`
 - local last-queued batch state under `runtime/local/music-downloader/last_batch.json`
+- local active run target state under `runtime/local/music-downloader/active_run_target.json`
 - local audit log under `runtime/local/music-downloader/audit.jsonl`
 - copy completed downloaded files to `/mnt/dropoff/music/`
 - local config only when intentionally changing kill-switch defaults
@@ -82,7 +83,10 @@ confirmation_rules:
 
 dropoff_export:
 - After `music run` completes successfully, completed files from the last queued batch are copied to `/mnt/dropoff/music/<safe-folder>/`.
-- Export attribution must use persisted batch/queue row IDs, not only mutable `last_batch.json` artist/title guesses.
+- Export attribution must use persisted batch/queue row IDs from the active run target, not mutable `last_batch.json` artist/title guesses. `last_batch.json` is historical/status context only and must not drive a fresh export claim by itself.
+- If a selected track is already in the queue, resolve and persist the matching queue row ID as the active run target before telling Sam to run it.
+- If a completed file is already present in Dropoff with the same size, report `already_exported` with filename, byte size, and queue ID instead of claiming a new export.
+- If no active run target exists and the historical last batch is already exported, `music run` must say so explicitly and must not run or claim fresh export work from that stale batch.
 - Broad K-pop requests use a dated folder such as `/mnt/dropoff/music/kpop-hits-YYYY-MM-DD/`.
 - Direct song requests use a safe artist/title folder such as `/mnt/dropoff/music/iu-good-day/`.
 - Export is copy/sync only, not a destructive move. Each copied file must exist locally and have nonzero size before reporting success.
