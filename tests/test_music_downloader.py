@@ -25,9 +25,21 @@ class FakeMusicClient(music.ZephyMusicClient):
     def search(self, query: str, limit: int = 5) -> list[dict]:
         if "some title" in query.lower():
             return [
-                {"title": "Some Artist - Some Title", "uploader": "Some Artist", "webpage_url": "https://youtu.be/abc"},
-                {"title": "Other Artist - Some Title live", "uploader": "Other Artist", "webpage_url": "https://youtu.be/def"},
+                {"title": "Some Artist - Some Title", "uploader": "Some Artist - Topic", "webpage_url": "https://youtu.be/abc", "duration": 200},
+                {"title": "Other Artist - Some Title live", "uploader": "Other Artist", "webpage_url": "https://youtu.be/def", "duration": 210},
             ]
+        if "illit" in query.lower() and "official audio" not in query.lower() and "topic" not in query.lower() and "lyrics audio" not in query.lower():
+            return [
+                {"title": "ILLIT (아일릿) ‘It’s Me’ Official MV", "uploader": "HYBE LABELS and ILLIT", "webpage_url": "https://youtu.be/mv", "duration": 147},
+                {"title": "ILLIT (아일릿) 'It’s Me’ Official MV (Performance ver.)", "uploader": "HYBE LABELS and ILLIT", "webpage_url": "https://youtu.be/performance", "duration": 143},
+                {"title": "ILLIT (아일릿) 'It's Me' Dance Practice", "uploader": "ILLIT", "webpage_url": "https://youtu.be/dance", "duration": 144},
+                {"title": "ILLIT(\uc544\uc77c\ub9bf) 'It’s Me' STUDIO CHOOM ORIGINAL", "uploader": "STUDIO CHOOM", "webpage_url": "https://youtu.be/choom", "duration": 144},
+            ][:limit]
+        if "illit" in query.lower():
+            return [
+                {"title": "ILLIT 'It's Me' Official Audio", "uploader": "ILLIT", "webpage_url": "https://youtu.be/audio", "duration": 139},
+                {"title": "ILLIT (아일릿) ‘It’s Me’ Official MV", "uploader": "HYBE LABELS and ILLIT", "webpage_url": "https://youtu.be/mv", "duration": 147},
+            ][:limit]
         items = [
             {
                 "title": f"Kpop Artist {i} - Clean Song {i} (Official Audio)",
@@ -94,6 +106,12 @@ class FakeMusicClient(music.ZephyMusicClient):
     def rows_by_queue_ids(self, queue_ids: list[str]) -> list[dict]:
         return []
 
+    def retry_queue_id(self, queue_id: str) -> dict:
+        return {"ok": False, "reason": "row_not_found", "row": None}
+
+    def diagnose_download_query(self, kind: str, query: str, **kwargs) -> dict:
+        return {"returncode": 0, "reason": "yt-dlp produced no diagnostic output", "output": ""}
+
     def copy_remote_file(self, remote_path: str, dest: Path) -> dict:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(b"audio")
@@ -154,6 +172,223 @@ class MusicDownloaderTests(unittest.TestCase):
         self.assertEqual(result["route_result"], "clarification_needed")
         self.assertTrue(music.PENDING.exists())
         self.assertIn("music pick", result["answer_text"])
+        self.assertIn("live", result["answer_text"].lower())
+
+    def test_live_word_alone_is_not_title_blocked(self):
+        item = {"title": "Some Artist - Some Title live", "uploader": "Some Artist", "webpage_url": "https://youtu.be/live", "duration": 210}
+        source_class, _reason, _score = music.source_class_for_item(item)
+        self.assertEqual(source_class, "album_or_single_track")
+        preview = music.build_preview_from_items("download some artist some title", [item], source="ytsearch", default_limit=1)
+        self.assertEqual(preview["accepted"][0]["source_class"], "album_or_single_track")
+
+    def test_audio_picker_filters_blocked_illit_video_sources(self):
+        result = music.handle_text("download illit it's me", signal=True, client=self.client, dry_run=True)
+        self.assertEqual(result["route_result"], "clarification_needed")
+        self.assertIn("audio-safe", result["answer_text"])
+        self.assertIn("Official Audio", result["answer_text"])
+        self.assertNotIn("Official MV", result["answer_text"])
+        self.assertNotIn("Dance Practice", result["answer_text"])
+        self.assertTrue(result["candidates"])
+        self.assertTrue(all(c["source_class"] != "performance_or_dance" for c in result["candidates"]))
+
+    def test_no_audio_safe_candidates_reports_policy_block(self):
+        class BlockedClient(FakeMusicClient):
+            def search(self, query: str, limit: int = 5) -> list[dict]:
+                return [
+                    {"title": "ILLIT (아일릿) ‘It’s Me’ Official MV", "uploader": "HYBE LABELS and ILLIT", "webpage_url": "https://youtu.be/mv", "duration": 147},
+                    {"title": "ILLIT (아일릿) 'It’s Me’ Official MV (Performance ver.)", "uploader": "HYBE LABELS and ILLIT", "webpage_url": "https://youtu.be/performance", "duration": 143},
+                    {"title": "ILLIT (아일릿) 'It's Me' Dance Practice", "uploader": "ILLIT", "webpage_url": "https://youtu.be/dance", "duration": 144},
+                    {"title": "ILLIT 'It's Me' STUDIO CHOOM ORIGINAL", "uploader": "STUDIO CHOOM", "webpage_url": "https://youtu.be/choom", "duration": 144},
+                ][:limit]
+
+        result = music.handle_text("download illit it's me", signal=True, client=BlockedClient(), dry_run=True)
+        self.assertEqual(result["route_result"], "no_audio_safe_candidates")
+        self.assertIn("could not find an audio-safe MP3 source", result["answer_text"])
+        self.assertIn("MV ok", result["answer_text"])
+
+    def test_no_audio_safe_candidates_creates_pending_authorization(self):
+        class BlockedClient(FakeMusicClient):
+            def search(self, query: str, limit: int = 5) -> list[dict]:
+                return [
+                    {"title": "ILLIT (아일릿) ‘It’s Me’ Official MV", "uploader": "HYBE LABELS and ILLIT", "webpage_url": "https://youtu.be/mv", "duration": 147},
+                    {"title": "ILLIT (아일릿) 'It’s Me’ Official MV (Performance ver.)", "uploader": "HYBE LABELS and ILLIT", "webpage_url": "https://youtu.be/performance", "duration": 143},
+                    {"title": "ILLIT (아일릿) 'It's Me' Dance Practice", "uploader": "ILLIT", "webpage_url": "https://youtu.be/dance", "duration": 144},
+                ][:limit]
+
+        result = music.handle_text("download illit it's me", signal=True, client=BlockedClient())
+        self.assertEqual(result["route_result"], "no_audio_safe_candidates")
+        pending = json.loads(music.PENDING.read_text(encoding="utf-8"))
+        self.assertEqual(pending["type"], "preview")
+        self.assertEqual(pending["request"], "illit it's me")
+        self.assertEqual(len(pending["accepted"]), 0)
+        self.assertGreaterEqual(len(pending["skipped"]), 2)
+
+    def test_broadcast_ok_resumes_pending_authorization(self):
+        pending = music.preview_from_skipped("illit it's me", [
+            {
+                "title": "260531 ILLIT (아일릿) - It's Me (OT5) SBS INKIGAYO 방송 [1080P]",
+                "uploader": "K-EVER KPOP LIVE [VOD]",
+                "source_class": "broadcast_live",
+                "reason": "Broadcast/live/stage source requires `broadcast ok`.",
+                "url": "https://youtu.be/sbs",
+                "duration": 139,
+            }
+        ])
+        music.save_preview(pending)
+        result = music.handle_text("broadcast ok", signal=True, client=self.client, dry_run=True)
+        self.assertEqual(result["route_result"], "preview_ready")
+        self.assertEqual(result["accepted_count"], 1)
+        self.assertIn("broadcast live", result["answer_text"].lower())
+        self.assertIn("last-resort", result["answer_text"])
+        self.assertNotIn("System status", result["answer_text"])
+
+    def test_default_audio_blocks_trusted_broadcast_until_authorized(self):
+        item = {
+            "title": "260531 ILLIT (아일릿) - It's Me (OT5) SBS INKIGAYO 방송 [1080P]",
+            "uploader": "K-EVER KPOP LIVE [VOD]",
+            "webpage_url": "https://youtu.be/sbs",
+            "duration": 139,
+        }
+        preview = music.build_preview_from_items("download illit it's me", [item], source="ytsearch", default_limit=1)
+        self.assertFalse(preview["accepted"])
+        self.assertEqual(preview["skipped"][0]["source_class"], "broadcast_live")
+
+    def test_performance_ver_is_broadcast_authorization_not_hard_blocked(self):
+        item = {
+            "title": "ILLIT (아일릿) 'It’s Me’ Official MV (Performance ver.)",
+            "uploader": "HYBE LABELS and ILLIT",
+            "webpage_url": "https://youtu.be/performance",
+            "duration": 143,
+        }
+        source_class, reason, _score = music.source_class_for_item(item)
+        self.assertEqual(source_class, "broadcast_live")
+        self.assertIn("broadcast", reason)
+        preview = music.build_preview_from_items("download illit it's me", [item], source="ytsearch", default_limit=1)
+        self.assertFalse(preview["accepted"])
+        self.assertEqual(preview["skipped"][0]["source_class"], "broadcast_live")
+        self.assertNotIn("dance/concert/fancam", preview["skipped"][0]["reason"])
+
+    def test_broadcast_ok_allows_trusted_broadcast_attempt(self):
+        pending = music.preview_from_skipped("illit it's me", [
+            {
+                "title": "260531 ILLIT (아일릿) - It's Me (OT5) SBS INKIGAYO 방송 [1080P]",
+                "uploader": "K-EVER KPOP LIVE [VOD]",
+                "source_class": "broadcast_live",
+                "reason": "Broadcast/live/stage source requires `broadcast ok`.",
+                "url": "https://youtu.be/sbs",
+                "duration": 139,
+            }
+        ])
+        music.save_preview(pending)
+        music.handle_text("broadcast ok", signal=True, client=self.client)
+        result = music.handle_text("1", signal=True, client=self.client)
+        self.assertEqual(result["route_result"], "queued")
+        batch = music.load_active_batch()
+        self.assertEqual(batch["candidates"][0]["source_class"], "broadcast_live")
+        self.assertEqual(batch["queue_rows"][0]["broadcast_audio_authorized"], "true")
+
+    def test_mbc_musiccore_source_is_trusted_after_broadcast_ok(self):
+        item = {
+            "title": "ILLIT (아일릿) - It's Me Show! MusicCore MBC260530방송",
+            "uploader": "MBCkpop",
+            "webpage_url": "https://youtu.be/mbc",
+            "duration": 146,
+        }
+        source_class, _reason, _score = music.source_class_for_item(item)
+        self.assertEqual(source_class, "broadcast_live")
+        preview = music.build_preview_from_items("download illit it's me broadcast ok", [item], source="ytsearch", default_limit=1)
+        self.assertEqual(preview["accepted"][0]["source_class"], "broadcast_live")
+
+    def test_broadcast_ok_allows_official_performance_variant(self):
+        pending = music.preview_from_skipped("illit it's me", [
+            {
+                "title": "ILLIT (아일릿) 'It’s Me’ Official MV (Performance ver.)",
+                "uploader": "HYBE LABELS and ILLIT",
+                "source_class": "broadcast_live",
+                "reason": "Broadcast/stage/performance source requires `broadcast ok`.",
+                "url": "https://youtu.be/performance",
+                "duration": 143,
+            }
+        ])
+        music.save_preview(pending)
+        result = music.handle_text("broadcast ok", signal=True, client=self.client, dry_run=True)
+        self.assertEqual(result["route_result"], "preview_ready")
+        self.assertEqual(result["accepted_count"], 1)
+        self.assertIn("Performance ver", result["answer_text"])
+
+    def test_broadcast_ok_does_not_allow_dance_fancam_cover_or_reaction(self):
+        pending = music.preview_from_skipped("illit it's me", [
+            {
+                "title": "ILLIT It's Me Dance Practice",
+                "uploader": "ILLIT",
+                "source_class": "blocked_visual_performance",
+                "reason": "Rejected dance/concert/fancam/cover/reaction source.",
+                "url": "https://youtu.be/dance",
+                "duration": 144,
+            },
+            {
+                "title": "ILLIT It's Me Fancam Cover Reaction",
+                "uploader": "Fan Channel",
+                "source_class": "blocked_visual_performance",
+                "reason": "Rejected dance/concert/fancam/cover/reaction source.",
+                "url": "https://youtu.be/fan",
+                "duration": 144,
+            },
+        ])
+        music.save_preview(pending)
+        result = music.handle_text("broadcast ok", signal=True, client=self.client, dry_run=True)
+        self.assertEqual(result["route_result"], "preview_ready")
+        self.assertEqual(result["accepted_count"], 0)
+        self.assertNotIn("Dance Practice (", result["answer_text"])
+
+    def test_mv_ok_resumes_pending_authorization(self):
+        pending = music.preview_from_skipped("illit it's me", [
+            {
+                "title": "ILLIT (아일릿) ‘It’s Me’ Official MV",
+                "uploader": "HYBE LABELS and ILLIT",
+                "source_class": "official_mv",
+                "reason": "MV source requires `MV ok`.",
+                "url": "https://youtu.be/mv",
+                "duration": 147,
+            }
+        ])
+        music.save_preview(pending)
+        result = music.handle_text("MV ok", signal=True, client=self.client, dry_run=True)
+        self.assertEqual(result["route_result"], "preview_ready")
+        self.assertEqual(result["accepted_count"], 1)
+        self.assertIn("official mv", result["answer_text"].lower())
+        self.assertIn("MP3 extraction from MV is blocked", result["answer_text"])
+
+    def test_mv_ok_pick_blocks_audio_extraction_before_queue(self):
+        pending = music.preview_from_skipped("illit it's me", [
+            {
+                "title": "ILLIT (아일릿) ‘It’s Me’ Official MV",
+                "uploader": "HYBE LABELS and ILLIT",
+                "source_class": "official_mv",
+                "reason": "MV source requires `MV ok`.",
+                "url": "https://youtu.be/mv",
+                "duration": 147,
+            }
+        ])
+        music.save_preview(pending)
+        result = music.handle_text("MV ok", signal=True, client=self.client)
+        self.assertEqual(result["route_result"], "preview_ready")
+        result = music.handle_text("1", signal=True, client=self.client)
+        self.assertEqual(result["route_result"], "mv_audio_blocked")
+        self.assertIn("MP3 extraction from MV is blocked", result["answer_text"])
+        self.assertFalse(music.ACTIVE_RUN_TARGET.exists())
+
+    def test_authorization_without_pending_returns_music_neutral_response(self):
+        result = music.handle_text("broadcast ok", signal=True, client=self.client)
+        self.assertEqual(result["route_result"], "no_pending_music_authorization")
+        self.assertIn("No pending music authorization", result["answer_text"])
+        self.assertNotIn("System status", result["answer_text"])
+
+    def test_music_alternatives_uses_audio_safe_picker(self):
+        result = music.handle_text("music alternatives illit it's me", signal=True, client=self.client, dry_run=True)
+        self.assertEqual(result["route_result"], "audio_alternatives_ready")
+        self.assertIn("Official Audio", result["answer_text"])
+        self.assertNotIn("Official MV", result["answer_text"])
 
     def test_dry_run_ambiguous_does_not_write_pending(self):
         result = music.handle_text("music add some title", signal=True, client=self.client, dry_run=True)
@@ -200,6 +435,116 @@ class MusicDownloaderTests(unittest.TestCase):
         batch = music.load_active_batch()
         self.assertEqual(batch["queue_ids"], ["illit-1"])
         self.assertIn("Not downloaded/exported yet", result["answer_text"])
+
+    def test_skip_existing_exported_selection_returns_existing_file(self):
+        exported = self.base / "dropoff" / "ILLIT - Its Me.mp3"
+        exported.parent.mkdir(parents=True, exist_ok=True)
+        exported.write_bytes(b"audio")
+        music.write_json(music.batch_path("exported-illit"), {
+            "batch_id": "exported-illit",
+            "queue_ids": ["illit-1"],
+            "export": {
+                "status": "ok",
+                "exported": [{
+                    "filename": exported.name,
+                    "path": str(exported),
+                    "bytes": 5,
+                    "queue_id": "illit-1",
+                    "export_status": "new",
+                }],
+                "failed": [],
+            },
+        })
+
+        class ExistingClient(FakeMusicClient):
+            def enqueue(self, c: music.MusicCandidate, *, priority: int = 50) -> dict:
+                return {"returncode": 0, "stdout": f"SKIP existing: {c.artist} - {c.title}", "stderr": ""}
+
+            def latest_rows(self, candidates, *, request=""):
+                return [{
+                    "queue_id": "illit-1",
+                    "created_at": "2026-06-30T16:54:00",
+                    "request": "illit it's me",
+                    "artist": candidates[0].artist,
+                    "title": "Its Me",
+                    "want_mp4": "false",
+                    "want_mp3": "true",
+                    "mp4_status": "skipped",
+                    "mp3_status": "done",
+                    "mp4_path": "",
+                    "mp3_path": r"Z:\music\source-downloads\korean\mp3\ILLIT - Its Me.mp3",
+                    "mp3_query": candidates[0].mp3_query,
+                    "source_class": "broadcast_live",
+                    "broadcast_audio_authorized": "true",
+                    "error": "",
+                }] if request == "" else []
+
+        candidate = music.MusicCandidate(
+            artist="ILLIT",
+            title="Its Me",
+            request="download illit it's me",
+            mp3_query="https://youtu.be/sbs",
+            url="https://youtu.be/sbs",
+            source_class="broadcast_live",
+        )
+        result = music.enqueue_candidate(candidate, text="music pick 1", client=ExistingClient())
+        self.assertEqual(result["route_result"], "already_exported")
+        self.assertIn(str(exported), result["answer_text"])
+        self.assertFalse(music.ACTIVE_RUN_TARGET.exists())
+
+    def test_repeat_request_surfaces_existing_export_without_broadcast_ok(self):
+        exported = self.base / "dropoff" / "ILLIT - Its Me.mp3"
+        exported.parent.mkdir(parents=True, exist_ok=True)
+        exported.write_bytes(b"audio")
+        music.write_json(music.batch_path("exported-illit"), {
+            "batch_id": "exported-illit",
+            "queue_ids": ["illit-1"],
+            "export": {
+                "status": "ok",
+                "exported": [{
+                    "filename": exported.name,
+                    "path": str(exported),
+                    "bytes": 5,
+                    "queue_id": "illit-1",
+                    "export_status": "new",
+                }],
+                "failed": [],
+            },
+        })
+
+        class ExistingExportClient(FakeMusicClient):
+            def search(self, query: str, limit: int = 5) -> list[dict]:
+                return [{
+                    "title": "260531 ILLIT (아일릿) - It's Me (OT5) SBS INKIGAYO 방송 [1080P]",
+                    "uploader": "K-EVER KPOP LIVE [VOD]",
+                    "webpage_url": "https://youtu.be/sbs",
+                    "duration": 139,
+                }]
+
+            def latest_rows(self, candidates, *, request=""):
+                return [{
+                    "queue_id": "illit-1",
+                    "created_at": "2026-06-30T16:54:00",
+                    "request": "illit it's me",
+                    "artist": "260531 ILLIT",
+                    "title": "It's Me SBS INKIGAYO",
+                    "want_mp4": "false",
+                    "want_mp3": "true",
+                    "mp4_status": "skipped",
+                    "mp3_status": "done",
+                    "mp4_path": "",
+                    "mp3_path": r"Z:\music\source-downloads\korean\mp3\ILLIT - Its Me.mp3",
+                    "mp3_query": "https://youtu.be/sbs",
+                    "source_class": "broadcast_live",
+                    "broadcast_audio_authorized": "true",
+                    "error": "",
+                }] if request == "" else []
+
+        result = music.handle_text("download illit it's me", signal=True, client=ExistingExportClient())
+        self.assertEqual(result["route_result"], "already_exported")
+        self.assertIn(str(exported), result["answer_text"])
+        self.assertIn("queue_id=illit-1", result["answer_text"])
+        self.assertFalse(music.PENDING.exists())
 
     def test_bare_number_selects_pending_choice(self):
         music.handle_text("music add some title", signal=True, client=self.client)
@@ -323,12 +668,158 @@ class MusicDownloaderTests(unittest.TestCase):
 
         self.assertEqual(result["status"], "ok")
         self.assertTrue(result["exported"][0]["path"].endswith("IU - Good Day.mp3"))
+        self.assertEqual(Path(result["exported"][0]["path"]).parent, export_root)
         self.assertTrue(Path(result["exported"][0]["path"]).exists())
         batch = music.load_historical_last_batch()
         states = [t["state"] for t in batch["transitions"]]
         self.assertIn("file_found", states)
         self.assertIn("export_copied", states)
         self.assertIn("export_verified", states)
+
+    def test_dropoff_export_can_copy_by_queue_id_when_path_roundtrip_fails(self):
+        candidate = music.MusicCandidate(
+            artist="ILLIT",
+            title="Its Me",
+            request="download illit it's me",
+            mp3_query="https://youtu.be/illit",
+        )
+        music.save_last_batch([candidate], text="download illit it's me", slug="illit-its-me", queue_rows=[{"queue_id": "illit-1", "artist": "ILLIT", "title": "Its Me"}])
+
+        class ExportClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [{
+                    "queue_id": queue_ids[0],
+                    "artist": "ILLIT",
+                    "title": "Its Me",
+                    "mp3_status": "done",
+                    "mp3_path": r"Z:\music\source-downloads\korean\mp3\ILLIT ???.mp3",
+                    "mp4_status": "skipped",
+                    "mp4_path": "",
+                }]
+
+            def remote_file_size(self, remote_path):
+                return -1
+
+            def remote_queue_file_size(self, queue_id, kind):
+                return 5
+
+            def copy_remote_file(self, remote_path, dest):
+                return {"returncode": 3, "stderr": "missing_remote_file"}
+
+            def copy_remote_queue_file(self, queue_id, kind, dest):
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(b"audio")
+                return {"returncode": 0, "stderr": ""}
+
+        old_load_config = music.load_config
+        export_root = self.base / "dropoff-music"
+
+        try:
+            music.load_config = lambda: {**old_load_config(), "dropoff_music_dir": str(export_root)}
+            result = music.export_completed_batch(ExportClient())
+        finally:
+            music.load_config = old_load_config
+
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["exported"][0]["queue_id"], "illit-1")
+        self.assertEqual(result["exported"][0]["bytes"], 5)
+        self.assertEqual(Path(result["exported"][0]["path"]).parent, export_root)
+
+    def test_korean_messy_broadcast_export_filename_normalizes(self):
+        candidate = music.MusicCandidate(
+            artist="ILLIT",
+            title="It's Me",
+            request="download illit it's me",
+            mp3_query="https://youtu.be/sbs",
+            source_class="broadcast_live",
+        )
+        music.save_last_batch([candidate], text="download illit it's me", slug="illit-its-me", queue_rows=[{"queue_id": "illit-1", "artist": "ILLIT", "title": "It's Me"}])
+
+        class ExportClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [{
+                    "queue_id": queue_ids[0],
+                    "artist": "ILLIT",
+                    "title": "It's Me",
+                    "mp3_status": "done",
+                    "mp3_path": r"Z:\music\mp3\260531 ILLIT (아일릿) - It's Me (OT5) SBS INKIGAYO 인기가요 방송 [1080P].mp3",
+                    "mp4_status": "skipped",
+                    "mp4_path": "",
+                }]
+
+        old_load_config = music.load_config
+        export_root = self.base / "dropoff-music"
+        try:
+            music.load_config = lambda: {**old_load_config(), "dropoff_music_dir": str(export_root)}
+            result = music.export_completed_batch(ExportClient())
+        finally:
+            music.load_config = old_load_config
+
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["exported"][0]["filename"], "ILLIT - It's Me.mp3")
+        self.assertEqual(Path(result["exported"][0]["path"]).parent, export_root)
+
+    def test_mandarin_messy_title_preserves_chinese_title(self):
+        filename = music.normalized_export_filename(
+            {"queue_id": "jay-1", "artist": "Jay Chou", "title": "晴天"},
+            "mp3",
+            r"Z:\music\mp3\[Official Audio] 周杰倫 Jay Chou - 晴天 Lyrics HD.mp3",
+        )
+        self.assertEqual(filename, "Jay Chou - 晴天.mp3")
+
+    def test_export_filename_unicode_round_trip_has_no_question_placeholders(self):
+        filename = music.normalized_export_filename(
+            {"queue_id": "illit-1", "artist": "ILLIT", "title": "It's Me"},
+            "mp3",
+            r"Z:\music\mp3\260531 ILLIT (아일릿) - It's Me (OT5) SBS INKIGAYO 인기가요 방송 [1080P].mp3",
+        )
+        self.assertNotIn("???", filename)
+        self.assertIn("ILLIT", filename)
+
+    def test_export_filename_collision_gets_queue_suffix(self):
+        export_root = self.base / "dropoff-music"
+        export_root.mkdir(parents=True, exist_ok=True)
+        existing = export_root / "ILLIT - It's Me.mp3"
+        existing.write_bytes(b"different")
+        dest, already = music.collision_safe_export_dest(export_root, "ILLIT - It's Me.mp3", remote_size=5, queue_id="20260630-233722-933")
+        self.assertFalse(already)
+        self.assertEqual(dest.name, "ILLIT - It's Me - 933.mp3")
+
+    def test_export_uses_original_remote_path_without_mutating_source(self):
+        remote = r"Z:\music\mp3\260531 ILLIT (아일릿) - It's Me (OT5) SBS INKIGAYO 인기가요 방송 [1080P].mp3"
+        candidate = music.MusicCandidate(artist="ILLIT", title="It's Me", request="download illit it's me", mp3_query="https://youtu.be/sbs")
+        music.save_last_batch([candidate], text="download illit it's me", slug="illit-its-me", queue_rows=[{"queue_id": "illit-1", "artist": "ILLIT", "title": "It's Me"}])
+
+        class ExportClient(FakeMusicClient):
+            copied_paths = []
+
+            def rows_by_queue_ids(self, queue_ids):
+                return [{
+                    "queue_id": queue_ids[0],
+                    "artist": "ILLIT",
+                    "title": "It's Me",
+                    "mp3_status": "done",
+                    "mp3_path": remote,
+                    "mp4_status": "skipped",
+                    "mp4_path": "",
+                }]
+
+            def copy_remote_file(self, remote_path, dest):
+                self.copied_paths.append(remote_path)
+                return super().copy_remote_file(remote_path, dest)
+
+        old_load_config = music.load_config
+        export_root = self.base / "dropoff-music"
+        client = ExportClient()
+        try:
+            music.load_config = lambda: {**old_load_config(), "dropoff_music_dir": str(export_root)}
+            result = music.export_completed_batch(client)
+        finally:
+            music.load_config = old_load_config
+
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(client.copied_paths, [remote])
+        self.assertEqual(result["exported"][0]["filename"], "ILLIT - It's Me.mp3")
 
     def test_already_exported_same_size_is_not_reported_as_new(self):
         candidate = music.MusicCandidate(
@@ -353,7 +844,7 @@ class MusicDownloaderTests(unittest.TestCase):
 
         old_load_config = music.load_config
         export_root = self.base / "dropoff-music"
-        existing = export_root / "illit-its-me" / "ILLIT - Its Me.mp3"
+        existing = export_root / "ILLIT - Its Me.mp3"
         existing.parent.mkdir(parents=True, exist_ok=True)
         existing.write_bytes(b"audio")
 
@@ -473,6 +964,352 @@ class MusicDownloaderTests(unittest.TestCase):
         self.assertIn("Last music result", result["answer_text"])
         self.assertIn("no_completed_files", result["answer_text"])
 
+    def test_short_ytdlp_reason_prefers_filter_message(self):
+        output = """
+WARNING: Your yt-dlp version is old
+[youtube] Extracting URL: https://www.youtube.com/watch?v=x
+[download] ILLIT - It's Me does not pass filter (!is_live & duration >= 180 & duration <= 330), skipping ..
+"""
+        reason = music.short_ytdlp_reason(output)
+        self.assertIn("does not pass filter", reason)
+        self.assertIn("duration >= 180", reason)
+
+    def test_short_ytdlp_reason_ignores_format_progress(self):
+        output = """
+[youtube] Extracting URL: https://www.youtube.com/watch?v=-uQmO9dijRk
+[youtube] -uQmO9dijRk: Downloading webpage
+[info] -uQmO9dijRk: Downloading 1 format(s): 399+251
+"""
+        reason = music.short_ytdlp_reason(output)
+        self.assertEqual(reason, "yt-dlp produced no final file")
+
+    def test_trusted_broadcast_diagnostic_uses_135_second_floor(self):
+        captured = {}
+
+        def fake_run_ssh_pwsh(script, **kwargs):
+            captured["script"] = script
+
+            class Proc:
+                returncode = 0
+                stdout = json.dumps({
+                    "returncode": 1,
+                    "output": "[download] ILLIT does not pass filter (!is_live & duration >= 135 & duration <= 330), skipping ..",
+                })
+                stderr = ""
+
+            return Proc()
+
+        with mock.patch.object(music, "run_ssh_pwsh", side_effect=fake_run_ssh_pwsh):
+            result = music.ZephyMusicClient("zephyrus").diagnose_download_query("mp3", "https://youtu.be/sbs", trusted_broadcast=True)
+        self.assertIn("duration >= 135", captured["script"])
+        self.assertNotIn("duration >= 180", captured["script"])
+        self.assertIn("duration >= 135", result["reason"])
+
+    def test_diagnostic_title_reject_patterns_do_not_include_live(self):
+        captured = {}
+
+        def fake_run_ssh_pwsh(script, **kwargs):
+            captured["script"] = script
+
+            class Proc:
+                returncode = 0
+                stdout = json.dumps({"returncode": 0, "output": ""})
+                stderr = ""
+
+            return Proc()
+
+        with mock.patch.object(music, "run_ssh_pwsh", side_effect=fake_run_ssh_pwsh):
+            music.ZephyMusicClient("zephyrus").diagnose_download_query("mp3", "Some Artist live")
+        self.assertIn("stage|concert", captured["script"])
+        self.assertNotIn("live|stage", captured["script"])
+
+    def test_no_completed_row_includes_yt_dlp_diagnostic(self):
+        class DiagnosticClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [{
+                    "queue_id": queue_ids[0],
+                    "artist": "260531 ILLIT",
+                    "title": "It's Me SBS INKIGAYO",
+                    "request": "download illit it's me",
+                    "want_mp3": "true",
+                    "want_mp4": "false",
+                    "mp3_status": "skipped",
+                    "mp4_status": "skipped",
+                    "mp3_query": "https://youtu.be/H84ODFwFKpo",
+                    "mp4_query": "",
+                    "mp3_path": "",
+                    "mp4_path": "",
+                    "error": "",
+                }]
+
+            def diagnose_download_query(self, kind, query, **kwargs):
+                return {
+                    "returncode": 0,
+                    "reason": "[download] 260531 ILLIT - It's Me does not pass filter (!is_live & duration >= 180 & duration <= 330), skipping ..",
+                    "output": "",
+                }
+
+        music.write_json(music.ACTIVE_RUN_TARGET, {
+            "active_batch_id": "illit-broadcast",
+            "batch_id": "illit-broadcast",
+            "queue_ids": ["20260630-233722-933"],
+            "export_slug": "illit-its-me",
+        })
+        result = music.handle_text("music run", signal=True, client=DiagnosticClient())
+        self.assertEqual(result["route_result"], "no_completed_files")
+        self.assertIn("does not pass filter", result["answer_text"])
+        self.assertIn("queue_id=20260630-233722-933", result["answer_text"])
+
+    def test_skipped_performance_row_reports_policy_reason(self):
+        row = {
+            "queue_id": "illit-2",
+            "artist": "HYBE LABELS and ILLIT",
+            "title": "ILLIT () 'It's Me' Official MV (Performance ver.)",
+            "request": "download illit performance",
+            "want_mp3": "true",
+            "want_mp4": "false",
+            "mp3_status": "skipped",
+            "mp4_status": "skipped",
+            "mp3_query": "https://youtu.be/illit-performance",
+            "mp4_query": "",
+            "mp3_path": "",
+            "mp4_path": "",
+            "error": "",
+        }
+        reason = music.row_skip_reason(row)
+        self.assertIn("runner policy rejects", reason)
+        self.assertIn("performance", reason)
+        status_text = music.format_queue_row_statuses([row])
+        self.assertIn("reason=", status_text)
+
+    def test_music_run_blocks_active_official_mv_audio_without_runner(self):
+        row = {
+            "queue_id": "mv-1",
+            "artist": "HYBE LABELS and ILLIT",
+            "title": "ILLIT (아일릿) ‘It’s Me’ Official MV",
+            "request": "download illit it's me",
+            "want_mp3": "true",
+            "want_mp4": "false",
+            "mp3_status": "pending",
+            "mp4_status": "skipped",
+            "mp3_query": "https://youtu.be/mv",
+            "mp4_query": "",
+            "mp3_path": "",
+            "mp4_path": "",
+            "error": "",
+        }
+        batch = {
+            "batch_id": "mv-batch",
+            "created_at": "2026-07-01T00:00:00Z",
+            "updated_at": "2026-07-01T00:00:00Z",
+            "state": "queued",
+            "queue_ids": ["mv-1"],
+            "export_slug": "illit-its-me",
+            "queue_rows": [row],
+            "transitions": [],
+        }
+        music.BATCH_DIR.mkdir(parents=True, exist_ok=True)
+        music.write_json(music.batch_path("mv-batch"), batch)
+        music.write_json(music.ACTIVE_RUN_TARGET, {"active_batch_id": "mv-batch", "queue_ids": ["mv-1"]})
+
+        class MVClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [row]
+
+        client = MVClient()
+        result = music.handle_text("music run", signal=True, client=client)
+        self.assertEqual(result["route_result"], "mv_audio_blocked")
+        self.assertEqual(client.run_calls, 0)
+        self.assertIn("No file exported", result["answer_text"])
+        self.assertIn("queue_id=mv-1", result["answer_text"])
+
+    def test_broadcast_authorized_live_stage_row_is_not_preblocked(self):
+        row = {
+            "queue_id": "sbs-1",
+            "artist": "260531 ILLIT",
+            "title": "It's Me SBS INKIGAYO live stage",
+            "request": "download illit it's me",
+            "want_mp3": "true",
+            "want_mp4": "false",
+            "mp3_status": "skipped",
+            "mp4_status": "skipped",
+            "mp3_query": "https://youtu.be/sbs",
+            "mp4_query": "",
+            "mp3_path": "",
+            "mp4_path": "",
+            "error": "",
+        }
+        batch = {
+            "batch_id": "sbs-batch",
+            "created_at": "2026-07-01T00:00:00Z",
+            "updated_at": "2026-07-01T00:00:00Z",
+            "state": "queued",
+            "queue_ids": ["sbs-1"],
+            "export_slug": "illit-its-me",
+            "candidates": [{
+                "artist": "260531 ILLIT",
+                "title": "It's Me SBS INKIGAYO live stage",
+                "request": "download illit it's me",
+                "want_mp3": True,
+                "want_mp4": False,
+                "mp3_query": "https://youtu.be/sbs",
+                "mp4_query": "",
+                "source_class": "broadcast_live",
+            }],
+            "queue_rows": [row],
+            "transitions": [],
+        }
+        music.BATCH_DIR.mkdir(parents=True, exist_ok=True)
+        music.write_json(music.batch_path("sbs-batch"), batch)
+        music.write_json(music.ACTIVE_RUN_TARGET, {"active_batch_id": "sbs-batch", "queue_ids": ["sbs-1"]})
+
+        class BroadcastClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [row]
+
+            def diagnose_download_query(self, kind, query, **kwargs):
+                return {"returncode": 0, "reason": "yt-dlp produced no final file", "output": ""}
+
+        result = music.handle_text("music run", signal=True, client=BroadcastClient())
+        self.assertEqual(result["route_result"], "no_completed_files")
+        self.assertNotIn("runner policy rejects", result["answer_text"])
+        self.assertIn("yt-dlp produced no final file", result["answer_text"])
+
+    def test_no_completed_row_prefers_runner_error_over_progress_reason(self):
+        row = {
+            "queue_id": "almond-1",
+            "artist": "Almond Chocolate (Korean Ver.)",
+            "title": "ILLIT KBS WORLD TV 250314",
+            "request": "illit chocolate",
+            "want_mp3": "true",
+            "want_mp4": "false",
+            "mp3_status": "pending",
+            "mp4_status": "skipped",
+            "mp3_query": "https://www.youtube.com/watch?v=-uQmO9dijRk",
+            "mp4_query": "",
+            "mp3_path": "",
+            "mp4_path": "",
+            "error": "",
+        }
+        candidate = music.MusicCandidate(
+            artist=row["artist"],
+            title=row["title"],
+            request=row["request"],
+            mp3_query=row["mp3_query"],
+            source_class="broadcast_live",
+        )
+        music.save_last_batch([candidate], text="illit chocolate", slug="illit-chocolate", queue_rows=[row])
+
+        class RunnerErrorClient(FakeMusicClient):
+            def __init__(self):
+                super().__init__()
+                self.row_calls = 0
+
+            def rows_by_queue_ids(self, queue_ids):
+                self.row_calls += 1
+                if self.row_calls == 1:
+                    return [dict(row)]
+                skipped = dict(row)
+                skipped["mp3_status"] = "skipped"
+                return [skipped]
+
+            def run_safe(self):
+                self.run_calls += 1
+                return {
+                    "returncode": 0,
+                    "stdout_tail": "[info] -uQmO9dijRk: Downloading 1 format(s): 399+251",
+                    "stderr_tail": "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+                    "stderr_full": "ERROR: unable to download video data: HTTP Error 403: Forbidden",
+                    "decode_warning": False,
+                }
+
+            def diagnose_download_query(self, kind, query, **kwargs):
+                return {
+                    "returncode": 0,
+                    "reason": "[info] -uQmO9dijRk: Downloading 1 format(s): 399+251",
+                    "output": "",
+                }
+
+        result = music.handle_text("music run", signal=True, client=RunnerErrorClient())
+        self.assertEqual(result["route_result"], "no_completed_files")
+        self.assertIn("HTTP Error 403", result["answer_text"])
+        self.assertNotIn("Downloading 1 format", result["answer_text"])
+
+    def test_legacy_trusted_broadcast_row_without_source_class_is_retryable(self):
+        row = {
+            "queue_id": "sbs-old",
+            "artist": "260531 ILLIT",
+            "title": "It's Me SBS INKIGAYO live stage",
+            "request": "download illit it's me",
+            "want_mp3": "true",
+            "want_mp4": "false",
+            "mp3_status": "skipped",
+            "mp4_status": "skipped",
+            "mp3_query": "https://youtu.be/sbs",
+            "mp4_query": "",
+            "mp3_path": "",
+            "mp4_path": "",
+            "error": "",
+        }
+        self.assertNotIn("runner policy rejects", music.row_skip_reason(row))
+        self.assertEqual(music.row_retry_block_reason(row), "")
+
+    def test_retry_policy_skipped_row_is_blocked_with_reason(self):
+        class PolicyClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [{
+                    "queue_id": queue_ids[0],
+                    "artist": "HYBE LABELS and ILLIT",
+                    "title": "ILLIT () 'It's Me' Official MV (Performance ver.)",
+                    "request": "download illit performance",
+                    "want_mp3": "true",
+                    "want_mp4": "false",
+                    "mp3_status": "skipped",
+                    "mp4_status": "skipped",
+                    "mp3_query": "https://youtu.be/illit-performance",
+                    "mp4_query": "",
+                    "mp3_path": "",
+                    "mp4_path": "",
+                    "error": "",
+                }]
+
+            def retry_queue_id(self, queue_id):
+                raise AssertionError("policy-skipped rows should not be reset")
+
+        result = music.handle_text("music retry illit-2", signal=True, client=PolicyClient())
+        self.assertEqual(result["route_result"], "retry_blocked")
+        self.assertIn("runner policy rejects", result["answer_text"])
+
+    def test_retry_skipped_unknown_row_resets_active_target(self):
+        class RetryClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [{
+                    "queue_id": queue_ids[0],
+                    "artist": "Artist",
+                    "title": "Clean Audio",
+                    "request": "download clean audio",
+                    "want_mp3": "true",
+                    "want_mp4": "false",
+                    "mp3_status": "skipped",
+                    "mp4_status": "skipped",
+                    "mp3_query": "Artist Clean Audio official audio",
+                    "mp4_query": "",
+                    "mp3_path": "",
+                    "mp4_path": "",
+                    "error": "",
+                }]
+
+            def retry_queue_id(self, queue_id):
+                row = self.rows_by_queue_ids([queue_id])[0]
+                row["mp3_status"] = "pending"
+                return {"ok": True, "reason": "reset", "row": row}
+
+        result = music.handle_text("music retry retry-1", signal=True, client=RetryClient())
+        self.assertEqual(result["route_result"], "retry_queued")
+        self.assertEqual(result["queue_ids"], ["retry-1"])
+        batch = music.load_active_batch()
+        self.assertEqual(batch["queue_ids"], ["retry-1"])
+
     def test_music_run_refuses_stale_exported_last_batch_without_active_target(self):
         old_batch = {
             "batch_id": "old-huntrix",
@@ -502,6 +1339,69 @@ class MusicDownloaderTests(unittest.TestCase):
         self.assertEqual(self.client.run_calls, 0)
         self.assertIn("historical last batch is already exported", result["answer_text"])
         self.assertNotIn("Exported 1 file", result["answer_text"])
+
+    def test_music_run_does_not_reprocess_active_already_exported_queue_id(self):
+        exported = self.base / "dropoff" / "ILLIT - Its Me.mp3"
+        exported.parent.mkdir(parents=True, exist_ok=True)
+        exported.write_bytes(b"audio")
+        candidate = music.MusicCandidate(
+            artist="ILLIT",
+            title="Its Me",
+            request="download illit it's me",
+            mp3_query="https://youtu.be/sbs",
+            url="https://youtu.be/sbs",
+            source_class="broadcast_live",
+        )
+        batch = music.save_last_batch([candidate], text="download illit it's me", slug="illit-its-me", queue_rows=[{
+            "queue_id": "illit-1",
+            "artist": "ILLIT",
+            "title": "Its Me",
+            "want_mp3": "true",
+            "want_mp4": "false",
+            "mp3_status": "done",
+            "mp4_status": "skipped",
+            "mp3_path": r"Z:\music\source-downloads\korean\mp3\ILLIT - Its Me.mp3",
+            "mp4_path": "",
+            "mp3_query": "https://youtu.be/sbs",
+            "source_class": "broadcast_live",
+            "broadcast_audio_authorized": "true",
+        }])
+        batch["export"] = {
+            "status": "ok",
+            "exported": [{
+                "filename": exported.name,
+                "path": str(exported),
+                "bytes": 5,
+                "queue_id": "illit-1",
+                "export_status": "new",
+            }],
+            "failed": [],
+        }
+        music.persist_batch(batch)
+
+        class ExportedClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [{
+                    "queue_id": "illit-1",
+                    "artist": "ILLIT",
+                    "title": "Its Me",
+                    "want_mp3": "true",
+                    "want_mp4": "false",
+                    "mp3_status": "done",
+                    "mp4_status": "skipped",
+                    "mp3_path": r"Z:\music\source-downloads\korean\mp3\ILLIT - Its Me.mp3",
+                    "mp4_path": "",
+                    "mp3_query": "https://youtu.be/sbs",
+                    "source_class": "broadcast_live",
+                    "broadcast_audio_authorized": "true",
+                }]
+
+        client = ExportedClient()
+        result = music.handle_text("music run", signal=True, client=client)
+        self.assertEqual(result["route_result"], "already_exported")
+        self.assertEqual(client.run_calls, 0)
+        self.assertIn(str(exported), result["answer_text"])
+        self.assertFalse(music.ACTIVE_RUN_TARGET.exists())
 
     def test_router_music_dry_run(self):
         event = tori_dm_router.sample_event("personal", "add BigBang Lies")

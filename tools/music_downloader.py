@@ -93,7 +93,7 @@ KPOP_CONTEXT_RE = re.compile(
 )
 
 MUSIC_COMMAND_RE = re.compile(
-    r"^\s*(music\s+)?(?P<cmd>add|download|get|status|run|pick|cancel|recent|failures|partials|last)\b",
+    r"^\s*(music\s+)?(?P<cmd>add|download|get|status|run|retry|pick|cancel|recent|failures|partials|last|alternatives)\b",
     re.IGNORECASE,
 )
 
@@ -205,8 +205,83 @@ def audit(action: str, *, text: str = "", result: str = "", details: dict[str, A
 
 def sanitize_diagnostic(value: Any, *, limit: int = 1200) -> str:
     text = str(value or "").replace("\x00", "")
+    text = re.sub(r"\x1b\[[0-9;?]*[ -/]*[@-~]", "", text)
     text = re.sub(r"\s+", " ", text).strip()
     return text[-limit:]
+
+
+def short_ytdlp_reason(output: Any) -> str:
+    text = str(output or "")
+    lines = [sanitize_diagnostic(line, limit=500) for line in text.splitlines()]
+    lines = [line for line in lines if line]
+    if not lines:
+        return "yt-dlp produced no diagnostic output"
+    priority_patterns = [
+        r"does not pass filter",
+        r"Unsupported URL",
+        r"This video is unavailable",
+        r"Video unavailable",
+        r"Private video",
+        r"Sign in to confirm",
+        r"Requested format is not available",
+        r"No video formats found",
+        r"unable to download video data",
+        r"HTTP Error \d+",
+        r"ffmpeg.*error",
+        r"postprocess.*error",
+    ]
+    for line in lines:
+        match = re.search(r"\bERROR:\s*.*", line, re.IGNORECASE)
+        if match:
+            return sanitize_diagnostic(match.group(0), limit=240)
+    for pattern in priority_patterns:
+        for line in lines:
+            if re.search(pattern, line, re.IGNORECASE):
+                return sanitize_diagnostic(line, limit=240)
+    useful = [
+        line for line in lines
+        if "yt-dlp version" not in line.lower()
+        and "it is strongly recommended" not in line.lower()
+        and "to suppress this warning" not in line.lower()
+        and not is_ytdlp_progress_or_setup_line(line)
+    ]
+    if not useful:
+        return "yt-dlp produced no final file"
+    return sanitize_diagnostic((useful or lines)[-1], limit=240)
+
+
+def is_ytdlp_progress_or_setup_line(line: str) -> bool:
+    text = sanitize_diagnostic(line, limit=500).lower()
+    if not text:
+        return True
+    progress_patterns = [
+        r"^\[youtube\].*(extracting url|downloading webpage|downloading .*api json|downloading player|downloading m3u8|solving js)",
+        r"^\[info\].*downloading \d+ format",
+        r"^\[download\]\s+(destination:|\d+(?:\.\d+)?%|100%|has already been downloaded)",
+        r"^\[extractaudio\]\s+destination:",
+        r"^deleting original file ",
+    ]
+    return any(re.search(pattern, text, re.IGNORECASE) for pattern in progress_patterns)
+
+
+def is_generic_ytdlp_reason(reason: Any) -> bool:
+    text = sanitize_diagnostic(reason, limit=500)
+    if not text:
+        return True
+    return (
+        text in {"yt-dlp produced no diagnostic output", "yt-dlp produced no final file"}
+        or is_ytdlp_progress_or_setup_line(text)
+    )
+
+
+def runner_failure_reason(result: dict[str, Any] | None) -> str:
+    if not isinstance(result, dict):
+        return ""
+    for key in ("stderr_full", "stderr", "stderr_tail"):
+        reason = short_ytdlp_reason(result.get(key))
+        if not is_generic_ytdlp_reason(reason):
+            return reason
+    return ""
 
 
 def persist_terminal_result(result: dict[str, Any], *, text: str = "", terminal_status: str = "") -> dict[str, Any]:
@@ -243,7 +318,7 @@ def format_last_status_suffix() -> str:
     if not isinstance(payload, dict):
         return ""
     status = sanitize_diagnostic(payload.get("terminal_status") or payload.get("route_result"), limit=80)
-    answer = sanitize_diagnostic(payload.get("answer_text"), limit=220)
+    answer = sanitize_diagnostic(payload.get("answer_text"), limit=500)
     if not status and not answer:
         return ""
     return f"\nLast result: {status}. {answer}"
@@ -366,7 +441,7 @@ $running = @($rows | Where-Object {{ $_.mp4_status -eq 'running' -or $_.mp3_stat
 $Queue = {ps_quote(REMOTE_QUEUE)}
 if (-not (Test-Path $Queue)) {{ @() | ConvertTo-Json -Depth 6; exit }}
 $rows = @(Import-Csv $Queue | Where-Object {{ {where} }} | Sort-Object created_at -Descending | Select-Object -First {int(limit)})
-$rows | Select-Object queue_id,created_at,request,artist,title,year,want_mp4,want_mp3,mp4_status,mp3_status,error | ConvertTo-Json -Depth 6
+$rows | Select-Object queue_id,created_at,request,artist,title,year,want_mp4,want_mp3,mp4_status,mp3_status,mp4_path,mp3_path,mp4_query,mp3_query,error | ConvertTo-Json -Depth 6
 """
         data = self._json(script)
         if isinstance(data, dict):
@@ -427,7 +502,8 @@ foreach ($p in $pairs) {{
       artist=$m.artist; title=$m.title; want_mp4=$m.want_mp4; want_mp3=$m.want_mp3;
       mp4_status=$m.mp4_status; mp3_status=$m.mp3_status;
       mp4_path=$m.mp4_path; mp3_path=$m.mp3_path;
-      mp4_query=$m.mp4_query; mp3_query=$m.mp3_query; error=$m.error
+      mp4_query=$m.mp4_query; mp3_query=$m.mp3_query; error=$m.error;
+      source_class=$m.source_class; broadcast_audio_authorized=$m.broadcast_audio_authorized
     }}
   }}
 }}
@@ -447,9 +523,50 @@ $out | ConvertTo-Json -Depth 6
             "returncode": proc.returncode,
             "stdout": sanitize_diagnostic(stdout, limit=1000),
             "stderr": sanitize_diagnostic(stderr, limit=1000),
+            "stdout_full": sanitize_diagnostic(stdout, limit=20000),
+            "stderr_full": sanitize_diagnostic(stderr, limit=20000),
             "stdout_tail": sanitize_diagnostic(stdout, limit=4000),
             "stderr_tail": sanitize_diagnostic(stderr, limit=4000),
             "decode_warning": "\ufffd" in stdout or "\ufffd" in stderr,
+        }
+
+    def diagnose_download_query(self, kind: str, query: str, *, trusted_broadcast: bool = False) -> dict[str, Any]:
+        kind = "mp4" if kind == "mp4" else "mp3"
+        query = str(query or "").replace("\x00", "").strip()[:1000]
+        if not query:
+            return {"returncode": None, "reason": f"{kind}: missing query/url", "output": ""}
+        if kind == "mp3":
+            if trusted_broadcast:
+                match_filter = "!is_live & duration >= 135 & duration <= 330"
+                reject_title = "concert|fancam|remix|reaction|cover|dance practice|mv|music video"
+            else:
+                match_filter = "!is_live & duration >= 180 & duration <= 330"
+                reject_title = "stage|concert|fancam|remix|reaction|cover|dance practice|performance|mv|music video"
+        else:
+            match_filter = "!is_live & duration >= 120 & duration <= 600"
+            reject_title = "stage|concert|fancam|remix|reaction|cover|dance practice|performance"
+        script = rf"""
+$ErrorActionPreference = 'Continue'
+function Resolve-YtdlpTarget($query) {{
+  $q = "$query".Trim()
+  if ($q -match '^https?://') {{ return $q }}
+  return "ytsearch1:$q"
+}}
+$target = {ps_text_expr(query)}
+$lines = @(& yt-dlp --simulate --no-playlist --no-update --match-filter {ps_quote(match_filter)} --reject-title {ps_quote(reject_title)} (Resolve-YtdlpTarget $target) 2>&1)
+$code = $LASTEXITCODE
+[pscustomobject]@{{ returncode=$code; output=($lines | Select-Object -Last 80) -join "`n" }} | ConvertTo-Json -Depth 4
+"""
+        try:
+            data = self._json(script, timeout=90)
+        except Exception as exc:
+            reason = sanitize_diagnostic(str(exc), limit=220)
+            return {"returncode": None, "reason": reason or "yt-dlp diagnostic probe failed", "output": ""}
+        output = str(data.get("output") or "") if isinstance(data, dict) else ""
+        return {
+            "returncode": data.get("returncode") if isinstance(data, dict) else None,
+            "reason": short_ytdlp_reason(output),
+            "output": sanitize_diagnostic(output, limit=1200),
         }
 
     def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
@@ -529,7 +646,8 @@ foreach ($id in $ids) {{
       queue_id=$m.queue_id; created_at=$m.created_at; request=$m.request;
       artist=$m.artist; title=$m.title; want_mp4=$m.want_mp4; want_mp3=$m.want_mp3;
       mp4_status=$m.mp4_status; mp3_status=$m.mp3_status;
-      mp4_path=$m.mp4_path; mp3_path=$m.mp3_path; error=$m.error
+      mp4_path=$m.mp4_path; mp3_path=$m.mp3_path;
+      mp4_query=$m.mp4_query; mp3_query=$m.mp3_query; error=$m.error
     }}
   }}
 }}
@@ -539,6 +657,46 @@ $out | ConvertTo-Json -Depth 6
         if isinstance(data, dict):
             return [data]
         return data if isinstance(data, list) else []
+
+    def retry_queue_id(self, queue_id: str) -> dict[str, Any]:
+        queue_id = clean_text(queue_id)
+        script = rf"""
+$Queue = {ps_quote(REMOTE_QUEUE)}
+$QueueId = {ps_quote(queue_id)}
+if (-not (Test-Path $Queue)) {{
+  [pscustomobject]@{{ ok=$false; reason="queue_missing"; row=$null }} | ConvertTo-Json -Depth 6
+  exit
+}}
+$rows = @(Import-Csv $Queue)
+$row = $rows | Where-Object {{ $_.queue_id -eq $QueueId }} | Select-Object -First 1
+if (-not $row) {{
+  [pscustomobject]@{{ ok=$false; reason="row_not_found"; row=$null }} | ConvertTo-Json -Depth 6
+  exit
+}}
+if (($row.mp3_status -eq "done") -or ($row.mp4_status -eq "done")) {{
+  [pscustomobject]@{{ ok=$false; reason="already_done"; row=$row }} | ConvertTo-Json -Depth 6
+  exit
+}}
+$changed = $false
+if ($row.want_mp3 -eq "true") {{
+  $row.mp3_status = "pending"
+  $row.mp3_path = ""
+  $changed = $true
+}}
+if ($row.want_mp4 -eq "true") {{
+  $row.mp4_status = "pending"
+  $row.mp4_path = ""
+  $changed = $true
+}}
+$row.error = ""
+if ($changed) {{
+  $rows | Export-Csv -Path $Queue -NoTypeInformation -Encoding UTF8
+}}
+$reason = if ($changed) {{ "reset" }} else {{ "nothing_to_retry" }}
+[pscustomobject]@{{ ok=$changed; reason=$reason; row=$row }} | ConvertTo-Json -Depth 6
+"""
+        data = self._json(script)
+        return data if isinstance(data, dict) else {"ok": False, "reason": "bad_retry_response", "row": None}
 
     def remote_file_size(self, remote_path: str) -> int:
         script = rf"""
@@ -554,11 +712,70 @@ Write-Output ([System.IO.FileInfo]$Path).Length
         except ValueError:
             return -1
 
+    def remote_queue_file_size(self, queue_id: str, kind: str) -> int:
+        field = "mp4_path" if kind == "mp4" else "mp3_path"
+        script = rf"""
+$Queue = {ps_quote(REMOTE_QUEUE)}
+$QueueId = {ps_quote(queue_id)}
+$Field = {ps_quote(field)}
+$row = @(Import-Csv $Queue | Where-Object {{ $_.queue_id -eq $QueueId }} | Select-Object -First 1)
+if (-not $row) {{ Write-Output "-1"; exit }}
+$Path = [string]$row.$Field
+if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) {{ Write-Output "-1"; exit }}
+Write-Output ([System.IO.FileInfo]$Path).Length
+"""
+        proc = run_ssh_pwsh(script, timeout=30, ssh_host=self.ssh_host)
+        if proc.returncode != 0:
+            return -1
+        try:
+            return int(str(proc.stdout or "").strip())
+        except ValueError:
+            return -1
+
     def copy_remote_file(self, remote_path: str, dest: Path) -> dict[str, Any]:
         dest.parent.mkdir(parents=True, exist_ok=True)
         script = rf"""
 $Path = {ps_quote(remote_path)}
 if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {{
+  [Console]::Error.WriteLine("missing_remote_file")
+  exit 3
+}}
+$bytes = [System.IO.File]::ReadAllBytes($Path)
+[Console]::OpenStandardOutput().Write($bytes, 0, $bytes.Length)
+"""
+        with dest.open("wb") as fh:
+            proc = subprocess.run(
+                ["ssh", self.ssh_host, "pwsh", "-NoLogo", "-NoProfile", "-EncodedCommand", encode_pwsh(script)],
+                cwd=WORKSPACE,
+                stdout=fh,
+                stderr=subprocess.PIPE,
+                timeout=240,
+                check=False,
+            )
+        if proc.returncode != 0:
+            try:
+                dest.unlink()
+            except FileNotFoundError:
+                pass
+        return {
+            "returncode": proc.returncode,
+            "stderr": (proc.stderr or b"").decode("utf-8", errors="replace")[-500:],
+        }
+
+    def copy_remote_queue_file(self, queue_id: str, kind: str, dest: Path) -> dict[str, Any]:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        field = "mp4_path" if kind == "mp4" else "mp3_path"
+        script = rf"""
+$Queue = {ps_quote(REMOTE_QUEUE)}
+$QueueId = {ps_quote(queue_id)}
+$Field = {ps_quote(field)}
+$row = @(Import-Csv $Queue | Where-Object {{ $_.queue_id -eq $QueueId }} | Select-Object -First 1)
+if (-not $row) {{
+  [Console]::Error.WriteLine("missing_queue_row")
+  exit 4
+}}
+$Path = [string]$row.$Field
+if (-not $Path -or -not (Test-Path -LiteralPath $Path -PathType Leaf)) {{
   [Console]::Error.WriteLine("missing_remote_file")
   exit 3
 }}
@@ -609,7 +826,7 @@ def strip_music_prefix(text: str) -> tuple[str, str]:
         m = re.match(r"^(add|download|get)\b\s*(.*)$", rest, re.IGNORECASE)
         if m:
             return "add", m.group(2).strip()
-        m = re.match(r"^(status|run|cancel|recent|failures|partials|last)\b\s*(.*)$", rest, re.IGNORECASE)
+        m = re.match(r"^(status|run|retry|cancel|recent|failures|partials|last|alternatives)\b\s*(.*)$", rest, re.IGNORECASE)
         if m:
             return m.group(1).lower(), m.group(2).strip()
         m = re.match(r"^pick\s+(\d+)\b", rest, re.IGNORECASE)
@@ -631,6 +848,8 @@ def looks_like_music_request(text: str) -> bool:
     raw = text.strip()
     if not raw:
         return False
+    if is_authorization_followup_text(raw):
+        return True
     if has_pending_followup(raw):
         return True
     if raw.lower().startswith("music "):
@@ -715,10 +934,42 @@ def normalize_duration(value: Any) -> int:
         return 0
 
 
+def primary_artist_hint(title: str) -> str:
+    title = clean_text(title)
+    m = re.match(r"^(.+?)\s+-\s+.+$", title)
+    if m:
+        return clean_text(m.group(1))
+    m = re.match(r"^([A-Za-z0-9가-힣.'& ]{2,40})\s+['\"‘’“”(\[]", title)
+    if m:
+        return clean_text(m.group(1))
+    words = re.findall(r"[A-Za-z0-9가-힣]+", title)
+    return clean_text(words[0]) if words else ""
+
+
+def uploader_matches_artist(title: str, uploader: str) -> bool:
+    artist = primary_artist_hint(title).lower()
+    uploader_low = uploader.lower()
+    if not artist or not uploader_low:
+        return False
+    artist_tokens = [t for t in re.findall(r"[a-z0-9가-힣]+", artist) if len(t) > 1]
+    if not artist_tokens:
+        return False
+    return any(t in uploader_low for t in artist_tokens)
+
+
+def trusted_broadcast_source(text: str) -> bool:
+    low = text.lower()
+    return bool(re.search(r"sbs|mbc|kbs|inkigayo|music\s*bank|show!?\s*music\s*core|musiccore|m\s*countdown|studio\s*choom", low))
+
+
 def source_class_for_item(item: dict[str, Any]) -> tuple[str, str, int]:
     title = str(item.get("title") or "")
     uploader = str(item.get("uploader") or item.get("channel") or "")
     low = f"{title} {uploader}".lower()
+    uploader_low = uploader.lower().strip()
+    is_topic = uploader_low.endswith(" - topic") or uploader_low.endswith(" topic") or uploader_low == "topic"
+    artist_uploader = uploader_matches_artist(title, uploader)
+    is_official_uploader = is_topic or (bool(re.search(r"\bofficial\b", uploader_low)) and artist_uploader)
     duration = normalize_duration(item.get("duration"))
     if item.get("_type") == "playlist" or (not duration and re.search(r"\bplaylist\b", low)):
         return "playlist_container", "playlist container; inspect entries instead", -80
@@ -734,24 +985,23 @@ def source_class_for_item(item: dict[str, Any]) -> tuple[str, str, int]:
         return "compilation_or_mix", "top-hits list video is not an individual song", -95
     if re.search(r"\b(nonstop|no stop|mix|compilation|top\s+\d+|hour|hours|full album|mega mix|megamix)\b", low):
         return "compilation_or_mix", "mix/compilation is not a single clean track", -95
-    if re.search(r"\b(music bank|inkigayo|m countdown|show!\s*music core|mbc|sbs|kbs|broadcast|live\b|concert|stage)\b", low):
-        return "broadcast_live", "broadcast/live version needs approval", 5
-    if re.search(r"\b(performance|dance practice|dance version|choreography|relay dance|studio choom)\b", low):
-        return "performance_or_dance", "performance/dance version needs approval", 0
-    uploader_low = uploader.lower().strip()
-    is_topic = uploader_low.endswith(" - topic") or uploader_low.endswith(" topic") or uploader_low == "topic"
-    is_official_uploader = bool(re.search(r"\bofficial\b", uploader_low)) or is_topic
+    if re.search(r"\b(dance practice|dance version|choreography|relay dance|concert|fancam|reaction|cover)\b", low):
+        return "blocked_visual_performance", "dance/concert/fancam/cover/reaction sources are blocked for MP3", -90
+    if trusted_broadcast_source(low) or re.search(r"\b(broadcast|stage|performance)\b", low):
+        if trusted_broadcast_source(low) or artist_uploader or is_official_uploader:
+            return "broadcast_live", "trusted broadcast/stage source needs broadcast ok", 10
+        return "fan_or_untrusted_upload", "untrusted stage/performance source is blocked for MP3", -90
     if is_topic:
         return "topic_track", "topic track", 95
-    if re.search(r"\b(official audio|audio track|provided to youtube|auto-generated)\b", low):
+    if re.search(r"\b(official audio|audio track|provided to youtube|auto-generated)\b", low) and (is_official_uploader or artist_uploader):
         return "clean_release_audio", "clean released audio", 100
     if re.search(r"\b(official lyric|official lyrics)\b", low) or (is_official_uploader and re.search(r"\b(lyric video|lyrics video|lyrics)\b", low)):
         return "official_lyric_audio", "official lyric/audio upload", 85
     if re.search(r"\b(official mv|official m/v|music video|official video|mv\b|m/v)\b", low):
         return "official_mv", "official MV needs MV ok", 40
-    if re.search(r"\b(album|single|provided by|release)\b", low):
+    if re.search(r"\b(album|single|provided by|release)\b", low) and (is_topic or artist_uploader):
         return "album_or_single_track", "album/single track", 90
-    if duration and 110 <= duration <= 420 and re.search(r"\s-\s", title):
+    if duration and 110 <= duration <= 420 and re.search(r"\s-\s", title) and artist_uploader:
         return "album_or_single_track", "individual full-song result", 70
     return "fan_or_untrusted_upload", "not clearly an official clean full-song source", -40
 
@@ -761,12 +1011,13 @@ def candidate_allowed(source_class: str, permissions: dict[str, bool]) -> tuple[
         return True, ""
     if source_class == "official_mv":
         return bool(permissions.get("allow_mv")), "MV source requires `MV ok`."
-    if source_class in {"broadcast_live", "performance_or_dance"}:
-        return bool(permissions.get("allow_broadcast")), "Broadcast/live/performance source requires `broadcast ok`."
+    if source_class == "broadcast_live":
+        return bool(permissions.get("allow_broadcast")), "Broadcast/stage/performance source requires `broadcast ok`."
     return False, {
         "playlist_container": "Playlist containers are inspected; the container itself is not queued.",
         "short_or_clip": "Rejected short/snippet/preview.",
         "compilation_or_mix": "Rejected long compilation/mix.",
+        "blocked_visual_performance": "Rejected dance/concert/fancam/cover/reaction source.",
         "fan_or_untrusted_upload": "Rejected untrusted/non-official source.",
     }.get(source_class, "Rejected by source policy.")
 
@@ -1032,27 +1283,69 @@ def score_candidate(query: str, title: str) -> float:
 
 
 def candidates_from_search(query: str, items: list[dict[str, Any]], request: str) -> list[MusicCandidate]:
-    out: list[MusicCandidate] = []
-    want_mp3, want_mp4 = parse_wants(request)
-    for item in items[:5]:
-        raw_title = clean_text(str(item.get("title") or ""))
-        if not raw_title:
+    accepted, _ = classify_preview_items(items, request, source="ytsearch", permissions=source_permissions(request))
+    return accepted[:5]
+
+
+def audio_alternative_queries(text: str) -> list[str]:
+    cleaned = trim_noise(text)
+    if not cleaned:
+        return []
+    return [
+        clean_text(f"{cleaned} official audio"),
+        clean_text(f"{cleaned} topic"),
+        clean_text(f"{cleaned} lyrics audio"),
+    ]
+
+
+def audio_safe_candidates_for_query(text: str, client: ZephyMusicClient, *, limit: int = 10) -> tuple[list[MusicCandidate], list[dict[str, Any]]]:
+    items: list[dict[str, Any]] = []
+    for query in [trim_noise(text), *audio_alternative_queries(text)]:
+        if not query:
             continue
-        url = scrub_url(str(item.get("webpage_url") or item.get("url") or ""))
-        artist, title = parse_result_title(raw_title, str(item.get("uploader") or item.get("channel") or ""))
-        out.append(MusicCandidate(
-            artist=artist,
-            title=title,
-            request=clean_text(request),
-            want_mp3=want_mp3,
-            want_mp4=want_mp4,
-            mp3_query=url or clean_text(query),
-            mp4_query=(url or clean_text(query)) if want_mp4 else "",
-            confidence=score_candidate(query, raw_title),
-            source="ytsearch",
-            url=url,
-        ))
-    return out
+        items.extend(client.search(query, limit=limit))
+    accepted, skipped = classify_preview_items(dedupe_items(items), text, source="ytsearch", permissions=source_permissions(text))
+    return accepted[:5], skipped
+
+
+def format_no_audio_safe(text: str, skipped: list[dict[str, Any]]) -> str:
+    lines = [
+        "I could not find an audio-safe MP3 source to queue for that request.",
+        "The visible results are blocked or weak for audio. Reply `MV ok` to allow official video sources, `broadcast ok` to allow trusted broadcast/live/stage sources, or try `music alternatives <artist/title>`.",
+    ]
+    if skipped:
+        lines.append("Skipped examples:")
+        for item in skipped[:5]:
+            title = clean_text(str(item.get("title") or "?"))
+            reason = sanitize_diagnostic(str(item.get("reason") or item.get("source_class") or "skipped"), limit=160)
+            lines.append(f"- {title}: {reason}")
+    return "\n".join(lines)
+
+
+def format_choice_lines(candidates: list[MusicCandidate], *, intro: str) -> str:
+    lines = [intro]
+    for i, c in enumerate(candidates[:5], 1):
+        label = c.source_class.replace("_", " ") if c.source_class else "audio candidate"
+        lines.append(f"{i}. {c.artist} - {c.title} ({label})")
+    lines.append("Or reply `music cancel`.")
+    return "\n".join(lines)
+
+
+def preview_from_skipped(text: str, skipped: list[dict[str, Any]], *, allow_mv: bool = False, allow_broadcast: bool = False) -> dict[str, Any]:
+    return {
+        "type": "preview",
+        "created_at": now_iso(),
+        "expires_at": int(time.time()) + TTL_SECONDS,
+        "request_sha256": sha256_text(text),
+        "request": clean_text(text),
+        "source": "authorization",
+        "allow_mv": allow_mv,
+        "allow_broadcast": allow_broadcast,
+        "default_limit": 1,
+        "accepted": [],
+        "skipped": skipped,
+        "export_slug": export_slug_for_request(text, []),
+    }
 
 
 def resolve_add_request(text: str, client: ZephyMusicClient | None = None) -> tuple[str, MusicCandidate | None, list[MusicCandidate], str]:
@@ -1099,11 +1392,12 @@ def resolve_add_request(text: str, client: ZephyMusicClient | None = None) -> tu
     if len(re.findall(r"\w+", cleaned)) < 2:
         return "too_vague", None, [], "too few search terms"
 
-    items = client.search(cleaned)
-    candidates = candidates_from_search(cleaned, items, request)
+    candidates, skipped = audio_safe_candidates_for_query(cleaned, client)
     if candidates:
         # Title-only or lyric-fragment search is intentionally confirmation-gated.
         return "ambiguous", None, candidates, "search candidates need confirmation"
+    if skipped:
+        return "no_audio_safe", None, [], json.dumps({"answer": format_no_audio_safe(text, skipped), "skipped": skipped}, ensure_ascii=False)
     return "too_vague", None, [], "no resolvable artist/title/link"
 
 
@@ -1173,6 +1467,11 @@ def parse_followup_selection(text: str, pending: dict[str, Any] | None = None) -
     return "", None
 
 
+def is_authorization_followup_text(text: str) -> bool:
+    action, _ = parse_followup_selection(text, {"type": "preview"})
+    return action in {"allow_mv", "allow_broadcast"}
+
+
 def has_pending_followup(text: str) -> bool:
     pending = load_pending()
     if not pending:
@@ -1213,9 +1512,296 @@ def format_rows(label: str, rows: list[dict[str, Any]]) -> str:
         mp4 = row.get("mp4_status") or "?"
         mp3 = row.get("mp3_status") or "?"
         err = clean_text(str(row.get("error") or ""))
-        suffix = f" ({err[:80]})" if err and label == "failures" else ""
+        reason = row_skip_reason(row)
+        suffix = f" ({err[:80]})" if err and label == "failures" else f" ({reason})" if reason else ""
         lines.append(f"{i}. {artist} - {title}: mp4={mp4}, mp3={mp3}{suffix}")
     return "\n".join(lines)
+
+
+def row_skip_reason(row: dict[str, Any]) -> str:
+    error = clean_text(str(row.get("error") or ""))
+    if error:
+        return f"error: {error[:140]}"
+    reasons: list[str] = []
+    for kind in ("mp3", "mp4"):
+        if str(row.get(f"{kind}_status") or "").lower() != "skipped":
+            continue
+        if str(row.get(f"want_{kind}") or "").lower() != "true":
+            continue
+        yt_dlp_reason = sanitize_diagnostic(row.get(f"{kind}_yt_dlp_reason"), limit=240)
+        if yt_dlp_reason and not is_generic_ytdlp_reason(yt_dlp_reason):
+            reasons.append(f"{kind}: {yt_dlp_reason}")
+            continue
+        query = str(row.get(f"{kind}_query") or "").strip()
+        title = str(row.get("title") or "")
+        request = str(row.get("request") or "")
+        haystack = f"{title} {request} {query}".lower()
+        if not query:
+            reasons.append(f"{kind}: missing query/url")
+            continue
+        if kind == "mp3" and row_mv_audio_block_reason(row):
+            reasons.append(f"{kind}: MP3 extraction from MV is blocked by runner policy")
+            continue
+        source_class = str(row.get("source_class") or "")
+        if kind == "mp3" and re.search(r"\b(dance practice|dance version|concert|fancam|reaction|cover)\b", haystack):
+            reasons.append(f"{kind}: runner policy rejects dance/concert/fancam/cover/reaction sources for audio")
+            continue
+        if kind == "mp3" and source_class != "broadcast_live" and not trusted_broadcast_source(haystack) and re.search(r"\b(performance|mv|music video|stage|remix)\b", haystack):
+            reasons.append(f"{kind}: runner policy rejects non-authorized performance/MV/stage-style sources for audio")
+            continue
+        if kind == "mp4" and re.search(r"\b(performance|stage|concert|fancam|remix|reaction|cover|dance practice)\b", haystack):
+            reasons.append(f"{kind}: runner policy rejects performance/stage-style videos")
+            continue
+        reasons.append(f"{kind}: yt-dlp produced no final file")
+    return "; ".join(reasons)
+
+
+def candidate_mv_audio_block_reason(candidate: MusicCandidate) -> str:
+    if candidate.source_class == "official_mv" and candidate.want_mp3 and not candidate.want_mp4:
+        return "This official MV is allowed for selection, but MP3 extraction from MV is blocked by runner policy. No file exported."
+    return ""
+
+
+def row_mv_audio_block_reason(row: dict[str, Any]) -> str:
+    if str(row.get("want_mp3") or "").lower() != "true" or str(row.get("want_mp4") or "").lower() == "true":
+        return ""
+    haystack = f"{row.get('title') or ''} {row.get('request') or ''} {row.get('mp3_query') or ''}".lower()
+    if re.search(r"\b(performance|stage|concert|fancam|dance practice|dance version|studio choom)\b", haystack):
+        return ""
+    if re.search(r"\b(official mv|official m/v|official music video|music video|mv\b|m/v)\b", haystack):
+        return "This official MV is allowed for selection, but MP3 extraction from MV is blocked by runner policy. No file exported."
+    return ""
+
+
+def annotate_rows_with_candidate_policy(rows: list[dict[str, Any]], batch: dict[str, Any] | None) -> list[dict[str, Any]]:
+    if not rows or not isinstance(batch, dict):
+        return rows
+    candidates = [c for c in batch.get("candidates", []) if isinstance(c, dict)]
+    if not candidates:
+        return rows
+    out: list[dict[str, Any]] = []
+    for idx, original in enumerate(rows):
+        row = dict(original)
+        candidate: dict[str, Any] | None = candidates[idx] if idx < len(candidates) else None
+        if not candidate:
+            row_title = clean_text(f"{row.get('artist') or ''} {row.get('title') or ''}").lower()
+            row_query = str(row.get("mp3_query") or row.get("mp4_query") or "")
+            for c in candidates:
+                c_title = clean_text(f"{c.get('artist') or ''} {c.get('title') or ''}").lower()
+                c_query = str(c.get("mp3_query") or c.get("mp4_query") or c.get("url") or "")
+                if (row_query and c_query and row_query == c_query) or (row_title and c_title and (row_title in c_title or c_title in row_title)):
+                    candidate = c
+                    break
+        if candidate:
+            row.setdefault("source_class", candidate.get("source_class") or "")
+            if candidate.get("source_class") == "broadcast_live":
+                row["broadcast_audio_authorized"] = "true"
+            if candidate.get("source_class") == "official_mv":
+                row["mv_selection_authorized"] = "true"
+        out.append(row)
+    return out
+
+
+def annotate_queue_rows_for_candidates(rows: list[dict[str, Any]], candidates: list[MusicCandidate]) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for idx, original in enumerate(rows):
+        row = dict(original)
+        if idx < len(candidates):
+            c = candidates[idx]
+            row["source_class"] = c.source_class
+            if c.source_class == "broadcast_live":
+                row["broadcast_audio_authorized"] = "true"
+            if c.source_class == "official_mv":
+                row["mv_selection_authorized"] = "true"
+        out.append(row)
+    return out
+
+
+def annotate_skip_diagnostics(rows: list[dict[str, Any]], client: ZephyMusicClient | None = None) -> list[dict[str, Any]]:
+    if not rows:
+        return rows
+    client = client or ZephyMusicClient()
+    out: list[dict[str, Any]] = []
+    for original in rows:
+        row = dict(original)
+        for kind in ("mp3", "mp4"):
+            if str(row.get(f"{kind}_status") or "").lower() != "skipped":
+                continue
+            if str(row.get(f"want_{kind}") or "").lower() != "true":
+                continue
+            if clean_text(str(row.get("error") or "")) or clean_text(str(row.get(f"{kind}_yt_dlp_reason") or "")):
+                continue
+            query = str(row.get(f"{kind}_query") or "").replace("\x00", "").strip()
+            if not query:
+                continue
+            trusted_broadcast = kind == "mp3" and (
+                str(row.get("source_class") or "") == "broadcast_live"
+                or str(row.get("broadcast_audio_authorized") or "").lower() == "true"
+                or trusted_broadcast_source(f"{row.get('artist') or ''} {row.get('title') or ''} {row.get('request') or ''} {query}")
+            )
+            try:
+                diag = client.diagnose_download_query(kind, query, trusted_broadcast=trusted_broadcast)
+            except Exception as exc:
+                diag = {"reason": sanitize_diagnostic(str(exc), limit=220)}
+            reason = sanitize_diagnostic(diag.get("reason"), limit=240)
+            if reason:
+                row[f"{kind}_yt_dlp_reason"] = reason
+        out.append(row)
+    return out
+
+
+def annotate_rows_with_runner_failure(rows: list[dict[str, Any]], runner_result: dict[str, Any] | None) -> list[dict[str, Any]]:
+    reason = runner_failure_reason(runner_result)
+    if not reason:
+        return rows
+    out: list[dict[str, Any]] = []
+    for original in rows:
+        row = dict(original)
+        for kind in ("mp3", "mp4"):
+            if str(row.get(f"{kind}_status") or "").lower() != "skipped":
+                continue
+            if str(row.get(f"want_{kind}") or "").lower() != "true":
+                continue
+            current = row.get(f"{kind}_yt_dlp_reason")
+            if is_generic_ytdlp_reason(current):
+                row[f"{kind}_yt_dlp_reason"] = reason
+        out.append(row)
+    return out
+
+
+def row_retry_block_reason(row: dict[str, Any]) -> str:
+    reason = row_skip_reason(row)
+    if "runner policy rejects" in reason or "MP3 extraction from MV is blocked" in reason or "missing query/url" in reason:
+        return reason
+    return ""
+
+
+def row_has_pending_work(row: dict[str, Any]) -> bool:
+    for kind in ("mp3", "mp4"):
+        if str(row.get(f"{kind}_status") or "").lower() in {"pending", "running"}:
+            return True
+    return False
+
+
+def row_has_completed_file(row: dict[str, Any]) -> bool:
+    for kind in ("mp3", "mp4"):
+        if str(row.get(f"{kind}_status") or "").lower() == "done" and str(row.get(f"{kind}_path") or ""):
+            return True
+    return False
+
+
+def no_completed_terminal(export: dict[str, Any], *, text: str, runner_started: bool = True) -> dict[str, Any]:
+    reason = {
+        "no_batch": "no last queued batch is recorded",
+        "no_active_target": "no fresh active queued batch is recorded",
+        "no_queue_ids": "no queue row IDs are recorded for the active batch",
+        "no_completed": "no completed rows for the last queued batch",
+        "old_batch_already_exported": "the historical last batch is already exported and no fresh active target is recorded",
+    }.get(str(export.get("status") or ""), "export path missing or attribution unknown")
+    row_note = ""
+    if export.get("rows"):
+        row_note = " Row status: " + format_queue_row_statuses(export.get("rows") or [])
+    terminal = response(
+        "answered",
+        "no_completed_files",
+        ("Music safe runner completed, but nothing was exported yet: " if runner_started else "Music safe runner was not started because the active row has no retryable pending work: ")
+        + f"{reason}.{row_note}",
+        export=export,
+        terminal_status="no_completed_files",
+    )
+    return persist_terminal_result(terminal, text=text, terminal_status="no_completed_files")
+
+
+def mv_audio_blocked_terminal(rows: list[dict[str, Any]], *, text: str, batch: dict[str, Any] | None = None) -> dict[str, Any]:
+    export = {
+        "status": "mv_audio_blocked",
+        "batch_id": batch.get("batch_id") if isinstance(batch, dict) else None,
+        "export_dir": str(Path(load_config()["dropoff_music_dir"]) / safe_slug(str((batch or {}).get("export_slug") or "music"), "music")),
+        "exported": [],
+        "already_exported": [],
+        "failed": [],
+        "rows": rows,
+    }
+    if isinstance(batch, dict):
+        persist_batch({**batch, "export": export})
+    row_note = " Row status: " + format_queue_row_statuses(rows) if rows else ""
+    terminal = response(
+        "clarification_needed",
+        "mv_audio_blocked",
+        "This official MV is allowed for selection, but MP3 extraction from MV is blocked by runner policy. No file exported." + row_note,
+        export=export,
+        terminal_status="no_completed_files",
+    )
+    return persist_terminal_result(terminal, text=text, terminal_status="no_completed_files")
+
+
+def queue_id_from_retry_arg(arg: str) -> str:
+    value = clean_text(arg)
+    if value.lower() == "last":
+        terminal = load_json(LAST_TERMINAL_RESULT, {})
+        ids = terminal.get("queue_ids") if isinstance(terminal, dict) else []
+        if isinstance(ids, list) and ids:
+            return clean_text(str(ids[0]))
+        active = load_active_batch()
+        ids = active.get("queue_ids") if isinstance(active, dict) else []
+        if isinstance(ids, list) and ids:
+            return clean_text(str(ids[0]))
+        return ""
+    return value
+
+
+def batch_from_queue_row(row: dict[str, Any], *, text: str) -> dict[str, Any]:
+    candidate = MusicCandidate(
+        artist=clean_text(str(row.get("artist") or "")),
+        title=clean_text(str(row.get("title") or "")),
+        request=clean_text(str(row.get("request") or text)),
+        want_mp3=str(row.get("want_mp3") or "").lower() == "true",
+        want_mp4=str(row.get("want_mp4") or "").lower() == "true",
+        mp3_query=str(row.get("mp3_query") or ""),
+        mp4_query=str(row.get("mp4_query") or ""),
+        source="queue_retry",
+    )
+    return save_last_batch(
+        [candidate],
+        text=text,
+        slug=export_slug_for_request(str(row.get("request") or text), [candidate]),
+        queue_rows=[row],
+    )
+
+
+def retry_queue_row(queue_id: str, *, text: str, client: ZephyMusicClient) -> dict[str, Any]:
+    rows = client.rows_by_queue_ids([queue_id])
+    if not rows:
+        audit("retry", text=text, result="row_not_found", details={"queue_id": queue_id})
+        return response("unavailable", "retry_row_not_found", f"I could not find queue_id={queue_id}; no retry was started.")
+    row = rows[0]
+    block_reason = row_retry_block_reason(row)
+    if block_reason:
+        batch_from_queue_row(row, text=text)
+        audit("retry", text=text, result="blocked_policy_or_query", details={"queue_id": queue_id, "reason": block_reason})
+        return response(
+            "clarification_needed",
+            "retry_blocked",
+            f"I did not retry queue_id={queue_id}: {block_reason}. Choose another candidate/source instead.",
+            queue_id=queue_id,
+            row=row,
+        )
+    result = client.retry_queue_id(queue_id)
+    if not result.get("ok"):
+        reason = clean_text(str(result.get("reason") or "retry_failed"))
+        audit("retry", text=text, result=reason, details={"queue_id": queue_id})
+        return response("unavailable", "retry_failed", f"I could not reset queue_id={queue_id} for retry: {reason}.", queue_id=queue_id, retry=result)
+    reset_row = result.get("row") if isinstance(result.get("row"), dict) else row
+    batch = batch_from_queue_row(reset_row, text=text)
+    audit("retry", text=text, result="reset", details={"queue_id": queue_id, "batch_id": batch.get("batch_id")})
+    return response(
+        "answered",
+        "retry_queued",
+        f"Reset queue_id={queue_id} for the next `music run`. Not downloaded/exported yet.",
+        queue_id=queue_id,
+        batch_id=batch.get("batch_id"),
+        queue_ids=batch.get("queue_ids"),
+    )
 
 
 def safe_slug(value: str, fallback: str = "music") -> str:
@@ -1223,6 +1809,93 @@ def safe_slug(value: str, fallback: str = "music") -> str:
     s = s.replace("&", " and ")
     s = re.sub(r"[^a-z0-9]+", "-", s).strip("-")
     return (s or fallback)[:80].strip("-") or fallback
+
+
+def queue_id_suffix(queue_id: str) -> str:
+    parts = [p for p in str(queue_id or "").split("-") if p]
+    return parts[-1] if parts else sha256_text(str(queue_id or "music"))[:8]
+
+
+def clean_export_piece(value: str) -> str:
+    text = str(value or "")
+    text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
+    text = re.sub(r"[\\/:*?\"<>|]", "", text)
+    text = re.sub(r"\?{2,}", "", text)
+    text = re.sub(r"\s+", " ", text).strip(" -_[]()")
+    return text[:120].strip()
+
+
+def strip_export_clutter(value: str, *, title: bool) -> str:
+    text = str(value or "")
+    text = re.sub(r"^\s*\[[^\]]*(?:official\s+audio|official\s+mv|official\s+video|lyrics?|color\s*coded)[^\]]*\]\s*", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"^\s*(?:\d{6}|\d{8}|\d{4}[-_.]\d{1,2}[-_.]\d{1,2})\s+", " ", text)
+    text = re.sub(r"\[[^\]]*(?:1080p|720p|4k|8k|hd|uhd|official\s+audio|official\s+mv|official\s+video|performance|stage|live|lyrics?|color\s*coded)[^\]]*\]", " ", text, flags=re.IGNORECASE)
+    if title:
+        text = re.sub(r"\([^)]*(?:ot\d+|official\s+audio|official\s+mv|official\s+video|performance\s*ver\.?|stage|live|lyrics?|color\s*coded|1080p|720p|4k|hd)[^)]*\)", " ", text, flags=re.IGNORECASE)
+    else:
+        text = re.sub(r"\([^)]*\)", " ", text)
+    text = re.sub(r"\b(?:SBS\s*INKIGAYO|INKIGAYO|MBC|KBS|STUDIO\s*CHOOM|SHOW!?\s*MUSIC\s*CORE|MUSICCORE|MUSIC\s*BANK)\b.*$", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?:방송|인기가요|뮤직뱅크|쇼!\s*음악중심).*$", " ", text)
+    text = re.sub(r"\b(?:official\s+audio|official\s+mv|official\s+m/v|official\s+video|music\s+video|performance\s*ver\.?|stage|live|lyrics?|color\s*coded|1080p|720p|4k|8k|hd|uhd)\b", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s+", " ", text)
+    return clean_export_piece(text)
+
+
+def prefer_latin_artist_if_mixed(value: str) -> str:
+    text = clean_export_piece(value)
+    has_cjk = bool(re.search(r"[\u3400-\u9fff\uac00-\ud7af]", text))
+    if not has_cjk:
+        return text
+    latin_chunks = re.findall(r"[A-Za-z][A-Za-z0-9.'&-]*(?:\s+[A-Za-z][A-Za-z0-9.'&-]*)+", text)
+    if latin_chunks:
+        return clean_export_piece(latin_chunks[-1])
+    return text
+
+
+def normalized_export_filename(row: dict[str, Any], kind: str, remote_path: str) -> str:
+    suffix = ".mp4" if kind == "mp4" else ".mp3"
+    stem = PureWindowsPath(str(remote_path or "")).stem
+    stem = re.sub(r"\s+", " ", stem).strip()
+    stem = re.sub(r"^\s*\[[^\]]*(?:official\s+audio|official\s+mv|official\s+video|lyrics?|color\s*coded)[^\]]*\]\s*", " ", stem, flags=re.IGNORECASE)
+    stem = re.sub(r"^\s*(?:\d{6}|\d{8}|\d{4}[-_.]\d{1,2}[-_.]\d{1,2})\s+", " ", stem).strip()
+    artist = title = ""
+    if " - " in stem:
+        artist_part, title_part = stem.split(" - ", 1)
+        artist = prefer_latin_artist_if_mixed(strip_export_clutter(artist_part, title=False))
+        title = strip_export_clutter(title_part, title=True)
+    if not artist:
+        artist = prefer_latin_artist_if_mixed(strip_export_clutter(str(row.get("artist") or ""), title=False))
+    if not title:
+        title = strip_export_clutter(str(row.get("title") or ""), title=True)
+    if artist and title:
+        filename = clean_export_piece(f"{artist} - {title}") + suffix
+    else:
+        fallback = strip_export_clutter(stem or str(row.get("title") or ""), title=True)
+        filename = clean_export_piece(fallback or f"music-{queue_id_suffix(str(row.get('queue_id') or ''))}") + suffix
+    return filename
+
+
+def export_base_dir(batch: dict[str, Any], queue_ids: list[str]) -> Path:
+    root = Path(load_config()["dropoff_music_dir"])
+    candidates = batch.get("candidates") if isinstance(batch, dict) else []
+    candidate_count = len(candidates) if isinstance(candidates, list) else 0
+    if len(queue_ids) <= 1 and candidate_count <= 1:
+        return root
+    slug = safe_slug(str(batch.get("export_slug") or "music"), "music")
+    return root / slug
+
+
+def collision_safe_export_dest(base: Path, filename: str, *, remote_size: int, queue_id: str) -> tuple[Path, bool]:
+    dest = base / filename
+    if not dest.exists():
+        return dest, False
+    if remote_size > 0 and dest.stat().st_size == remote_size:
+        return dest, True
+    suffix = queue_id_suffix(queue_id)
+    suffixed = dest.with_name(f"{dest.stem} - {suffix}{dest.suffix}")
+    if suffixed.exists() and remote_size > 0 and suffixed.stat().st_size == remote_size:
+        return suffixed, True
+    return suffixed, False
 
 
 def export_slug_for_request(text: str, candidates: list[MusicCandidate], *, source: str = "") -> str:
@@ -1242,10 +1915,15 @@ def format_preview(preview: dict[str, Any]) -> str:
     skipped = list(preview.get("skipped") or [])
     default_limit = int(preview.get("default_limit") or 0)
     source_label = "playlist" if preview.get("source") == "playlist" else "music"
+    safety_label = "approved" if (preview.get("allow_mv") or preview.get("allow_broadcast")) else "clean-audio"
     lines = [
-        f"I found {len(accepted)} clean-audio {source_label} candidate(s) and skipped {len(skipped)} by source policy.",
+        f"I found {len(accepted)} {safety_label} {source_label} candidate(s) and skipped {len(skipped)} by source policy.",
         f"Default max: {default_limit or len(accepted)} track(s). Reply `10`, `30`, `all`, `confirm`, `MV ok`, `broadcast ok`, or `cancel`.",
     ]
+    if preview.get("allow_mv"):
+        lines.append("Warning: MV sources can be selected for review, but MP3 extraction from MV is blocked by runner policy. No file will be exported from an audio-only MV pick.")
+    if preview.get("allow_broadcast"):
+        lines.append("Warning: trusted broadcast/live/stage sources are last-resort for MP3 and often skip on title or duration filters.")
     if accepted:
         lines.append("Accepted:")
         for i, c in enumerate(accepted[:MAX_PREVIEW_LINES], 1):
@@ -1269,7 +1947,7 @@ def update_preview_permissions(preview: dict[str, Any], *, allow_mv: bool = Fals
     keep_skipped: list[dict[str, Any]] = []
     for item in skipped:
         cls = str(item.get("source_class") or "")
-        if (allow_mv and cls == "official_mv") or (allow_broadcast and cls in {"broadcast_live", "performance_or_dance"}):
+        if (allow_mv and cls == "official_mv") or (allow_broadcast and cls == "broadcast_live"):
             changed.append(item)
         else:
             keep_skipped.append(item)
@@ -1331,7 +2009,7 @@ def clear_active_run_target(batch: dict[str, Any] | None = None) -> None:
 
 
 def save_last_batch(candidates: list[MusicCandidate], *, text: str, slug: str, queue_rows: list[dict[str, Any]] | None = None, activate_run_target: bool = True) -> dict[str, Any]:
-    queue_rows = queue_rows or []
+    queue_rows = annotate_queue_rows_for_candidates(queue_rows or [], candidates)
     queue_ids = [str(r.get("queue_id") or "") for r in queue_rows if r.get("queue_id")]
     batch = {
         "batch_id": new_batch_id(text),
@@ -1412,6 +2090,42 @@ def collect_queue_rows_with_fallback(client: ZephyMusicClient, candidates: list[
     return list(by_id.values())
 
 
+def candidates_from_skipped_items(skipped: list[dict[str, Any]], request: str) -> list[MusicCandidate]:
+    candidates: list[MusicCandidate] = []
+    for item in skipped[:10]:
+        title = clean_text(str(item.get("title") or ""))
+        if not title:
+            continue
+        uploader = clean_text(str(item.get("uploader") or ""))
+        artist, parsed_title = parse_result_title(title, uploader)
+        url = str(item.get("url") or "")
+        candidates.append(MusicCandidate(
+            artist=artist,
+            title=parsed_title,
+            request=clean_text(request),
+            mp3_query=url or clean_text(f"{artist} {parsed_title}"),
+            mp4_query="",
+            source="existing_lookup",
+            url=url,
+            source_class=str(item.get("source_class") or ""),
+            uploader=uploader,
+            duration=normalize_duration(item.get("duration")),
+        ))
+    return candidates
+
+
+def existing_export_for_candidates(client: ZephyMusicClient, candidates: list[MusicCandidate], *, text: str) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    for candidate in candidates:
+        try:
+            rows = collect_queue_rows_with_fallback(client, [candidate], text=text)
+        except Exception:
+            continue
+        item, row = verified_export_for_rows(rows)
+        if item:
+            return item, row
+    return None, None
+
+
 def format_export_items(items: list[dict[str, Any]]) -> str:
     parts: list[str] = []
     for item in items:
@@ -1428,6 +2142,81 @@ def format_export_items(items: list[dict[str, Any]]) -> str:
     return "; ".join(parts)
 
 
+def verified_export_item(item: dict[str, Any]) -> dict[str, Any] | None:
+    path_text = str(item.get("path") or "")
+    if not path_text:
+        return None
+    path = Path(path_text)
+    if not path.exists() or path.stat().st_size <= 0:
+        return None
+    expected = item.get("bytes")
+    if isinstance(expected, int) and expected > 0 and path.stat().st_size != expected:
+        return None
+    out = dict(item)
+    out["path"] = str(path)
+    out["bytes"] = path.stat().st_size
+    out["export_status"] = "already_exported"
+    return out
+
+
+def verified_export_for_queue_id(queue_id: str) -> dict[str, Any] | None:
+    qid = str(queue_id or "")
+    if not qid:
+        return None
+    payloads: list[dict[str, Any]] = []
+    for path in (LAST_TERMINAL_RESULT, LAST_BATCH):
+        payload = load_json(path, None)
+        if isinstance(payload, dict):
+            payloads.append(payload)
+    if BATCH_DIR.exists():
+        for path in sorted(BATCH_DIR.glob("*.json"), key=lambda p: p.stat().st_mtime, reverse=True):
+            payload = load_json(path, None)
+            if isinstance(payload, dict):
+                payloads.append(payload)
+    for payload in payloads:
+        export = payload.get("export") if isinstance(payload, dict) else None
+        if not isinstance(export, dict):
+            continue
+        for item in (export.get("exported") or []) + (export.get("already_exported") or []):
+            if str(item.get("queue_id") or "") != qid:
+                continue
+            verified = verified_export_item(item)
+            if verified:
+                return verified
+    return None
+
+
+def verified_export_for_rows(rows: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    for row in rows:
+        item = verified_export_for_queue_id(str(row.get("queue_id") or ""))
+        if item:
+            return item, row
+    return None, None
+
+
+def already_exported_response(item: dict[str, Any], *, text: str, row: dict[str, Any] | None = None, persist: bool = False) -> dict[str, Any]:
+    queue_id = str(item.get("queue_id") or (row or {}).get("queue_id") or "")
+    export = {
+        "status": "already_exported",
+        "export_dir": str(Path(str(item.get("path") or "")).parent) if item.get("path") else "",
+        "exported": [],
+        "already_exported": [item],
+        "failed": [],
+        "rows": [row] if row else [],
+    }
+    result = response(
+        "answered",
+        "already_exported",
+        f"Already exported: {format_export_items([item])}. Dropoff path: {item.get('path')}. I will not queue or run it again.",
+        export=export,
+        queue_ids=[queue_id] if queue_id else [],
+        terminal_status="already_exported",
+    )
+    if persist:
+        return persist_terminal_result(result, text=text, terminal_status="already_exported")
+    return result
+
+
 def format_queue_row_statuses(rows: list[dict[str, Any]]) -> str:
     parts: list[str] = []
     for row in rows:
@@ -1436,11 +2225,13 @@ def format_queue_row_statuses(rows: list[dict[str, Any]]) -> str:
         title = clean_text(str(row.get("title") or ""))
         mp3_status = str(row.get("mp3_status") or "?")
         mp4_status = str(row.get("mp4_status") or "?")
-        parts.append(f"{artist} - {title} (queue_id={queue_id}, mp3={mp3_status}, mp4={mp4_status})")
+        reason = row_skip_reason(row)
+        reason_text = f", reason={reason}" if reason else ""
+        parts.append(f"{artist} - {title} (queue_id={queue_id}, mp3={mp3_status}, mp4={mp4_status}{reason_text})")
     return "; ".join(parts)
 
 
-def export_completed_batch(client: ZephyMusicClient | None = None) -> dict[str, Any]:
+def export_completed_batch(client: ZephyMusicClient | None = None, *, runner_result: dict[str, Any] | None = None) -> dict[str, Any]:
     batch = load_active_batch()
     if not isinstance(batch, dict):
         historical = load_historical_last_batch()
@@ -1459,9 +2250,11 @@ def export_completed_batch(client: ZephyMusicClient | None = None) -> dict[str, 
         return {"status": "no_queue_ids", "exported": [], "already_exported": [], "failed": [], "batch_id": batch.get("batch_id")}
     client = client or ZephyMusicClient()
     rows = client.rows_by_queue_ids(queue_ids)
+    rows = annotate_rows_with_candidate_policy(rows, batch)
+    rows = annotate_skip_diagnostics(rows, client)
+    rows = annotate_rows_with_runner_failure(rows, runner_result)
     record_transition(batch, "file_found", row_count=len(rows))
-    slug = safe_slug(str(batch.get("export_slug") or "music"), "music")
-    base = Path(load_config()["dropoff_music_dir"]) / slug
+    base = export_base_dir(batch, queue_ids)
     base.mkdir(parents=True, exist_ok=True)
     exported: list[dict[str, Any]] = []
     already_exported: list[dict[str, Any]] = []
@@ -1473,10 +2266,14 @@ def export_completed_batch(client: ZephyMusicClient | None = None) -> dict[str, 
             remote_path = str(row.get(f"{kind}_path") or "")
             if not remote_path:
                 continue
-            name = PureWindowsPath(remote_path).name
-            dest = base / name
             remote_size = client.remote_file_size(remote_path)
-            if remote_size > 0 and dest.exists() and dest.stat().st_size == remote_size:
+            queue_id = str(row.get("queue_id") or "")
+            if remote_size <= 0 and queue_id and hasattr(client, "remote_queue_file_size"):
+                remote_size = client.remote_queue_file_size(queue_id, kind)
+            name = normalized_export_filename(row, kind, remote_path)
+            dest, already_present = collision_safe_export_dest(base, name, remote_size=remote_size, queue_id=queue_id)
+            name = dest.name
+            if already_present:
                 item = {
                     "kind": kind,
                     "filename": name,
@@ -1488,7 +2285,12 @@ def export_completed_batch(client: ZephyMusicClient | None = None) -> dict[str, 
                 already_exported.append(item)
                 record_transition(batch, "already_exported", **item)
                 continue
-            proc = client.copy_remote_file(remote_path, dest)
+            if queue_id and hasattr(client, "copy_remote_queue_file"):
+                proc = client.copy_remote_queue_file(queue_id, kind, dest)
+                if int(proc.get("returncode", 1)) != 0:
+                    proc = client.copy_remote_file(remote_path, dest)
+            else:
+                proc = client.copy_remote_file(remote_path, dest)
             if int(proc.get("returncode", 1)) == 0:
                 record_transition(batch, "export_copied", kind=kind, file=name)
             if int(proc.get("returncode", 1)) == 0 and dest.exists() and dest.stat().st_size > 0:
@@ -1525,6 +2327,15 @@ def export_completed_batch(client: ZephyMusicClient | None = None) -> dict[str, 
 
 def enqueue_candidate(c: MusicCandidate, *, text: str, client: ZephyMusicClient | None = None, dry_run: bool = False) -> dict[str, Any]:
     client = client or ZephyMusicClient()
+    mv_block_reason = candidate_mv_audio_block_reason(c)
+    if mv_block_reason:
+        audit("enqueue", text=text, result="mv_audio_blocked", details=c.compact())
+        return response(
+            "clarification_needed",
+            "mv_audio_blocked",
+            mv_block_reason,
+            candidate=c.compact(),
+        )
     if dry_run:
         audit("enqueue_dry_run", text=text, result="dry_run", details=c.compact())
         return response("answered", "queued_dry_run", f"Would queue: {c.artist} - {c.title}. Not downloaded/exported yet.", candidate=c.compact())
@@ -1545,6 +2356,10 @@ def enqueue_candidate(c: MusicCandidate, *, text: str, client: ZephyMusicClient 
                     f"That track already exists in the music queue, but I could not resolve its queue row: {c.artist} - {c.title}. I will not mark it as runnable/exportable.",
                     candidate=c.compact(),
                 )
+            export_item, export_row = verified_export_for_rows(queue_rows)
+            if export_item:
+                audit("enqueue", text=text, result="already_exported", details={"queue_id": export_item.get("queue_id")})
+                return already_exported_response(export_item, text=text, row=export_row)
             batch = save_last_batch([c], text=text, slug=export_slug_for_request(text, [c]), queue_rows=queue_rows)
             return response(
                 "answered",
@@ -1576,7 +2391,16 @@ def enqueue_candidate(c: MusicCandidate, *, text: str, client: ZephyMusicClient 
 
 def enqueue_many(candidates: list[MusicCandidate], *, text: str, slug: str, client: ZephyMusicClient | None = None, dry_run: bool = False) -> dict[str, Any]:
     client = client or ZephyMusicClient()
-    selected = candidates[:]
+    blocked = [c for c in candidates if candidate_mv_audio_block_reason(c)]
+    selected = [c for c in candidates if not candidate_mv_audio_block_reason(c)]
+    if blocked and not selected:
+        audit("enqueue_many", text=text, result="mv_audio_blocked", details={"blocked": len(blocked)})
+        return response(
+            "clarification_needed",
+            "mv_audio_blocked",
+            candidate_mv_audio_block_reason(blocked[0]),
+            candidates=[c.compact() for c in blocked[:5]],
+        )
     if dry_run:
         return response(
             "answered",
@@ -1613,6 +2437,10 @@ def enqueue_many(candidates: list[MusicCandidate], *, text: str, slug: str, clie
                 failed=failed,
                 skipped_existing=skipped,
             )
+        export_item, export_row = verified_export_for_rows(queue_rows)
+        if export_item and not ok:
+            audit("enqueue_many", text=text, result="already_exported", details={"queue_id": export_item.get("queue_id")})
+            return already_exported_response(export_item, text=text, row=export_row)
         batch = save_last_batch(active_candidates, text=text, slug=slug, queue_rows=queue_rows)
         fail_note = f" {len(failed)} failed to queue safely." if failed else ""
         skip_note = f" {len(skipped)} already existed and were not re-queued." if skipped else ""
@@ -1719,6 +2547,13 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
         followup = handle_pending_followup(text, pending, client=client, dry_run=dry_run)
         if followup:
             return followup
+    elif is_authorization_followup_text(text):
+        audit("authorization", text=text, result="no_pending")
+        return response(
+            "clarification_needed",
+            "no_pending_music_authorization",
+            "No pending music authorization is waiting. Send the music request again first, then reply `MV ok` or `broadcast ok` from that prompt.",
+        )
 
     if cmd == "unknown" and not looks_like_music_request(text):
         return response("unavailable", "not_music", "That does not look like a music downloader request.")
@@ -1732,10 +2567,39 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
             payload = load_json(LAST_TERMINAL_RESULT, None)
             audit("last", text=text, result="ok" if isinstance(payload, dict) else "missing")
             return response("answered", "deterministic_answered", format_last_terminal_result(payload), last_terminal_result=payload)
+        if cmd == "retry":
+            queue_id = queue_id_from_retry_arg(arg)
+            if not queue_id:
+                audit("retry", text=text, result="missing_queue_id")
+                return response("clarification_needed", "retry_needs_queue_id", "Tell me which music row to retry, like `music retry <queue_id>` or `music retry last`.")
+            return retry_queue_row(queue_id, text=text, client=client)
         if cmd in {"recent", "failures", "partials"}:
             rows = client.rows(cmd)
             audit(cmd, text=text, result="ok", details={"count": len(rows)})
             return response("answered", "deterministic_answered", format_rows(cmd, rows), rows=rows)
+        if cmd == "alternatives":
+            query = arg
+            if not query and isinstance(pending, dict):
+                query = str(pending.get("request") or "")
+            if not query:
+                audit("alternatives", text=text, result="missing_query")
+                return response("clarification_needed", "alternatives_need_query", "Tell me what to search, like `music alternatives ILLIT it's me`.")
+            candidates, skipped = audio_safe_candidates_for_query(query, client, limit=10)
+            if not candidates:
+                audit("alternatives", text=text, result="no_audio_safe", details={"skipped": len(skipped)})
+                return response("clarification_needed", "no_audio_safe_candidates", format_no_audio_safe(query, skipped), skipped=skipped[:10])
+            pending_data = {"expires_at": int(time.time()) + TTL_SECONDS}
+            if not dry_run:
+                pending_data = save_pending(candidates, text=query)
+            audit("alternatives", text=text, result="pending_choices_dry_run" if dry_run else "pending_choices", details={"count": len(candidates), "skipped": len(skipped)})
+            return response(
+                "clarification_needed",
+                "audio_alternatives_ready",
+                format_choice_lines(candidates, intro="I found audio-safe alternatives. Reply `music pick <number>`:"),
+                pending_expires_at=pending_data["expires_at"],
+                candidates=[c.compact() for c in candidates[:5]],
+                skipped=skipped[:10],
+            )
         if cmd == "cancel":
             clear_pending()
             audit("cancel", text=text, result="ok")
@@ -1787,6 +2651,32 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
                     "no_active_music_target",
                     "No active queued music selection is recorded. Pick or queue a track first; I will not run against stale music history.",
                 )
+            queue_ids = [str(q) for q in batch.get("queue_ids", []) if str(q)]
+            pre_rows = client.rows_by_queue_ids(queue_ids) if queue_ids else []
+            pre_rows = annotate_rows_with_candidate_policy(pre_rows, batch)
+            pre_rows = annotate_skip_diagnostics(pre_rows, client)
+            export_item, export_row = verified_export_for_rows(pre_rows)
+            if export_item and not any(row_has_pending_work(r) for r in pre_rows):
+                clear_active_run_target(batch)
+                audit("run", text=text, result="already_exported", details={"queue_ids": queue_ids})
+                return already_exported_response(export_item, text=text, row=export_row, persist=True)
+            mv_blocked_rows = [r for r in pre_rows if row_mv_audio_block_reason(r)]
+            if pre_rows and len(mv_blocked_rows) == len(pre_rows) and not any(row_has_completed_file(r) for r in pre_rows):
+                audit("run", text=text, result="mv_audio_blocked", details={"queue_ids": queue_ids})
+                return mv_audio_blocked_terminal(pre_rows, text=text, batch=batch)
+            if pre_rows and not any(row_has_pending_work(r) or row_has_completed_file(r) for r in pre_rows):
+                export = {
+                    "status": "no_completed",
+                    "batch_id": batch.get("batch_id"),
+                    "export_dir": str(Path(load_config()["dropoff_music_dir"]) / safe_slug(str(batch.get("export_slug") or "music"), "music")),
+                    "exported": [],
+                    "already_exported": [],
+                    "failed": [],
+                    "rows": pre_rows,
+                }
+                persist_batch({**batch, "export": export})
+                audit("run", text=text, result="no_retryable_pending_work", details={"queue_ids": queue_ids})
+                return no_completed_terminal(export, text=text, runner_started=False)
             if isinstance(batch, dict):
                 record_transition(batch, "runner_started")
             try:
@@ -1806,9 +2696,11 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
                 return persist_terminal_result(terminal, text=text, terminal_status="runner_decode_warning")
             ok = int(result.get("returncode", 1)) == 0
             decode_warning = bool(result.get("decode_warning"))
+            failure_reason = runner_failure_reason(result)
             audit("run", text=text, result="decode_warning" if decode_warning else "ok" if ok else "failed", details={
                 "returncode": result.get("returncode"),
                 "decode_warning": decode_warning,
+                "runner_failure_reason": failure_reason,
                 "stdout_tail": sanitize_diagnostic(result.get("stdout_tail"), limit=500),
                 "stderr_tail": sanitize_diagnostic(result.get("stderr_tail"), limit=500),
             })
@@ -1816,9 +2708,12 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
                 current = load_active_batch() or batch
                 if decode_warning:
                     current = record_transition(current, "runner_decode_warning", returncode=result.get("returncode"))
-                record_transition(current, "runner_done" if ok else "runner_failed", returncode=result.get("returncode"))
+                details = {"returncode": result.get("returncode")}
+                if failure_reason:
+                    details["runner_failure_reason"] = failure_reason
+                record_transition(current, "runner_done" if ok else "runner_failed", **details)
             if ok:
-                export = export_completed_batch(client)
+                export = export_completed_batch(client, runner_result=result)
                 if export.get("status") in {"ok", "partial"}:
                     exported = export.get("exported") or []
                     fail_note = " Some exports failed, but Zephy’s copy is intact." if export.get("failed") else ""
@@ -1850,24 +2745,7 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
                         terminal_status="runner_done",
                     )
                     return persist_terminal_result(terminal, text=text, terminal_status="runner_done")
-                reason = {
-                    "no_batch": "no last queued batch is recorded",
-                    "no_active_target": "no fresh active queued batch is recorded",
-                    "no_queue_ids": "no queue row IDs are recorded for the active batch",
-                    "no_completed": "no completed rows for the last queued batch",
-                    "old_batch_already_exported": "the historical last batch is already exported and no fresh active target is recorded",
-                }.get(str(export.get("status") or ""), "export path missing or attribution unknown")
-                row_note = ""
-                if export.get("status") == "no_completed" and export.get("rows"):
-                    row_note = " Row status: " + format_queue_row_statuses(export.get("rows") or [])
-                terminal = response(
-                    "answered",
-                    "no_completed_files",
-                    f"Music safe runner completed, but nothing was exported yet: {reason}.{row_note}",
-                    export=export,
-                    terminal_status="no_completed_files",
-                )
-                return persist_terminal_result(terminal, text=text, terminal_status="no_completed_files")
+                return no_completed_terminal(export, text=text)
             if int(result.get("returncode", 1)) == 2:
                 terminal = response("unavailable", "already_running", "Music queue is already running.", terminal_status="runner_failed")
                 return persist_terminal_result(terminal, text=text, terminal_status="runner_failed")
@@ -1915,11 +2793,38 @@ def handle_text(text: str, *, signal: bool = False, dry_run: bool = False, clien
             if not dry_run:
                 pending = save_pending(candidates, text=text)
             audit("clarify", text=text, result="pending_choices_dry_run" if dry_run else "pending_choices", details={"count": len(candidates)})
-            lines = ["I found a few possible music matches. Reply `music pick <number>`:"]
-            for i, c in enumerate(candidates[:5], 1):
-                lines.append(f"{i}. {c.artist} - {c.title}")
-            lines.append("Or reply `music cancel`.")
-            return response("clarification_needed", "clarification_needed", "\n".join(lines), pending_expires_at=pending["expires_at"], candidates=[c.compact() for c in candidates[:5]])
+            return response(
+                "clarification_needed",
+                "clarification_needed",
+                format_choice_lines(candidates, intro="I found a few audio-safe music matches. Reply `music pick <number>`:"),
+                pending_expires_at=pending["expires_at"],
+                candidates=[c.compact() for c in candidates[:5]],
+            )
+        if mode == "no_audio_safe":
+            audit("clarify", text=text, result="no_audio_safe")
+            details: dict[str, Any] = {"answer": reason, "skipped": []}
+            try:
+                parsed = json.loads(reason)
+                if isinstance(parsed, dict):
+                    details = parsed
+            except json.JSONDecodeError:
+                pass
+            skipped = list(details.get("skipped") or [])
+            existing_candidates = candidates_from_skipped_items(skipped, arg or text)
+            export_item, export_row = existing_export_for_candidates(client, existing_candidates, text=arg or text)
+            if export_item:
+                audit("clarify", text=text, result="already_exported", details={"queue_id": export_item.get("queue_id")})
+                return already_exported_response(export_item, text=text, row=export_row)
+            pending_auth = {"expires_at": int(time.time()) + TTL_SECONDS}
+            if skipped and not dry_run:
+                pending_auth = save_preview(preview_from_skipped(arg or text, skipped))
+            return response(
+                "clarification_needed",
+                "no_audio_safe_candidates",
+                str(details.get("answer") or reason),
+                pending_expires_at=pending_auth["expires_at"],
+                skipped=skipped[:10],
+            )
         if mode == "rejected_source":
             audit("rejected_source", text=text, result="source_policy", details={"reason": reason})
             return response("clarification_needed", "source_rejected", f"I won't queue that direct video as a download output: {reason} Send individual clean audio tracks or a playlist link I can inspect.")
@@ -1938,8 +2843,8 @@ def run_selftest() -> dict[str, Any]:
             return {"title": "Artist - Linked Song", "uploader": "Artist"}
         def search(self, query: str, limit: int = 5) -> list[dict[str, Any]]:
             return [
-                {"title": "Some Artist - Some Title", "uploader": "Some Artist", "webpage_url": "https://youtu.be/abc"},
-                {"title": "Other Artist - Some Title live", "uploader": "Other Artist", "webpage_url": "https://youtu.be/def"},
+                {"title": "Some Artist - Some Title", "uploader": "Some Artist - Topic", "webpage_url": "https://youtu.be/abc", "duration": 200},
+                {"title": "Other Artist - Some Title live", "uploader": "Other Artist", "webpage_url": "https://youtu.be/def", "duration": 210},
             ]
         def enqueue(self, c: MusicCandidate, *, priority: int = 50) -> dict[str, Any]:
             return {"returncode": 0, "stdout": f"ADDED: {c.artist} - {c.title}", "stderr": ""}
@@ -1981,21 +2886,26 @@ def run_selftest() -> dict[str, Any]:
         ("music run", "no_completed_files"),
     ]
     rows = []
-    global PENDING, AUDIT, LAST_BATCH, ACTIVE_RUN_TARGET, BATCH_DIR
-    old_pending, old_audit, old_last_batch, old_active_run_target, old_batch_dir = PENDING, AUDIT, LAST_BATCH, ACTIVE_RUN_TARGET, BATCH_DIR
+    global PENDING, AUDIT, LAST_BATCH, ACTIVE_RUN_TARGET, LAST_TERMINAL_RESULT, BATCH_DIR
+    old_pending, old_audit, old_last_batch, old_active_run_target, old_last_terminal_result, old_batch_dir = (
+        PENDING, AUDIT, LAST_BATCH, ACTIVE_RUN_TARGET, LAST_TERMINAL_RESULT, BATCH_DIR
+    )
     with tempfile.TemporaryDirectory() as td:
         base = Path(td)
         PENDING = base / "pending.json"
         AUDIT = base / "audit.jsonl"
         LAST_BATCH = base / "last_batch.json"
         ACTIVE_RUN_TARGET = base / "active_run_target.json"
+        LAST_TERMINAL_RESULT = base / "last_terminal_result.json"
         BATCH_DIR = base / "batches"
         try:
             for text, expected in tests:
                 result = handle_text(text, signal=True, client=fc, dry_run=False)
                 rows.append({"text": text, "expected": expected, "observed": result.get("route_result"), "pass": result.get("route_result") == expected})
         finally:
-            PENDING, AUDIT, LAST_BATCH, ACTIVE_RUN_TARGET, BATCH_DIR = old_pending, old_audit, old_last_batch, old_active_run_target, old_batch_dir
+            PENDING, AUDIT, LAST_BATCH, ACTIVE_RUN_TARGET, LAST_TERMINAL_RESULT, BATCH_DIR = (
+                old_pending, old_audit, old_last_batch, old_active_run_target, old_last_terminal_result, old_batch_dir
+            )
     return {"overall_status": "pass" if all(r["pass"] for r in rows) else "fail", "results": rows}
 
 
@@ -2011,6 +2921,13 @@ def build_parser() -> argparse.ArgumentParser:
         p = sub.add_parser(name)
         p.add_argument("--dry-run", action="store_true")
         p.add_argument("--json", action="store_true")
+    a = sub.add_parser("alternatives")
+    a.add_argument("query", nargs="*")
+    a.add_argument("--dry-run", action="store_true")
+    a.add_argument("--json", action="store_true")
+    r = sub.add_parser("retry")
+    r.add_argument("queue_id")
+    r.add_argument("--json", action="store_true")
     p = sub.add_parser("selftest")
     p.add_argument("--json", action="store_true")
     parser.add_argument("--json", action="store_true")
@@ -2021,8 +2938,12 @@ def main() -> int:
     args = build_parser().parse_args()
     if args.cmd == "selftest":
         result = run_selftest()
-    elif args.cmd in {"status", "recent", "failures", "partials", "run"}:
+    elif args.cmd in {"status", "recent", "failures", "partials", "run", "last"}:
         result = handle_text(f"music {args.cmd}", dry_run=getattr(args, "dry_run", False))
+    elif args.cmd == "alternatives":
+        result = handle_text(f"music alternatives {' '.join(args.query)}", dry_run=getattr(args, "dry_run", False))
+    elif args.cmd == "retry":
+        result = handle_text(f"music retry {args.queue_id}")
     elif args.cmd == "handle":
         result = handle_text(args.text, signal=args.signal, dry_run=args.dry_run)
     else:

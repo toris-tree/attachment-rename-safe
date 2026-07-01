@@ -13,6 +13,8 @@ user_facing_intents_or_commands:
 - `music status`
 - `music run`
 - `music last`
+- `music retry <queue_id>` / `music retry last`
+- `music alternatives <artist/title>`
 - `music pick <number>`
 - `music cancel`
 - `music recent`
@@ -79,13 +81,22 @@ confirmation_rules:
 - Broad/top-hit and playlist requests must first produce a preview with accepted/skipped candidates and reasons.
 - Default broad cap is 30 tracks. Sam may reply `10`, `30`, `all`, `confirm`, `cancel`, `MV ok`, or `broadcast ok`.
 - Clean released audio, topic tracks, album/single tracks, and official lyric/audio uploads rank above official MVs.
-- Official MV sources require explicit `MV ok` or similar approval. Broadcast/live/performance/dance variants require explicit `broadcast ok`, `performance ok`, or `live ok`.
+- Audio-only title searches must classify search results before offering picker choices. MV, broadcast/stage/performance, dance-practice, STUDIO CHOOM, Shorts, and untrusted lyric/fan uploads are not preferred MP3 candidates. The word `live` alone is not a title-based reject reason; active livestream metadata is still filtered by `!is_live`.
+- If no trusted audio-safe source is visible, Tori must say that clearly and ask whether Sam wants to allow MV/video/performance sources or search a different source/query. Do not queue blocked video/performance sources as MP3 picks by default.
+- Official MV sources require explicit `MV ok` or similar approval. Trusted broadcast/live/stage variants require explicit `broadcast ok`, `performance ok`, or `live ok`; dance practice remains blocked.
+- `MV ok` authorizes showing/selecting official MV sources, but it does not authorize MP3 extraction from MVs. Audio-only official MV selections must say that MP3 extraction from MV is blocked by runner policy and must not claim or start an export.
+- `broadcast ok` authorizes trusted broadcast/stage/performance sources from SBS, MBC, KBS, STUDIO CHOOM, or artist-linked/official uploaders for MP3 attempts. It does not authorize dance practice, concert, fancam, cover, reaction, untrusted fan uploads, or plain official MV/music-video MP3 extraction.
+- Approved broadcast/live/stage sources are last-resort MP3 candidates. Picker replies must warn that Zephy's safe runner may still skip them on title or duration policy, and a skipped row must surface the short yt-dlp reason when available.
+- Trusted broadcast/live/stage MP3 attempts use the narrower approved-source duration filter `!is_live & duration >= 135 & duration <= 330`; normal/default MP3 attempts keep the stricter `duration >= 180` lower bound. Title reject patterns must not reject solely on the word `live`.
+- Short authorization replies such as `MV ok`, `broadcast ok`, `performance ok`, and `live ok` are music follow-ups when a pending music authorization decision exists. They must be claimed before owner-general/status/Ambient routes and must resume the exact pending request.
+- If such an authorization reply arrives with no pending music decision, return a neutral music response saying no authorization is waiting; do not route it to system status.
 - Too-vague requests must ask for artist/title/link/lyrics fragment.
 - `music run` is allowed only through `safe-run-download-queue.ps1` and only when `allow_run` is enabled.
 - Destructive, filesystem cleanup, credential, or non-music requests are refused.
 
 dropoff_export:
-- After `music run` completes successfully, completed files from the last queued batch are copied to `/mnt/dropoff/music/<safe-folder>/`.
+- After `music run` completes successfully, completed single-track files are copied flat under `/mnt/dropoff/music/`; multi-track batch/playlist exports may use `/mnt/dropoff/music/<safe-folder>/`.
+- Exported filenames must be normalized to `Artist - Song Title.mp3` for MP3 output. Preserve Korean/Mandarin Unicode, remove date/broadcast/source/quality clutter, and suffix collisions with a short queue ID.
 - Export attribution must use persisted batch/queue row IDs from the active run target, not mutable `last_batch.json` artist/title guesses. `last_batch.json` is historical/status context only and must not drive a fresh export claim by itself.
 - If a selected track is already in the queue, resolve and persist the matching queue row ID as the active run target before telling Sam to run it.
 - If a completed file is already present in Dropoff with the same size, report `already_exported` with filename, byte size, and queue ID instead of claiming a new export.
@@ -93,8 +104,10 @@ dropoff_export:
 - `music run` must tolerate undecodable SSH/safe-runner output, record a terminal result, and never rerun just because reply delivery failed.
 - If Signal delivery fails after a terminal music result is built, the reply text is persisted to `last_failed_reply.json`.
 - `music last` returns the last terminal music result without touching the queue or runner.
+- Skipped rows must include a user-visible reason when the adapter can infer one, such as missing query, runner source policy, yt-dlp filter/title rejection, yt-dlp no-output, or explicit row error.
+- `music retry <queue_id>` is explicit only. It may reset an exact retryable row, but must not silently rerun policy-skipped rows that would be rejected again.
 - Broad K-pop requests use a dated folder such as `/mnt/dropoff/music/kpop-hits-YYYY-MM-DD/`.
-- Direct song requests use a safe artist/title folder such as `/mnt/dropoff/music/iu-good-day/`.
+- Direct song requests export flat, such as `/mnt/dropoff/music/IU - Good Day.mp3`.
 - Export is copy/sync only, not a destructive move. Each copied file must exist locally and have nonzero size before reporting success.
 - If export fails, keep Zephy's source copy intact and report a clear unavailable/failure reason without shell or PowerShell internals.
 
