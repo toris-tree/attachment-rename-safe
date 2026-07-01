@@ -759,6 +759,74 @@ class MusicDownloaderTests(unittest.TestCase):
         self.assertEqual(result["exported"][0]["filename"], "ILLIT - It's Me.mp3")
         self.assertEqual(Path(result["exported"][0]["path"]).parent, export_root)
 
+    def test_broadcast_channel_artist_is_replaced_by_title_artist(self):
+        filename = music.normalized_export_filename(
+            {
+                "queue_id": "jelly-1",
+                "artist": "eeley",
+                "title": "ILLIT () Jellyous Performance at SBS Gayo Daejeon 2025",
+                "request": "download illit jellyous",
+            },
+            "mp3",
+            r"Z:\music\mp3\eeley - ILLIT () Jellyous Performance at SBS Gayo Daejeon 2025.mp3",
+        )
+        self.assertEqual(filename, "ILLIT - Jellyous.mp3")
+        self.assertNotIn("()", filename)
+        self.assertNotIn("eeley", filename)
+
+    def test_musiccore_broadcast_export_filename_strips_source_tail(self):
+        filename = music.normalized_export_filename(
+            {
+                "queue_id": "jelly-2",
+                "artist": "ILLIT",
+                "title": "jellyous",
+                "request": "download illit jellyous",
+            },
+            "mp3",
+            r"Z:\music\mp3\ILLIT (아일릿) - jellyous Show! MusicCore MBC250712방송.mp3",
+        )
+        self.assertEqual(filename, "ILLIT - jellyous.mp3")
+
+    def test_single_track_jellyous_export_remains_flat_after_normalization(self):
+        candidate = music.MusicCandidate(
+            artist="eeley",
+            title="ILLIT (아일릿) Jellyous Performance at SBS Gayo Daejeon 2025",
+            request="download illit jellyous",
+            mp3_query="https://youtu.be/jellyous",
+            source_class="broadcast_live",
+        )
+        music.save_last_batch([candidate], text="download illit jellyous", slug="illit-jellyous", queue_rows=[{
+            "queue_id": "jelly-1",
+            "artist": "eeley",
+            "title": "ILLIT () Jellyous Performance at SBS Gayo Daejeon 2025",
+            "request": "download illit jellyous",
+        }])
+
+        class ExportClient(FakeMusicClient):
+            def rows_by_queue_ids(self, queue_ids):
+                return [{
+                    "queue_id": queue_ids[0],
+                    "artist": "eeley",
+                    "title": "ILLIT () Jellyous Performance at SBS Gayo Daejeon 2025",
+                    "request": "download illit jellyous",
+                    "mp3_status": "done",
+                    "mp3_path": r"Z:\music\mp3\eeley - ILLIT () Jellyous Performance at SBS Gayo Daejeon 2025.mp3",
+                    "mp4_status": "skipped",
+                    "mp4_path": "",
+                }]
+
+        old_load_config = music.load_config
+        export_root = self.base / "dropoff-music"
+        try:
+            music.load_config = lambda: {**old_load_config(), "dropoff_music_dir": str(export_root)}
+            result = music.export_completed_batch(ExportClient())
+        finally:
+            music.load_config = old_load_config
+
+        self.assertEqual(result["status"], "ok")
+        self.assertEqual(result["exported"][0]["filename"], "ILLIT - Jellyous.mp3")
+        self.assertEqual(Path(result["exported"][0]["path"]).parent, export_root)
+
     def test_mandarin_messy_title_preserves_chinese_title(self):
         filename = music.normalized_export_filename(
             {"queue_id": "jay-1", "artist": "Jay Chou", "title": "晴天"},

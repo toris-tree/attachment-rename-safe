@@ -1200,3 +1200,27 @@ When testing live Signal hooks, isolate hook state with `TORI_DM_HOOK_STATE` and
 ### Resolution
 - **Resolved**: 2026-06-30T15:35:00-04:00
 - **Notes**: Dry-send runs now skip `recordReply`, the Node test suite uses an isolated `TORI_DM_HOOK_STATE`, and polluted generated live counters were reset.
+
+---
+
+## [LRN-20260701-001] correction
+
+**Logged**: 2026-07-01T08:25:00-04:00
+**Priority**: medium
+**Status**: active
+**Area**: backend
+
+### Summary
+Music Dropoff export filenames must prefer requested/title artist metadata over uploader/channel names for broadcast and performance sources.
+
+### Details
+A live ILLIT Jellyous broadcast export used the uploader/channel `eeley` as the artist and left source clutter in the Dropoff filename: `eeley - ILLIT () Jellyous Performance at SBS Gayo Daejeon 2025.mp3`. Export filename normalization is separate from source policy and runner behavior; fixes should stay in the export-only helpers and preserve Zephy source paths.
+
+### Suggested Action
+For future music filename changes, add regression tests against real broadcast/performance stems and prove the final flat Dropoff filename and byte size. Do not change classifier, broadcast policy, duration filters, MV blocking, Signal transport, runner diagnostics, or export truthfulness while fixing names.
+
+### Metadata
+- Source: user_feedback
+- Related Files: /home/tori/.openclaw/workspace/tools/music_downloader.py, /home/tori/.openclaw/workspace/tests/test_music_downloader.py
+- Tags: music-downloader, export, filename-normalization, broadcast
+- See Also: LRN-20260630-003

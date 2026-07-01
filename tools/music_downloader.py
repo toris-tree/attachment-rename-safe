@@ -1821,6 +1821,7 @@ def clean_export_piece(value: str) -> str:
     text = text.replace("’", "'").replace("‘", "'").replace("“", '"').replace("”", '"')
     text = re.sub(r"[\\/:*?\"<>|]", "", text)
     text = re.sub(r"\?{2,}", "", text)
+    text = re.sub(r"\(\s*\)", " ", text)
     text = re.sub(r"\s+", " ", text).strip(" -_[]()")
     return text[:120].strip()
 
@@ -1834,9 +1835,11 @@ def strip_export_clutter(value: str, *, title: bool) -> str:
         text = re.sub(r"\([^)]*(?:ot\d+|official\s+audio|official\s+mv|official\s+video|performance\s*ver\.?|stage|live|lyrics?|color\s*coded|1080p|720p|4k|hd)[^)]*\)", " ", text, flags=re.IGNORECASE)
     else:
         text = re.sub(r"\([^)]*\)", " ", text)
-    text = re.sub(r"\b(?:SBS\s*INKIGAYO|INKIGAYO|MBC|KBS|STUDIO\s*CHOOM|SHOW!?\s*MUSIC\s*CORE|MUSICCORE|MUSIC\s*BANK)\b.*$", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(?:at\s+)?(?:SBS\s*INKIGAYO|INKIGAYO|SBS\s*GAYO\s*DAEJEON|GAYO\s*DAEJEON|SBS|MBC|KBS|STUDIO\s*CHOOM|SHOW!?\s*MUSIC\s*CORE|MUSICCORE|MUSIC\s*BANK)\b.*$", " ", text, flags=re.IGNORECASE)
     text = re.sub(r"(?:방송|인기가요|뮤직뱅크|쇼!\s*음악중심).*$", " ", text)
-    text = re.sub(r"\b(?:official\s+audio|official\s+mv|official\s+m/v|official\s+video|music\s+video|performance\s*ver\.?|stage|live|lyrics?|color\s*coded|1080p|720p|4k|8k|hd|uhd)\b", " ", text, flags=re.IGNORECASE)
+    text = re.sub(r"\b(?:official\s+audio|official\s+mv|official\s+m/v|official\s+video|music\s+video|performance\s*ver\.?|performance|broadcast|source|stage|live|lyrics?|color\s*coded|1080p|720p|4k|8k|hd|uhd)\b", " ", text, flags=re.IGNORECASE)
+    if title:
+        text = re.sub(r"\b(?:19|20)\d{2}\s*$", " ", text)
     text = re.sub(r"\s+", " ", text)
     return clean_export_piece(text)
 
@@ -1852,6 +1855,21 @@ def prefer_latin_artist_if_mixed(value: str) -> str:
     return text
 
 
+def split_leading_export_artist(title: str, row: dict[str, Any]) -> tuple[str, str] | None:
+    text = clean_export_piece(title)
+    m = re.match(r"^([A-Z0-9][A-Z0-9.'&]*(?:\s+[A-Z0-9][A-Z0-9.'&]*){0,2})\s+(.+)$", text)
+    if not m:
+        return None
+    artist = clean_export_piece(m.group(1))
+    rest = clean_export_piece(m.group(2))
+    if not artist or not rest:
+        return None
+    context = clean_export_piece(f"{row.get('request') or ''} {row.get('title') or ''}").lower()
+    if re.search(rf"\b{re.escape(artist.lower())}\b", context):
+        return artist, rest
+    return None
+
+
 def normalized_export_filename(row: dict[str, Any], kind: str, remote_path: str) -> str:
     suffix = ".mp4" if kind == "mp4" else ".mp3"
     stem = PureWindowsPath(str(remote_path or "")).stem
@@ -1863,10 +1881,16 @@ def normalized_export_filename(row: dict[str, Any], kind: str, remote_path: str)
         artist_part, title_part = stem.split(" - ", 1)
         artist = prefer_latin_artist_if_mixed(strip_export_clutter(artist_part, title=False))
         title = strip_export_clutter(title_part, title=True)
+        override = split_leading_export_artist(title, row)
+        if override:
+            artist, title = override
     if not artist:
         artist = prefer_latin_artist_if_mixed(strip_export_clutter(str(row.get("artist") or ""), title=False))
     if not title:
         title = strip_export_clutter(str(row.get("title") or ""), title=True)
+        override = split_leading_export_artist(title, row)
+        if override:
+            artist, title = override
     if artist and title:
         filename = clean_export_piece(f"{artist} - {title}") + suffix
     else:
